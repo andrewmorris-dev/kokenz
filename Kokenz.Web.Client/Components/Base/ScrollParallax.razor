@@ -1,0 +1,145 @@
+@implements IAsyncDisposable
+@inject IJSRuntime Js
+@inject NavigationManager Navigation
+
+@code {
+    private IJSObjectReference? _module;
+    private int _subscriptionId = -1;
+    private bool _isInteractive;
+    private bool _isDisposed;
+
+    private bool CanInvoke => _isInteractive && _module is not null && !_isDisposed;
+
+    protected override void OnInitialized()
+    {
+        Navigation.LocationChanged += OnLocationChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                _module = await Js.InvokeAsync<IJSObjectReference>("import", "/js/scroll.js");
+                _isInteractive = true;
+                await ResetSubscriptionAsync();
+            }
+            catch (InvalidOperationException)
+            {
+                // JS interop is not available during prerender.
+                _isInteractive = false;
+            }
+            catch (JSDisconnectedException)
+            {
+                _isInteractive = false;
+            }
+        }
+    }
+
+    private async void OnLocationChanged(object? sender, LocationChangedEventArgs args)
+    {
+        if (_isDisposed || !_isInteractive || _module is null)
+        {
+            return;
+        }
+
+        await ResetSubscriptionAsync();
+    }
+
+    private async Task ResetSubscriptionAsync()
+    {
+        if (!CanInvoke)
+        {
+            return;
+        }
+
+        await DisableSubscriptionAsync(_module!);
+
+        if (!CanInvoke)
+        {
+            return;
+        }
+
+        await EnableSubscriptionAsync(_module!);
+    }
+
+    private async Task DisableSubscriptionAsync(IJSObjectReference module)
+    {
+        if (_subscriptionId <= -1)
+        {
+            return;
+        }
+
+        try
+        {
+            await module.InvokeVoidAsync("disableParallax", _subscriptionId);
+        }
+        catch (JSDisconnectedException)
+        {
+            _subscriptionId = -1;
+        }
+        catch (ObjectDisposedException)
+        {
+            _subscriptionId = -1;
+            _module = null;
+        }
+    }
+
+    private async Task EnableSubscriptionAsync(IJSObjectReference module)
+    {
+        try
+        {
+            _subscriptionId = await module.InvokeAsync<int>("enableParallax", new
+            {
+                selector = "[data-bottom-top][data-top-bottom]",
+                minWidth = 1200
+            });
+        }
+        catch (JSDisconnectedException)
+        {
+            _subscriptionId = -1;
+        }
+        catch (ObjectDisposedException)
+        {
+            _subscriptionId = -1;
+            _module = null;
+        }
+    }
+
+    internal Task ResetForTestAsync()
+    {
+        return ResetSubscriptionAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_isDisposed)
+        {
+            return;
+        }
+
+        _isDisposed = true;
+        _isInteractive = false;
+        Navigation.LocationChanged -= OnLocationChanged;
+
+        var module = _module;
+        _module = null;
+
+        if (module is null)
+        {
+            return;
+        }
+
+        await DisableSubscriptionAsync(module);
+
+        try
+        {
+            await module.DisposeAsync();
+        }
+        catch (ObjectDisposedException)
+        {
+            _subscriptionId = -1;
+        }
+    }
+}

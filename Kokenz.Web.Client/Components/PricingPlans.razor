@@ -1,0 +1,149 @@
+<section class="position-relative z-index-2">
+    <div class="container">
+        <div class="row justify-content-center mb-3">
+            <div class="col-md-7 text-center" data-anime='{ "translateY": [50, 0], "opacity": [0,1], "duration": 600, "delay": 0, "staggervalue": 300, "easing": "easeOutQuad" }'>
+                <div class="bg-base-color d-inline-block mb-15px fw-600 text-white text-uppercase border-radius-30px ps-20px pe-20px fs-12">Affordable pricing</div>
+                <h3 class="fw-700 text-dark-gray w-65 lg-w-85 mx-auto ls-minus-1px">Choose the plan that's right for you</h3>
+            </div>
+        </div>
+        <div class="row align-items-center justify-content-center pricing-table-style-07">
+            <div class="col-lg-6 col-md-12 md-mb-30px">
+                <ul class="nav nav-tabs justify-content-center border-0 text-left" role="tablist" data-anime='{ "el": "childs", "translateY": [-30, 0], "perspective": [1200,1200], "scale": [1.1, 1], "rotateX": [50, 0], "opacity": [0,1], "duration": 800, "delay": 200, "staggervalue": 300, "easing": "easeOutQuad" }'>
+                    @for (var i = 0; i < Plans.Count; i++)
+                    {
+                        var index = i;
+                        var plan = Plans[index];
+                        <li class="@GetNavItemClass(index)">
+                            <a href="@($"#{plan.Id}")"
+                               class="@GetNavLinkClass(index)"
+                               role="tab"
+                               aria-selected="@IsSelected(index)"
+                               aria-controls="@plan.Id"
+                               @onclick="() => SelectPlan(index)"
+                               @onclick:preventDefault="true">
+                                <div class="flex-column flex-sm-row d-flex align-items-center">
+                                    <div class="col-auto align-items-center d-flex me-auto w-150px lg-w-140px xs-w-auto mx-auto xs-mb-20px">
+                                        <div class="icon w-30px h-30px d-flex flex-shrink-0 align-items-center justify-content-center fs-11 border border-2 border-radius-100 me-10px">
+                                            <i class="fa-solid fa-check"></i>
+                                        </div>
+                                        <div class="fs-20 lg-fs-18 text-dark-gray fw-700 me-15px xs-me-0">@plan.Name</div>
+                                    </div>
+                                    <div class="offer d-inline-block border border-color-light-medium-gray fw-600 text-dark-gray text-uppercase border-radius-30px ps-20px pe-20px fs-12 lh-26 xs-mb-20px">@plan.OfferLabel</div>
+                                    <div class="col ms-auto text-end mx-auto">
+                                        <h5 class="fw-700 text-dark-gray d-inline-block align-middle mb-0">@plan.Price</h5>
+                                        <span class="d-inline-block align-middle ms-10px opacity-7">@plan.PriceSuffix</span>
+                                    </div>
+                                </div>
+                            </a>
+                        </li>
+                    }
+                </ul>
+            </div>
+            <div class="col-xl-5 col-lg-6">
+                <div class="tab-content" data-anime='{ "el": "childs", "translateY": [-30, 0], "perspective": [1200,1200], "scale": [1.05, 1], "rotateX": [5, 0], "opacity": [0,1], "duration": 800, "delay": 200, "staggervalue": 300, "easing": "easeOutQuad" }'>
+                    @for (var i = 0; i < Plans.Count; i++)
+                    {
+                        var index = i;
+                        var plan = Plans[index];
+                        <div class="@GetTabPaneClass(index)" id="@plan.Id" role="tabpanel">
+                            <span class="text-dark-gray fw-700 mb-15px fs-24 ls-minus-05px d-inline-block ps-45px pe-45px sm-ps-25px sm-pe-25px">@plan.Heading</span>
+                            <div class="pricing-body overflow-hidden">
+                                <ul class="p-0 list-style-02 text-start">
+                                    @for (var featureIndex = 0; featureIndex < plan.Features.Count; featureIndex++)
+                                    {
+                                        var feature = plan.Features[featureIndex];
+                                        <li class="@GetFeatureClass(featureIndex, plan.Features.Count, feature.Included)">
+                                            <i class="@GetFeatureIconClass(feature.Included)"></i>@feature.Text
+                                        </li>
+                                    }
+                                </ul>
+                                <div class="d-block bg-gradient-very-light-gray pt-25px pb-25px ps-45px pe-45px sm-ps-25px sm-pe-25px border-radius-8px">
+                                    <a href="#" class="btn btn-medium btn-rounded btn-dark-gray btn-box-shadow fw-700 sm-mb-10px">Join this plan</a>
+                                    <span class="fs-15 ms-15px d-inline-block">@plan.OfferNote</span>
+                                </div>
+                            </div>
+                            <span class="position-absolute top-25px right-25px bg-white border border-1 border-color-extra-medium-gray box-shadow-large fw-800 text-dark-gray text-uppercase border-radius-3px ps-15px pe-15px fs-12 xs-right-10px xs-top-10px">@plan.Badge</span>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+        <div class="row justify-content-center align-items-center pt-5" data-anime='{ "translateY": [0, 0], "opacity": [0,1], "duration": 600, "delay": 0, "staggervalue": 300, "easing": "easeOutQuad" }'>
+            <div class="col-12 text-center align-items-center">
+                <div class="bg-white border border-1 border-color-extra-medium-gray box-shadow-extra-large fw-800 text-dark-gray text-uppercase border-radius-30px ps-20px pe-20px fs-12 me-10px xs-m-10px d-inline-block align-middle">Contact</div>
+                <div class="text-dark-gray d-block d-sm-inline-block align-middle fs-18 fw-600 ls-minus-05px">Looking for a corporate solution? <a href="#" class="fw-800 text-dark-gray text-decoration-line-bottom">Contact crafto</a></div>
+            </div>
+        </div>
+    </div>
+</section>
+
+@code {
+    private int _selectedIndex;
+
+    private IReadOnlyList<PricingPlan> Plans { get; } = new List<PricingPlan>
+    {
+        new("tab_four1", "Primary", "Save 20%", "$10", "Per month", "The most primary plan", "Primary", "Offer save 20%*", new[]
+        {
+            new PlanFeature("Find places near hotels and camp", true),
+            new PlanFeature("Track record and reward programs", false),
+            new PlanFeature("Shows transportation option", false)
+        }),
+        new("tab_four2", "Popular", "Save 30%", "$19", "Per month", "The most popular plan", "Popular", "Offer save 30%*", new[]
+        {
+            new PlanFeature("Find places near hotels and camp", true),
+            new PlanFeature("Track record and reward programs", true),
+            new PlanFeature("Shows transportation option", false)
+        }),
+        new("tab_four3", "Premium", "Save 35%", "$28", "Per month", "The most premium plan", "Premium", "Offer save 35%*", new[]
+        {
+            new PlanFeature("Find places near hotels and camp", true),
+            new PlanFeature("Track record and reward programs", true),
+            new PlanFeature("Shows transportation option", true)
+        })
+    };
+
+    private void SelectPlan(int index)
+    {
+        _selectedIndex = index;
+    }
+
+    private bool IsSelected(int index) => _selectedIndex == index;
+
+    private string GetNavItemClass(int index)
+        => index == Plans.Count - 1 ? "nav-item p-0" : "nav-item mb-30px p-0";
+
+    private string GetNavLinkClass(int index)
+        => IsSelected(index)
+            ? "nav-link active box-shadow-extra-large ps-45px pe-45px pt-35px pb-35px lg-p-5 xs-p-8 border-radius-8px"
+            : "nav-link box-shadow-extra-large ps-45px pe-45px pt-35px pb-35px lg-p-5 xs-p-8 border-radius-8px";
+
+    private string GetTabPaneClass(int index)
+        => IsSelected(index)
+            ? "tab-pane position-relative fade in active show box-shadow-quadruple-large border-radius-8px pt-40px"
+            : "tab-pane position-relative fade in box-shadow-quadruple-large border-radius-8px pt-40px";
+
+    private static string GetFeatureClass(int index, int count, bool included)
+    {
+        var borderClass = index < count - 1 ? "border-bottom border-color-extra-medium-gray " : string.Empty;
+        var colorClass = included ? "text-dark-gray" : "opacity-8";
+        return $"{borderClass}pt-15px pb-15px ps-45px pe-45px sm-ps-25px sm-pe-25px fw-500 {colorClass}";
+    }
+
+    private static string GetFeatureIconClass(bool included)
+        => included
+            ? "feather icon-feather-check fs-20 text-green me-10px"
+            : "feather icon-feather-x fs-20 text-red me-10px";
+
+    private sealed record PlanFeature(string Text, bool Included);
+
+    private sealed record PricingPlan(
+        string Id,
+        string Name,
+        string OfferLabel,
+        string Price,
+        string PriceSuffix,
+        string Heading,
+        string Badge,
+        string OfferNote,
+        IReadOnlyList<PlanFeature> Features);
+}

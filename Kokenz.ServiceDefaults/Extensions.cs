@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
@@ -35,11 +36,7 @@ public static class Extensions
             http.AddServiceDiscovery();
         });
 
-        // Uncomment the following to restrict the allowed schemes for service discovery.
-        // builder.Services.Configure<ServiceDiscoveryOptions>(options =>
-        // {
-        //     options.AllowedSchemes = ["https"];
-        // });
+        // Configure ServiceDiscoveryOptions.AllowedSchemes to restrict discovery schemes.
 
         return builder;
     }
@@ -64,12 +61,9 @@ public static class Extensions
                 tracing.AddSource(builder.Environment.ApplicationName)
                     .AddAspNetCoreInstrumentation(tracing =>
                         // Exclude health check requests from tracing
-                        tracing.Filter = context =>
-                            !context.Request.Path.StartsWithSegments(HealthEndpointPath)
-                            && !context.Request.Path.StartsWithSegments(AlivenessEndpointPath)
+                        tracing.Filter = ShouldTraceRequest
                     )
-                    // Uncomment the following line to enable gRPC instrumentation (requires the OpenTelemetry.Instrumentation.GrpcNetClient package)
-                    //.AddGrpcClientInstrumentation()
+                    // AddGrpcClientInstrumentation() requires the OpenTelemetry.Instrumentation.GrpcNetClient package.
                     .AddHttpClientInstrumentation();
             });
 
@@ -87,12 +81,7 @@ public static class Extensions
             builder.Services.AddOpenTelemetry().UseOtlpExporter();
         }
 
-        // Uncomment the following lines to enable the Azure Monitor exporter (requires the Azure.Monitor.OpenTelemetry.AspNetCore package)
-        //if (!string.IsNullOrEmpty(builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"]))
-        //{
-        //    builder.Services.AddOpenTelemetry()
-        //       .UseAzureMonitor();
-        //}
+        // UseAzureMonitor() requires the Azure.Monitor.OpenTelemetry.AspNetCore package.
 
         return builder;
     }
@@ -118,10 +107,21 @@ public static class Extensions
             // Only health checks tagged with the "live" tag must pass for app to be considered alive
             app.MapHealthChecks(AlivenessEndpointPath, new HealthCheckOptions
             {
-                Predicate = r => r.Tags.Contains("live")
+                Predicate = IsLiveCheck
             });
         }
 
         return app;
+    }
+
+    private static bool ShouldTraceRequest(HttpContext context)
+    {
+        return !context.Request.Path.StartsWithSegments(HealthEndpointPath)
+               && !context.Request.Path.StartsWithSegments(AlivenessEndpointPath);
+    }
+
+    private static bool IsLiveCheck(HealthCheckRegistration registration)
+    {
+        return registration.Tags.Contains("live");
     }
 }

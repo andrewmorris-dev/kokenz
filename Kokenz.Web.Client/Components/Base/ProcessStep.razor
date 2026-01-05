@@ -1,0 +1,39 @@
+<div class="col-12 process-step-style-05 position-relative hover-box">
+    <div class="process-step-item d-flex">
+        <div class="process-step-icon-wrap position-relative">
+            <div class="@IconClass">
+                <span class="number position-relative z-index-1 text-dark-gray">@Number</span>
+                <div class="box-overlay bg-base-color rounded-circle"></div>
+            </div>
+            @if (ShowSeparator)
+            {
+                <span class="progress-step-separator bg-dark-gray opacity-1"></span>
+            }
+        </div>
+        <div class="@ContentClass">
+            <span class="d-block fw-700 text-dark-gray mb-5px fs-18">@Title</span>
+            <p class="w-70 lg-w-90 sm-w-100">@Description</p>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string Number { get; set; } = "";
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public string Description { get; set; } = "";
+    [Parameter] public bool ShowSeparator { get; set; } = true;
+    [Parameter] public bool UseMediumWeight { get; set; }
+
+    private string IconClass
+    {
+        get
+        {
+            var weightClass = UseMediumWeight ? "fw-700 fw-600" : "fw-700";
+            return $"process-step-icon d-flex justify-content-center align-items-center mx-auto rounded-circle h-55px w-55px bg-linen fs-15 {weightClass} position-relative";
+        }
+    }
+
+    private string ContentClass => ShowSeparator
+        ? "process-content ps-35px last-paragraph-no-margin mb-30px"
+        : "process-content ps-35px last-paragraph-no-margin";
+}

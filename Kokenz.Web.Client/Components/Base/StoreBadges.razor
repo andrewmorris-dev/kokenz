@@ -1,0 +1,16 @@
+<div class="@WrapperClass">
+    <a href="@AppStoreHref" class="@LinkClass">
+        <img src="crafto/images/app-store-white.svg" class="@ImageClass" alt="">
+    </a>
+    <a href="@PlayStoreHref" class="@LinkClass">
+        <img src="crafto/images/play-store-white.svg" class="@ImageClass" alt="">
+    </a>
+</div>
+
+@code {
+    [Parameter] public string WrapperClass { get; set; } = "row";
+    [Parameter] public string LinkClass { get; set; } = "col-6";
+    [Parameter] public string ImageClass { get; set; } = "box-shadow-medium-bottom border-radius-6px";
+    [Parameter] public string AppStoreHref { get; set; } = "#";
+    [Parameter] public string PlayStoreHref { get; set; } = "#";
+}

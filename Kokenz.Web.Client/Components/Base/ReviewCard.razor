@@ -1,0 +1,39 @@
+<div class="col review-style-07">
+    <div class="d-flex justify-content-center h-100 flex-column border-radius-6px p-12 xs-p-8 bg-oxford-blue">
+        <div class="mb-20px">
+            <img src="@ImageSrc" class="rounded-circle w-90px h-90px me-15px" alt="">
+            <div class="d-inline-block align-middle">
+                <div class="text-white fw-600 fs-18">@Name</div>
+                <div class="lh-26 fs-15 fw-600">@Role</div>
+            </div>
+        </div>
+        <p class="mb-15px">@Text</p>
+        <div class="d-flex align-items-center">
+            <div class="d-inline-block me-auto">
+                <div class="text-white float-start me-10px fw-500">@RatingText</div>
+                <div class="review-star-icon float-start">
+                    @for (var i = 0; i < FullStars; i++)
+                    {
+                        <i class="bi bi-star-fill"></i>
+                    }
+                    @if (HasHalfStar)
+                    {
+                        <i class="bi bi-star-half"></i>
+                    }
+                </div>
+            </div>
+            <div class="d-inline-block bg-medium-gray-transparent fw-600 text-uppercase border-radius-3px ps-15px pe-15px fs-12 lh-26 text-white">@Date</div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string ImageSrc { get; set; } = "";
+    [Parameter] public string Name { get; set; } = "";
+    [Parameter] public string Role { get; set; } = "";
+    [Parameter] public string Text { get; set; } = "";
+    [Parameter] public string RatingText { get; set; } = "5.0";
+    [Parameter] public int FullStars { get; set; } = 5;
+    [Parameter] public bool HasHalfStar { get; set; }
+    [Parameter] public string Date { get; set; } = "";
+}

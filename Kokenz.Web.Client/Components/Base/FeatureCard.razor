@@ -1,0 +1,37 @@
+<div class="@WrapperClass">
+    <div class="feature-box bg-white text-start justify-content-start h-100 border-radius-6px p-16 lg-p-13 box-shadow-quadruple-large box-shadow-quadruple-large-hover">
+        <div class="feature-box-icon mb-25px">
+            <img src="@IconSrc" class="w-60px" alt="">
+        </div>
+        <div class="feature-box-content last-paragraph-no-margin">
+            <span class="d-inline-block text-dark-gray fw-700 fs-18 mb-5px">@Title</span>
+            <p>@Description</p>
+            <NavLink href="@LinkHref" class="btn btn-link btn-hover-animation-switch btn-extra-large text-dark-gray fw-700 text-uppercase-inherit mt-15px">
+                <span>
+                    <span class="btn-text">@LinkText</span>
+                    <span class="btn-icon"><i class="fa-solid fa-arrow-right icon-very-small"></i></span>
+                    <span class="btn-icon"><i class="fa-solid fa-arrow-right icon-very-small"></i></span>
+                </span>
+            </NavLink>
+        </div>
+        @if (IsNew)
+        {
+            <span class="position-absolute top-25px right-25px bg-dark-gray border-radius-18px text-white fs-11 fw-700 text-uppercase ps-15px pe-15px lh-26">@BadgeText</span>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public string IconSrc { get; set; } = "";
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public string Description { get; set; } = "";
+    [Parameter] public string LinkHref { get; set; } = "features";
+    [Parameter] public string LinkText { get; set; } = "Learn more";
+    [Parameter] public bool IsNew { get; set; }
+    [Parameter] public string BadgeText { get; set; } = "New";
+    [Parameter] public string? OuterClass { get; set; }
+
+    private string WrapperClass => string.IsNullOrWhiteSpace(OuterClass)
+        ? "col icon-with-text-style-04 transition-inner-all"
+        : $"col icon-with-text-style-04 transition-inner-all {OuterClass}";
+}

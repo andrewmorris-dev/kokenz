@@ -1,0 +1,73 @@
+@implements IDisposable
+@inject NavigationManager Navigation
+
+<header>
+    <nav class="navbar navbar-expand-lg header-light bg-transparent disable-fixed" data-header-hover="light">
+        <div class="container-fluid">
+            <div class="col-auto me-auto">
+                <NavLink class="navbar-brand" href="/" Match="NavLinkMatch.All" @onclick="CloseMenu">
+                    <img src="crafto/images/demo-application-logo-white.png" data-at2x="crafto/images/demo-application-logo-white@@2x.png" alt="" class="default-logo">
+                    <img src="crafto/images/demo-application-logo-black.png" data-at2x="crafto/images/demo-application-logo-black@@2x.png" alt="" class="alt-logo">
+                    <img src="crafto/images/demo-application-logo-black.png" data-at2x="crafto/images/demo-application-logo-black@@2x.png" alt="" class="mobile-logo">
+                </NavLink>
+            </div>
+            <div class="col-auto menu-order position-static">
+                <button class="navbar-toggler float-start" type="button" @onclick="ToggleMenu" aria-controls="navbarNav" aria-expanded="@isMenuOpen" aria-label="Toggle navigation">
+                    <span class="navbar-toggler-line"></span>
+                    <span class="navbar-toggler-line"></span>
+                    <span class="navbar-toggler-line"></span>
+                    <span class="navbar-toggler-line"></span>
+                </button>
+                <div class="@NavClass" id="navbarNav">
+                    <ul class="navbar-nav">
+                        <li class="nav-item"><NavLink class="nav-link" href="/" Match="NavLinkMatch.All" @onclick="CloseMenu">Home</NavLink></li>
+                        <li class="nav-item"><NavLink class="nav-link" href="/about" @onclick="CloseMenu">About</NavLink></li>
+                        <li class="nav-item"><NavLink class="nav-link" href="/features" @onclick="CloseMenu">Features</NavLink></li>
+                        <li class="nav-item"><NavLink class="nav-link" href="/how-it-works" @onclick="CloseMenu">How it works</NavLink></li>
+                        <li class="nav-item"><NavLink class="nav-link" href="/reviews" @onclick="CloseMenu">Reviews</NavLink></li>
+                        <li class="nav-item"><NavLink class="nav-link" href="/subscribe" @onclick="CloseMenu">Subscribe</NavLink></li>
+                    </ul>
+                </div>
+            </div>
+            <div class="col-auto col-auto xs-ps-0">
+                <div class="header-icon">
+                    <div class="header-button">
+                        <NavLink href="/download" class="btn btn-small btn-rounded with-rounded btn-box-shadow btn-dark-gray text-uppercase-inherit" @onclick="CloseMenu">Download now<span class="bg-licorice-blue text-white"><i class="feather icon-feather-arrow-right"></i></span></NavLink>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </nav>
+</header>
+
+@code {
+    private bool isMenuOpen;
+
+    private string NavClass => isMenuOpen ? "collapse navbar-collapse show" : "collapse navbar-collapse";
+
+    protected override void OnInitialized()
+    {
+        Navigation.LocationChanged += OnLocationChanged;
+    }
+
+    private void ToggleMenu()
+    {
+        isMenuOpen = !isMenuOpen;
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs args)
+    {
+        CloseMenu();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void CloseMenu()
+    {
+        isMenuOpen = false;
+    }
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= OnLocationChanged;
+    }
+}

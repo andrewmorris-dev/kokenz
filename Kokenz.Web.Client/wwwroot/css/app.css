@@ -1,0 +1,14 @@
+/* Smooth SSR to interactive hydration by disabling transitions while hydrating. */
+body.app-hydrating header .navbar,
+body.app-hydrating header .navbar * {
+  transition: none !important;
+}
+
+body.app-hydrating header .navbar {
+  transform: none !important;
+}
+
+body.app-hydrating [data-top-bottom],
+body.app-hydrating [data-anime] {
+  transition: none !important;
+}

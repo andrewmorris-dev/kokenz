@@ -1,0 +1,30 @@
+@inject NavigationManager Navigation
+
+<PageTitle>@Title</PageTitle>
+
+<HeadContent>
+    <meta name="description" content="@Description" />
+    <link rel="canonical" href="@CanonicalUrl" />
+    <meta property="og:title" content="@OpenGraphTitle" />
+    <meta property="og:description" content="@OpenGraphDescription" />
+    <meta property="og:url" content="@CanonicalUrl" />
+    <meta property="og:type" content="@OpenGraphType" />
+    <meta property="og:site_name" content="@SiteName" />
+    <meta name="twitter:card" content="@TwitterCard" />
+    <meta name="twitter:title" content="@OpenGraphTitle" />
+    <meta name="twitter:description" content="@OpenGraphDescription" />
+</HeadContent>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public string Description { get; set; } = "";
+    [Parameter] public string? OgTitle { get; set; }
+    [Parameter] public string? OgDescription { get; set; }
+    [Parameter] public string SiteName { get; set; } = "Kokenz";
+    [Parameter] public string OpenGraphType { get; set; } = "website";
+    [Parameter] public string TwitterCard { get; set; } = "summary";
+
+    private string CanonicalUrl => new Uri(Navigation.Uri).GetLeftPart(UriPartial.Path);
+    private string OpenGraphTitle => string.IsNullOrWhiteSpace(OgTitle) ? Title : OgTitle!;
+    private string OpenGraphDescription => string.IsNullOrWhiteSpace(OgDescription) ? Description : OgDescription!;
+}

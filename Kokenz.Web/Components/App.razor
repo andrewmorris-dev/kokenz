@@ -6,18 +6,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
     <base href="/"/>
     <ResourcePreloader/>
-    <link rel="stylesheet" href="_content/Kokenz.Shared/lib/bootstrap/dist/css/bootstrap.min.css"/>
-    <link rel="stylesheet" href="_content/Kokenz.Shared/app.css"/>
     <link rel="stylesheet" href="Kokenz.Web.styles.css"/>
     <ImportMap/>
-    <link rel="icon" type="image/png" href="_content/Kokenz.Shared/favicon.png"/>
     <HeadOutlet @rendermode="InteractiveAuto"/>
 </head>
 
-<body>
-<Routes @rendermode="InteractiveAuto"/>
-<ReconnectModal/>
-<script src="@Assets["_framework/blazor.web.js"]"></script>
+<body data-mobile-nav-style="classic" class="custom-cursor no-animation app-hydrating">
+    <div class="cursor-page-inner">
+        <div class="circle-cursor circle-cursor-inner"></div>
+        <div class="circle-cursor circle-cursor-outer"></div>
+    </div>
+    <Routes AppAssemblyName="Kokenz.Web.Client"
+            DefaultLayoutTypeName="Kokenz.Web.Client.Layout.MainLayout"
+            NotFoundPageTypeName="Kokenz.Web.Client.Pages.NotFound"
+            @rendermode="InteractiveAuto"/>
+    <ReconnectModal/>
+    <script src="@Assets["_framework/blazor.web.js"]"></script>
 </body>
 
 </html>

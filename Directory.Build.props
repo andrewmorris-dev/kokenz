@@ -1,0 +1,10 @@
+<Project>
+  <ItemGroup>
+    <SonarQubeSetting Include="sonar.exclusions">
+      <Value>**/wwwroot/crafto/**</Value>
+    </SonarQubeSetting>
+    <SonarQubeSetting Include="sonar.coverage.exclusions">
+      <Value>**/Program.cs,**/AppHost.cs,**/MauiProgram.cs,**/App.xaml.cs,**/MainPage.xaml.cs,**/Platforms/**,**/*.js,Kokenz/Services/FormFactor.cs,Kokenz.Web/Services/FormFactor.cs,Kokenz.Shared/Services/IFormFactor.cs,Kokenz.Shared/Routes.razor,Kokenz.Web.Client/Properties/AssemblyInfo.cs,Kokenz.Web.Client/Components/DownloadCta.razor,Kokenz.Web.Client/Components/ReviewsShowcase.razor,Kokenz.Web.Client/Layout/Footer.razor,Kokenz.Web.Client/Layout/ReconnectModal.razor,Kokenz.Web.Client/Pages/*.razor,Kokenz.Web.Client/_Imports.razor</Value>
+    </SonarQubeSetting>
+  </ItemGroup>
+</Project>

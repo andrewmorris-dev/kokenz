@@ -1,0 +1,225 @@
+@using System.Globalization
+@implements IAsyncDisposable
+@inject IJSRuntime Js
+
+<div class="@WrapperClass">
+    <h2 @ref="_counterElement" class="@ValueClass" data-to="@DataToValue">@DisplayValue</h2>
+    <span class="@LabelClass">@Label</span>
+</div>
+
+@code {
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public string? DataTo { get; set; }
+    [Parameter] public string? OuterClass { get; set; }
+    [Parameter] public string BaseWrapperClass { get; set; } = "col text-center";
+    [Parameter] public string ValueClass { get; set; } = "vertical-counter d-inline-flex alt-font text-dark-gray fw-800 mb-0 ls-minus-4px md-ls-minus-2px";
+    [Parameter] public string LabelClass { get; set; } = "d-block lh-24";
+    [Parameter] public bool AnimateIfVisibleOnInit { get; set; }
+
+    internal int AnimationDurationMs { get; set; } = 1200;
+    internal int AnimationSteps { get; set; } = 40;
+
+    private ElementReference _counterElement;
+    private IJSObjectReference? _module;
+    private DotNetObjectReference<CounterItem>? _selfReference;
+    private CancellationTokenSource? _animationCts;
+    private bool _isInitialized;
+    private bool _animationStarted;
+    private int _observerId = -1;
+    private string? _displayValue;
+
+    private string WrapperClass => string.IsNullOrWhiteSpace(OuterClass)
+        ? BaseWrapperClass
+        : $"{BaseWrapperClass} {OuterClass}";
+
+    private string DataToValue => string.IsNullOrWhiteSpace(DataTo) ? Value : DataTo;
+    private string DisplayValue => _displayValue ?? Value;
+    private bool CanAnimate => TryParseTarget(out _);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_isInitialized)
+        {
+            return;
+        }
+
+        if (!CanAnimate)
+        {
+            _displayValue = Value;
+            _isInitialized = true;
+            return;
+        }
+
+        try
+        {
+            _module = await Js.InvokeAsync<IJSObjectReference>("import", "/js/scroll.js");
+            _selfReference = DotNetObjectReference.Create(this);
+            var prefersReducedMotion = await _module.InvokeAsync<bool>("prefersReducedMotion");
+            if (prefersReducedMotion)
+            {
+                _displayValue = Value;
+                _animationStarted = true;
+                _isInitialized = true;
+                return;
+            }
+
+            var isVisible = await _module.InvokeAsync<bool>("isElementVisible", _counterElement, 0.2);
+            var shouldStartHidden = !isVisible || AnimateIfVisibleOnInit;
+            if (shouldStartHidden)
+            {
+                _displayValue = GetZeroValue();
+                await InvokeAsync(StateHasChanged);
+            }
+            else
+            {
+                _animationStarted = true;
+            }
+
+            _observerId = await _module.InvokeAsync<int>(
+                "observeVisibility",
+                _counterElement,
+                _selfReference,
+                nameof(HandleVisible),
+                new { threshold = 0.2, once = true });
+            _isInitialized = true;
+        }
+        catch (InvalidOperationException)
+        {
+            // JS interop is not available during prerender.
+        }
+        catch (JSDisconnectedException)
+        {
+            _displayValue = Value;
+            _animationStarted = true;
+            _isInitialized = true;
+        }
+    }
+
+    [JSInvokable]
+    public async Task HandleVisible(string? elementId)
+    {
+        if (_animationStarted)
+        {
+            return;
+        }
+
+        _animationStarted = true;
+        await AnimateCounterAsync();
+    }
+
+    private async Task AnimateCounterAsync()
+    {
+        if (!TryParseTarget(out var target))
+        {
+            _displayValue = Value;
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+
+        if (_animationCts is not null)
+        {
+            await _animationCts.CancelAsync();
+            _animationCts.Dispose();
+        }
+
+        _animationCts = new CancellationTokenSource();
+        var token = _animationCts.Token;
+        var durationMs = Math.Max(0, AnimationDurationMs);
+        var steps = Math.Max(1, AnimationSteps);
+        var delay = durationMs / steps;
+
+        try
+        {
+            for (var i = 1; i <= steps; i++)
+            {
+                var current = target * i / steps;
+                _displayValue = FormatValue(current, false);
+                await InvokeAsync(StateHasChanged);
+                await Task.Delay(delay, token);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        _displayValue = FormatValue(target, true);
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private bool TryParseTarget(out double value)
+    {
+        var raw = DataToValue?.Trim();
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            value = 0;
+            return false;
+        }
+
+        raw = raw.Replace(",", "");
+        return double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+    }
+
+    private static int GetDecimalPlaces(string raw)
+    {
+        var index = raw.IndexOf('.');
+        if (index < 0)
+        {
+            return 0;
+        }
+
+        return raw.Length - index - 1;
+    }
+
+    private string GetZeroValue()
+    {
+        var decimals = GetDecimalPlaces(DataToValue);
+        if (decimals <= 0)
+        {
+            return "0";
+        }
+
+        return 0d.ToString($"F{decimals}", CultureInfo.InvariantCulture);
+    }
+
+    private string FormatValue(double value, bool finalValue)
+    {
+        var decimals = GetDecimalPlaces(DataToValue);
+        if (decimals <= 0)
+        {
+            var rounded = finalValue ? (int)Math.Round(value) : (int)Math.Floor(value);
+            return rounded.ToString(CultureInfo.InvariantCulture);
+        }
+
+        return value.ToString($"F{decimals}", CultureInfo.InvariantCulture);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_animationCts is not null)
+        {
+            await _animationCts.CancelAsync();
+            _animationCts.Dispose();
+            _animationCts = null;
+        }
+        _selfReference?.Dispose();
+
+        if (_module is not null)
+        {
+            if (_observerId > -1)
+            {
+                try
+                {
+                    await _module.InvokeVoidAsync("unobserveVisibility", _observerId);
+                }
+                catch (JSDisconnectedException)
+                {
+                    _observerId = -1;
+                }
+            }
+
+            await _module.DisposeAsync();
+        }
+    }
+}

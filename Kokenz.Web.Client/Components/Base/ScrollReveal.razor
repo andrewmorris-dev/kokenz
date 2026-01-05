@@ -1,0 +1,147 @@
+@implements IAsyncDisposable
+@inject IJSRuntime Js
+@inject NavigationManager Navigation
+
+@code {
+    private IJSObjectReference? _module;
+    private int _observerId = -1;
+    private bool _isInteractive;
+    private bool _isDisposed;
+
+    private bool CanInvoke => _isInteractive && _module is not null && !_isDisposed;
+
+    protected override void OnInitialized()
+    {
+        Navigation.LocationChanged += OnLocationChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                _module = await Js.InvokeAsync<IJSObjectReference>("import", "/js/scroll.js");
+                _isInteractive = true;
+                await ResetObserverAsync();
+                if (CanInvoke)
+                {
+                    await _module!.InvokeVoidAsync("markHydrated");
+                }
+            }
+            catch (InvalidOperationException)
+            {
+                // JS interop is not available during prerender.
+                _isInteractive = false;
+            }
+            catch (JSDisconnectedException)
+            {
+                _isInteractive = false;
+            }
+        }
+    }
+
+    private async void OnLocationChanged(object? sender, LocationChangedEventArgs args)
+    {
+        if (_isDisposed || !_isInteractive || _module is null)
+        {
+            return;
+        }
+
+        await ResetObserverAsync();
+    }
+
+    private async Task ResetObserverAsync()
+    {
+        if (!CanInvoke)
+        {
+            return;
+        }
+
+        await DisableObserverAsync(_module!);
+
+        if (!CanInvoke)
+        {
+            return;
+        }
+
+        await EnableObserverAsync(_module!);
+    }
+
+    private async Task DisableObserverAsync(IJSObjectReference module)
+    {
+        if (_observerId <= -1)
+        {
+            return;
+        }
+
+        try
+        {
+            await module.InvokeVoidAsync("unobserveVisibility", _observerId);
+        }
+        catch (JSDisconnectedException)
+        {
+            _observerId = -1;
+        }
+        catch (ObjectDisposedException)
+        {
+            _observerId = -1;
+            _module = null;
+        }
+    }
+
+    private async Task EnableObserverAsync(IJSObjectReference module)
+    {
+        try
+        {
+            _observerId = await module.InvokeAsync<int>(
+                "enableScrollReveal",
+                new { selector = "[data-anime]", threshold = 0.2 });
+        }
+        catch (JSDisconnectedException)
+        {
+            _observerId = -1;
+        }
+        catch (ObjectDisposedException)
+        {
+            _observerId = -1;
+            _module = null;
+        }
+    }
+
+    internal Task ResetForTestAsync()
+    {
+        return ResetObserverAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_isDisposed)
+        {
+            return;
+        }
+
+        _isDisposed = true;
+        _isInteractive = false;
+        Navigation.LocationChanged -= OnLocationChanged;
+
+        var module = _module;
+        _module = null;
+
+        if (module is null)
+        {
+            return;
+        }
+
+        await DisableObserverAsync(module);
+
+        try
+        {
+            await module.DisposeAsync();
+        }
+        catch (ObjectDisposedException)
+        {
+            _observerId = -1;
+        }
+    }
+}

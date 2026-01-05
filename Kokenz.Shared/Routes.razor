@@ -1,6 +1,83 @@
-﻿<Router AppAssembly="typeof(Layout.MainLayout).Assembly" NotFoundPage="typeof(Pages.NotFound)">
+﻿@using System.Reflection
+@using Microsoft.AspNetCore.Components
+
+@{
+    var appAssembly = ResolveAssembly(AppAssemblyName) ?? typeof(Layout.MainLayout).Assembly;
+    var additionalAssemblies = ResolveAssemblies(AdditionalAssemblyNames);
+    var defaultLayout = ResolveType(DefaultLayoutTypeName) ?? typeof(Layout.MainLayout);
+    var notFoundPage = ResolveType(NotFoundPageTypeName) ?? typeof(Pages.NotFound);
+}
+
+<Router AppAssembly="appAssembly"
+        AdditionalAssemblies="additionalAssemblies"
+        NotFoundPage="notFoundPage">
     <Found Context="routeData">
-        <RouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)"/>
+        <RouteView RouteData="routeData" DefaultLayout="defaultLayout"/>
         <FocusOnNavigate RouteData="routeData" Selector="h1"/>
     </Found>
 </Router>
+
+@code {
+    [Parameter] public string? AppAssemblyName { get; set; }
+    [Parameter] public IEnumerable<string>? AdditionalAssemblyNames { get; set; }
+    [Parameter] public string? DefaultLayoutTypeName { get; set; }
+    [Parameter] public string? NotFoundPageTypeName { get; set; }
+
+    private static Assembly? ResolveAssembly(string? assemblyName)
+    {
+        if (string.IsNullOrWhiteSpace(assemblyName))
+        {
+            return null;
+        }
+
+        var loadedAssembly = AppDomain.CurrentDomain.GetAssemblies()
+            .FirstOrDefault(assembly =>
+                string.Equals(assembly.GetName().Name, assemblyName, StringComparison.Ordinal));
+
+        if (loadedAssembly != null)
+        {
+            return loadedAssembly;
+        }
+
+        try
+        {
+            return Assembly.Load(new AssemblyName(assemblyName));
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static IEnumerable<Assembly> ResolveAssemblies(IEnumerable<string>? assemblyNames)
+    {
+        if (assemblyNames == null)
+        {
+            return Array.Empty<Assembly>();
+        }
+
+        return assemblyNames
+            .Select(ResolveAssembly)
+            .Where(assembly => assembly != null)
+            .Distinct()
+            .Select(assembly => assembly!);
+    }
+
+    private static Type? ResolveType(string? typeName)
+    {
+        if (string.IsNullOrWhiteSpace(typeName))
+        {
+            return null;
+        }
+
+        var type = Type.GetType(typeName, throwOnError: false);
+        if (type != null)
+        {
+            return type;
+        }
+
+        return AppDomain.CurrentDomain.GetAssemblies()
+            .Select(assembly => assembly.GetType(typeName, throwOnError: false))
+            .FirstOrDefault(candidate => candidate != null);
+    }
+}
