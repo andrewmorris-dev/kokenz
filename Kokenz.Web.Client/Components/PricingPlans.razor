@@ -2,8 +2,8 @@
     <div class="container">
         <div class="row justify-content-center mb-3">
             <div class="col-md-7 text-center" data-anime='{ "translateY": [50, 0], "opacity": [0,1], "duration": 600, "delay": 0, "staggervalue": 300, "easing": "easeOutQuad" }'>
-                <div class="bg-base-color d-inline-block mb-15px fw-600 text-white text-uppercase border-radius-30px ps-20px pe-20px fs-12">Affordable pricing</div>
-                <h3 class="fw-700 text-dark-gray w-65 lg-w-85 mx-auto ls-minus-1px">Choose the plan that's right for you</h3>
+                <div class="bg-base-color d-inline-block mb-15px fw-600 text-white text-uppercase border-radius-30px ps-20px pe-20px fs-12">Pricing</div>
+                <h3 class="fw-700 text-dark-gray w-65 lg-w-85 mx-auto ls-minus-1px">Start free. Upgrade when your household grows.</h3>
             </div>
         </div>
         <div class="row align-items-center justify-content-center pricing-table-style-07">
@@ -58,7 +58,7 @@
                                     }
                                 </ul>
                                 <div class="d-block bg-gradient-very-light-gray pt-25px pb-25px ps-45px pe-45px sm-ps-25px sm-pe-25px border-radius-8px">
-                                    <a href="#" class="btn btn-medium btn-rounded btn-dark-gray btn-box-shadow fw-700 sm-mb-10px">Join this plan</a>
+                                    <a href="/subscribe#newsletter" class="btn btn-medium btn-rounded btn-dark-gray btn-box-shadow fw-700 sm-mb-10px">Get updates</a>
                                     <span class="fs-15 ms-15px d-inline-block">@plan.OfferNote</span>
                                 </div>
                             </div>
@@ -70,8 +70,8 @@
         </div>
         <div class="row justify-content-center align-items-center pt-5" data-anime='{ "translateY": [0, 0], "opacity": [0,1], "duration": 600, "delay": 0, "staggervalue": 300, "easing": "easeOutQuad" }'>
             <div class="col-12 text-center align-items-center">
-                <div class="bg-white border border-1 border-color-extra-medium-gray box-shadow-extra-large fw-800 text-dark-gray text-uppercase border-radius-30px ps-20px pe-20px fs-12 me-10px xs-m-10px d-inline-block align-middle">Contact</div>
-                <div class="text-dark-gray d-block d-sm-inline-block align-middle fs-18 fw-600 ls-minus-05px">Looking for a corporate solution? <a href="#" class="fw-800 text-dark-gray text-decoration-line-bottom">Contact crafto</a></div>
+                <div class="bg-white border border-1 border-color-extra-medium-gray box-shadow-extra-large fw-800 text-dark-gray text-uppercase border-radius-30px ps-20px pe-20px fs-12 me-10px xs-m-10px d-inline-block align-middle">Newsletter</div>
+                <div class="text-dark-gray d-block d-sm-inline-block align-middle fs-18 fw-600 ls-minus-05px">Want routine templates and product updates? <a href="/subscribe#newsletter" class="fw-800 text-dark-gray text-decoration-line-bottom">Subscribe</a></div>
             </div>
         </div>
     </div>
@@ -82,23 +82,32 @@
 
     private IReadOnlyList<PricingPlan> Plans { get; } = new List<PricingPlan>
     {
-        new("tab_four1", "Primary", "Save 20%", "$10", "Per month", "The most primary plan", "Primary", "Offer save 20%*", new[]
+        new("tab_free", "Free", "Start here", "$0", "Free", "Free for one-child households", "Free", "No credit card. Upgrade later if you need more.", new[]
         {
-            new PlanFeature("Find places near hotels and camp", true),
-            new PlanFeature("Track record and reward programs", false),
-            new PlanFeature("Shows transportation option", false)
+            new PlanFeature("1 household + 1 child profile", true),
+            new PlanFeature("Create chores with token values", true),
+            new PlanFeature("Create goals + request redemptions", true),
+            new PlanFeature("Parent approve/reject redemptions", true),
+            new PlanFeature("Ledger-based balance (audit trail)", true),
+            new PlanFeature("Multi-child, routines, extended history", false)
         }),
-        new("tab_four2", "Popular", "Save 30%", "$19", "Per month", "The most popular plan", "Popular", "Offer save 30%*", new[]
+        new("tab_family", "Family", "Planned", "TBD", "Per month", "Family plan (in development)", "Family", "Subscribe for launch and pricing updates.", new[]
         {
-            new PlanFeature("Find places near hotels and camp", true),
-            new PlanFeature("Track record and reward programs", true),
-            new PlanFeature("Shows transportation option", false)
+            new PlanFeature("Everything in Free", true),
+            new PlanFeature("Multiple child profiles (planned)", true),
+            new PlanFeature("Recurring chores / routines (planned)", true),
+            new PlanFeature("Longer history (planned)", true),
+            new PlanFeature("Time-saving templates (planned)", true),
+            new PlanFeature("Co-parenting / multiple adults (later)", false)
         }),
-        new("tab_four3", "Premium", "Save 35%", "$28", "Per month", "The most premium plan", "Premium", "Offer save 35%*", new[]
+        new("tab_founders", "Founders", "Limited", "TBD", "One-time", "Founders Lifetime (limited)", "Founders", "Limited-time lifetime upgrade. Details will be shared with subscribers.", new[]
         {
-            new PlanFeature("Find places near hotels and camp", true),
-            new PlanFeature("Track record and reward programs", true),
-            new PlanFeature("Shows transportation option", true)
+            new PlanFeature("Everything in Family (as delivered)", true),
+            new PlanFeature("Lifetime access to core premium features", true),
+            new PlanFeature("Priority updates", true),
+            new PlanFeature("Founders badge + perks", true),
+            new PlanFeature("Direct feedback channel", true),
+            new PlanFeature("No kid-facing commercialization", true)
         })
     };
 

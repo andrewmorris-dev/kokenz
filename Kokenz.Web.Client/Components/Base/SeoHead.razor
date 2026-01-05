@@ -10,9 +10,19 @@
     <meta property="og:url" content="@CanonicalUrl" />
     <meta property="og:type" content="@OpenGraphType" />
     <meta property="og:site_name" content="@SiteName" />
-    <meta name="twitter:card" content="@TwitterCard" />
+    @if (!string.IsNullOrWhiteSpace(OpenGraphImage))
+    {
+        <meta property="og:image" content="@OpenGraphImage" />
+        <meta property="og:image:alt" content="@OpenGraphImageAlt" />
+    }
+    <meta name="twitter:card" content="@ResolvedTwitterCard" />
     <meta name="twitter:title" content="@OpenGraphTitle" />
     <meta name="twitter:description" content="@OpenGraphDescription" />
+    @if (!string.IsNullOrWhiteSpace(ResolvedTwitterImage))
+    {
+        <meta name="twitter:image" content="@ResolvedTwitterImage" />
+        <meta name="twitter:image:alt" content="@ResolvedTwitterImageAlt" />
+    }
 </HeadContent>
 
 @code {
@@ -20,11 +30,34 @@
     [Parameter, EditorRequired] public string Description { get; set; } = "";
     [Parameter] public string? OgTitle { get; set; }
     [Parameter] public string? OgDescription { get; set; }
+    [Parameter] public string? OgImage { get; set; }
+    [Parameter] public string? OgImageAlt { get; set; }
     [Parameter] public string SiteName { get; set; } = "Kokenz";
     [Parameter] public string OpenGraphType { get; set; } = "website";
     [Parameter] public string TwitterCard { get; set; } = "summary";
+    [Parameter] public string? TwitterImage { get; set; }
+    [Parameter] public string? TwitterImageAlt { get; set; }
 
     private string CanonicalUrl => new Uri(Navigation.Uri).GetLeftPart(UriPartial.Path);
     private string OpenGraphTitle => string.IsNullOrWhiteSpace(OgTitle) ? Title : OgTitle!;
     private string OpenGraphDescription => string.IsNullOrWhiteSpace(OgDescription) ? Description : OgDescription!;
+    private string? OpenGraphImage => BuildAbsoluteUrl(OgImage);
+    private string OpenGraphImageAlt => string.IsNullOrWhiteSpace(OgImageAlt) ? Title : OgImageAlt!;
+    private string? ResolvedTwitterImage => BuildAbsoluteUrl(TwitterImage) ?? OpenGraphImage;
+    private string ResolvedTwitterImageAlt => string.IsNullOrWhiteSpace(TwitterImageAlt) ? OpenGraphImageAlt : TwitterImageAlt!;
+    private string ResolvedTwitterCard => string.IsNullOrWhiteSpace(ResolvedTwitterImage) ? TwitterCard : "summary_large_image";
+
+    private string? BuildAbsoluteUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+            return null;
+
+        if (Uri.TryCreate(url, UriKind.Absolute, out var absolute))
+            return absolute.ToString();
+
+        if (Uri.TryCreate(new Uri(CanonicalUrl), url, out var combined))
+            return combined.ToString();
+
+        return null;
+    }
 }
