@@ -3,6 +3,7 @@ using Kokenz.Shared.Services;
 using Kokenz.Web.Components;
 using Kokenz.Web.Options;
 using Kokenz.Web.Services;
+using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -13,6 +14,19 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents()
     .AddInteractiveWebAssemblyComponents();
 builder.Services.AddHttpClient();
+
+var kokenzConnectionString = builder.Configuration.GetConnectionString("kokenz");
+if (string.IsNullOrWhiteSpace(kokenzConnectionString))
+{
+    throw new InvalidOperationException(
+        "Connection string 'kokenz' is not configured. Ensure the AppHost references the database resource or set ConnectionStrings:kokenz.");
+}
+
+builder.Services.AddSingleton<NpgsqlDataSource>(_ =>
+{
+    var dataSourceBuilder = new NpgsqlDataSourceBuilder(kokenzConnectionString);
+    return dataSourceBuilder.Build();
+});
 
 // Add device-specific services used by the Kokenz.Shared project
 builder.Services.AddSingleton<IFormFactor, FormFactor>();

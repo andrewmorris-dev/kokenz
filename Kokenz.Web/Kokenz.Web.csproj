@@ -10,6 +10,7 @@
         <ProjectReference Include="..\Kokenz.ServiceDefaults\Kokenz.ServiceDefaults.csproj" />
         <ProjectReference Include="..\Kokenz.Web.Client\Kokenz.Web.Client.csproj"/>
         <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.1" />
+        <PackageReference Include="Npgsql" Version="9.0.3" />
     </ItemGroup>
 
 </Project>
