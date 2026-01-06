@@ -1,3 +1,7 @@
+@{
+    var visiblePlans = _visiblePlans;
+}
+
 <section class="position-relative z-index-2">
     <div class="container">
         <div class="row justify-content-center mb-3">
@@ -9,11 +13,11 @@
         <div class="row align-items-center justify-content-center pricing-table-style-07">
             <div class="col-lg-6 col-md-12 md-mb-30px">
                 <ul class="nav nav-tabs justify-content-center border-0 text-left" role="tablist" data-anime='{ "el": "childs", "translateY": [-30, 0], "perspective": [1200,1200], "scale": [1.1, 1], "rotateX": [50, 0], "opacity": [0,1], "duration": 800, "delay": 200, "staggervalue": 300, "easing": "easeOutQuad" }'>
-                    @for (var i = 0; i < Plans.Count; i++)
+                    @for (var i = 0; i < visiblePlans.Count; i++)
                     {
                         var index = i;
-                        var plan = Plans[index];
-                        <li class="@GetNavItemClass(index)">
+                        var plan = visiblePlans[index];
+                        <li class="@GetNavItemClass(index, visiblePlans.Count)">
                             <a href="@($"#{plan.Id}")"
                                class="@GetNavLinkClass(index)"
                                role="tab"
@@ -30,8 +34,8 @@
                                     </div>
                                     <div class="offer d-inline-block border border-color-light-medium-gray fw-600 text-dark-gray text-uppercase border-radius-30px ps-20px pe-20px fs-12 lh-26 xs-mb-20px">@plan.OfferLabel</div>
                                     <div class="col ms-auto text-end mx-auto">
-                                        <h5 class="fw-700 text-dark-gray d-inline-block align-middle mb-0">@plan.Price</h5>
-                                        <span class="d-inline-block align-middle ms-10px opacity-7">@plan.PriceSuffix</span>
+                                        <h5 class="fw-700 text-dark-gray d-inline-block align-middle mb-0">@GetPlanPrice(plan)</h5>
+                                        <span class="d-inline-block align-middle ms-10px opacity-7">@GetPlanPriceSuffix(plan)</span>
                                     </div>
                                 </div>
                             </a>
@@ -41,12 +45,34 @@
             </div>
             <div class="col-xl-5 col-lg-6">
                 <div class="tab-content" data-anime='{ "el": "childs", "translateY": [-30, 0], "perspective": [1200,1200], "scale": [1.05, 1], "rotateX": [5, 0], "opacity": [0,1], "duration": 800, "delay": 200, "staggervalue": 300, "easing": "easeOutQuad" }'>
-                    @for (var i = 0; i < Plans.Count; i++)
+                    @for (var i = 0; i < visiblePlans.Count; i++)
                     {
                         var index = i;
-                        var plan = Plans[index];
+                        var plan = visiblePlans[index];
                         <div class="@GetTabPaneClass(index)" id="@plan.Id" role="tabpanel">
                             <span class="text-dark-gray fw-700 mb-15px fs-24 ls-minus-05px d-inline-block ps-45px pe-45px sm-ps-25px sm-pe-25px">@plan.Heading</span>
+                            <div class="d-flex flex-wrap align-items-center ps-45px pe-45px sm-ps-25px sm-pe-25px mb-20px">
+                                @if (plan.PricingOptions.Count > 1)
+                                {
+                                    <div class="d-inline-flex align-items-center border border-color-extra-medium-gray border-radius-30px overflow-hidden me-10px mb-10px">
+                                        @foreach (var option in plan.PricingOptions)
+                                        {
+                                            <button type="button"
+                                                    class="@GetBillingButtonClass(plan, option.Id)"
+                                                    data-plan-id="@plan.Id"
+                                                    data-billing-option="@option.Id"
+                                                    aria-pressed="@IsBillingSelected(plan, option.Id)"
+                                                    @onclick="() => SelectBillingOption(plan.Id, option.Id)">
+                                                @option.Label
+                                            </button>
+                                        }
+                                    </div>
+                                }
+                                <div class="d-flex align-items-center ms-auto mb-10px">
+                                    <span class="fw-700 text-dark-gray fs-20" data-plan-price="@plan.Id">@GetPlanPrice(plan)</span>
+                                    <span class="d-inline-block ms-10px opacity-7" data-plan-suffix="@plan.Id">@GetPlanPriceSuffix(plan)</span>
+                                </div>
+                            </div>
                             <div class="pricing-body overflow-hidden">
                                 <ul class="p-0 list-style-02 text-start">
                                     @for (var featureIndex = 0; featureIndex < plan.Features.Count; featureIndex++)
@@ -58,7 +84,7 @@
                                     }
                                 </ul>
                                 <div class="d-block bg-gradient-very-light-gray pt-25px pb-25px ps-45px pe-45px sm-ps-25px sm-pe-25px border-radius-8px">
-                                    <a href="/subscribe#newsletter" class="btn btn-medium btn-rounded btn-dark-gray btn-box-shadow fw-700 sm-mb-10px">Get updates</a>
+                                    <a href="/pricing#newsletter" class="btn btn-medium btn-rounded btn-dark-gray btn-box-shadow fw-700 sm-mb-10px">Get updates</a>
                                     <span class="fs-15 ms-15px d-inline-block">@plan.OfferNote</span>
                                 </div>
                             </div>
@@ -71,7 +97,7 @@
         <div class="row justify-content-center align-items-center pt-5" data-anime='{ "translateY": [0, 0], "opacity": [0,1], "duration": 600, "delay": 0, "staggervalue": 300, "easing": "easeOutQuad" }'>
             <div class="col-12 text-center align-items-center">
                 <div class="bg-white border border-1 border-color-extra-medium-gray box-shadow-extra-large fw-800 text-dark-gray text-uppercase border-radius-30px ps-20px pe-20px fs-12 me-10px xs-m-10px d-inline-block align-middle">Newsletter</div>
-                <div class="text-dark-gray d-block d-sm-inline-block align-middle fs-18 fw-600 ls-minus-05px">Want routine templates and product updates? <a href="/subscribe#newsletter" class="fw-800 text-dark-gray text-decoration-line-bottom">Subscribe</a></div>
+                <div class="text-dark-gray d-block d-sm-inline-block align-middle fs-18 fw-600 ls-minus-05px">Want routine templates and product updates? <a href="/pricing#newsletter" class="fw-800 text-dark-gray text-decoration-line-bottom">Subscribe</a></div>
             </div>
         </div>
     </div>
@@ -79,47 +105,121 @@
 
 @code {
     private int _selectedIndex;
+    private IReadOnlyList<PricingPlan> _visiblePlans = [];
+    private readonly Dictionary<string, string> _billingSelections = new();
+    private static readonly PricingOption MissingPricingOption = new("unavailable", "Unavailable", "TBD", string.Empty);
 
     private IReadOnlyList<PricingPlan> Plans { get; } = new List<PricingPlan>
     {
-        new("tab_free", "Free", "Start here", "$0", "Free", "Free for one-child households", "Free", "No credit card. Upgrade later if you need more.", new[]
-        {
-            new PlanFeature("1 household + 1 child profile", true),
-            new PlanFeature("Create chores with token values", true),
-            new PlanFeature("Create goals + request redemptions", true),
-            new PlanFeature("Parent approve/reject redemptions", true),
-            new PlanFeature("Ledger-based balance (audit trail)", true),
-            new PlanFeature("Multi-child, routines, extended history", false)
-        }),
-        new("tab_family", "Family", "Planned", "TBD", "Per month", "Family plan (in development)", "Family", "Subscribe for launch and pricing updates.", new[]
-        {
-            new PlanFeature("Everything in Free", true),
-            new PlanFeature("Multiple child profiles (planned)", true),
-            new PlanFeature("Recurring chores / routines (planned)", true),
-            new PlanFeature("Longer history (planned)", true),
-            new PlanFeature("Time-saving templates (planned)", true),
-            new PlanFeature("Co-parenting / multiple adults (later)", false)
-        }),
-        new("tab_founders", "Founders", "Limited", "TBD", "One-time", "Founders Lifetime (limited)", "Founders", "Limited-time lifetime upgrade. Details will be shared with subscribers.", new[]
-        {
-            new PlanFeature("Everything in Family (as delivered)", true),
-            new PlanFeature("Lifetime access to core premium features", true),
-            new PlanFeature("Priority updates", true),
-            new PlanFeature("Founders badge + perks", true),
-            new PlanFeature("Direct feedback channel", true),
-            new PlanFeature("No kid-facing commercialization", true)
-        })
+        new(
+            "tab_free",
+            "Free",
+            "Start here",
+            "Free for one-child households",
+            "Free",
+            "No credit card. Upgrade later if you need more.",
+            true,
+            [
+                new PricingOption("free", "Free", "$0", "Free")
+            ],
+            [
+                new PlanFeature("1 household + 1 child profile", true),
+                new PlanFeature("Create chores with token values", true),
+                new PlanFeature("Create goals + request redemptions", true),
+                new PlanFeature("Parent approve/reject redemptions", true),
+                new PlanFeature("Ledger-based balance (audit trail)", true),
+                new PlanFeature("Premium templates (not included)", false)
+            ]),
+        new(
+            "tab_family",
+            "Family",
+            "Planned",
+            "Family plan (in development)",
+            "Family",
+            "Subscribe for launch and pricing updates.",
+            true,
+            [
+                new PricingOption("monthly", "Monthly", "TBD", "Per month"),
+                new PricingOption("annual", "Annual", "TBD", "Billed annually")
+            ],
+            [
+                new PlanFeature("Everything in Free", true),
+                new PlanFeature("Multiple child profiles (planned)", true),
+                new PlanFeature("Recurring chores / routines (planned)", true),
+                new PlanFeature("Co-parenting / multiple adults (planned)", true),
+                new PlanFeature("Longer history (planned)", true),
+                new PlanFeature("Premium templates (5 included, add-ons planned)", true),
+                new PlanFeature("AI Assistant (planned)", false)
+            ]),
+        new(
+            "tab_family_plus",
+            "Family Plus",
+            "Planned",
+            "Family Plus (planned)",
+            "Family Plus",
+            "Subscribe for launch, pricing, and AI Assistant updates.",
+            true,
+            [
+                new PricingOption("monthly", "Monthly", "TBD", "Per month"),
+                new PricingOption("annual", "Annual", "TBD", "Billed annually")
+            ],
+            [
+                new PlanFeature("Everything in Family (as delivered)", true),
+                new PlanFeature("AI Assistant (planned, fair-use limits apply)", true),
+                new PlanFeature("Advanced routines (planned)", true),
+                new PlanFeature("Extended history + monthly summaries (planned)", true),
+                new PlanFeature("Premium templates (10 included, add-ons planned)", true),
+                new PlanFeature("Expanded caregiver roles + permissions (planned)", true)
+            ]),
+        new(
+            "tab_founders",
+            "Founders",
+            "Limited",
+            "Founders Lifetime (limited)",
+            "Founders",
+            "Limited-time lifetime upgrade. Details will be shared with subscribers.",
+            true,
+            [
+                new PricingOption("one_time", "One-time", "TBD", "One-time")
+            ],
+            [
+                new PlanFeature("Everything in Family Plus (as delivered)", true),
+                new PlanFeature("Lifetime access to core premium features", true),
+                new PlanFeature("Priority updates", true),
+                new PlanFeature("Founders badge + perks", true),
+                new PlanFeature("Direct feedback channel", true),
+                new PlanFeature("No kid-facing commercialization", true)
+            ])
     };
+
+    protected override void OnInitialized()
+    {
+        _visiblePlans = Plans.Where(plan => plan.IsVisible).ToList();
+        _selectedIndex = _visiblePlans.Count > 0 ? 0 : -1;
+
+        foreach (var plan in Plans)
+        {
+            if (plan.PricingOptions.Count > 0)
+            {
+                _billingSelections[plan.Id] = plan.PricingOptions[0].Id;
+            }
+        }
+    }
 
     private void SelectPlan(int index)
     {
+        if (index < 0 || index >= _visiblePlans.Count)
+        {
+            return;
+        }
+
         _selectedIndex = index;
     }
 
     private bool IsSelected(int index) => _selectedIndex == index;
 
-    private string GetNavItemClass(int index)
-        => index == Plans.Count - 1 ? "nav-item p-0" : "nav-item mb-30px p-0";
+    private string GetNavItemClass(int index, int count)
+        => index == count - 1 ? "nav-item p-0" : "nav-item mb-30px p-0";
 
     private string GetNavLinkClass(int index)
         => IsSelected(index)
@@ -143,16 +243,58 @@
             ? "feather icon-feather-check fs-20 text-green me-10px"
             : "feather icon-feather-x fs-20 text-red me-10px";
 
+    private PricingOption GetSelectedPricingOption(PricingPlan plan)
+    {
+        if (plan.PricingOptions.Count == 0)
+        {
+            return MissingPricingOption;
+        }
+
+        if (_billingSelections.TryGetValue(plan.Id, out var selectedId))
+        {
+            var match = plan.PricingOptions.FirstOrDefault(option => option.Id == selectedId);
+            if (match is not null)
+            {
+                return match;
+            }
+        }
+
+        return plan.PricingOptions[0];
+    }
+
+    private string GetPlanPrice(PricingPlan plan) => GetSelectedPricingOption(plan).Price;
+
+    private string GetPlanPriceSuffix(PricingPlan plan) => GetSelectedPricingOption(plan).PriceSuffix;
+
+    private bool IsBillingSelected(PricingPlan plan, string optionId)
+        => _billingSelections.TryGetValue(plan.Id, out var selectedId) && selectedId == optionId;
+
+    private string GetBillingButtonClass(PricingPlan plan, string optionId)
+        => IsBillingSelected(plan, optionId)
+            ? "btn btn-very-small btn-dark-gray fw-600 border-0"
+            : "btn btn-very-small btn-transparent-dark-gray fw-600 border-0";
+
+    private void SelectBillingOption(string planId, string optionId)
+    {
+        _billingSelections[planId] = optionId;
+    }
+
     private sealed record PlanFeature(string Text, bool Included);
+
+    private sealed record PricingOption(
+        string Id,
+        string Label,
+        string Price,
+        string PriceSuffix);
 
     private sealed record PricingPlan(
         string Id,
         string Name,
         string OfferLabel,
-        string Price,
-        string PriceSuffix,
         string Heading,
         string Badge,
         string OfferNote,
+        bool IsVisible,
+        IReadOnlyList<PricingOption> PricingOptions,
         IReadOnlyList<PlanFeature> Features);
 }

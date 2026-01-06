@@ -11,7 +11,7 @@ namespace Kokenz.Test.ServiceDefaults;
 
 public class ServiceDefaultsTests
 {
-    private static readonly string[] LiveTags = { "live" };
+    private static readonly string[] LiveTags = ["live"];
 
     [Fact]
     public void AddServiceDefaultsRegistersHealthChecks()
@@ -28,7 +28,7 @@ public class ServiceDefaultsTests
         var filter = GetPrivateMethod("ShouldTraceRequest");
         var context = new DefaultHttpContext();
         context.Request.Path = "/health";
-        var shouldTrace = (bool)filter.Invoke(null, new object[] { context })!;
+        var shouldTrace = (bool)filter.Invoke(null, [context])!;
 
         shouldTrace.ShouldBeFalse();
     }
@@ -52,7 +52,7 @@ public class ServiceDefaultsTests
             _ => new TestHealthCheck(),
             HealthStatus.Healthy,
             LiveTags);
-        var isLive = (bool)predicate.Invoke(null, new object[] { registration })!;
+        var isLive = (bool)predicate.Invoke(null, [registration])!;
 
         isLive.ShouldBeTrue();
     }

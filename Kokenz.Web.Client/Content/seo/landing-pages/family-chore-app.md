@@ -10,7 +10,7 @@ secondary_keywords:
 audience: "US parents"
 funnel_stage: "high intent"
 cta_primary: "/download"
-cta_secondary: "/subscribe"
+cta_secondary: "/pricing"
 ---
 
 # A family chore app that reduces sibling arguments

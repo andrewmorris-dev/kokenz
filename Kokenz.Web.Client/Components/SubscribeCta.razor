@@ -33,7 +33,7 @@
     private string ResolvedDescription => string.IsNullOrWhiteSpace(Description)
         ? "Get product updates and occasional routine templates. No spam. Unsubscribe anytime."
         : Description!;
-    private string ResolvedPrimaryHref => string.IsNullOrWhiteSpace(PrimaryHref) ? "/subscribe#newsletter" : PrimaryHref!;
+    private string ResolvedPrimaryHref => string.IsNullOrWhiteSpace(PrimaryHref) ? "/pricing#newsletter" : PrimaryHref!;
     private string ResolvedPrimaryText => string.IsNullOrWhiteSpace(PrimaryText) ? "Subscribe for updates" : PrimaryText!;
     private string ResolvedSecondaryText => string.IsNullOrWhiteSpace(SecondaryText) ? "How it works" : SecondaryText!;
 }
