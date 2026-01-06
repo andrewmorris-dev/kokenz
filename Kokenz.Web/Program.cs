@@ -1,7 +1,7 @@
 using System.Text;
-using System.Net.Http.Json;
-using Kokenz.Web.Components;
 using Kokenz.Shared.Services;
+using Kokenz.Web.Components;
+using Kokenz.Web.Options;
 using Kokenz.Web.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -22,22 +22,53 @@ var app = builder.Build();
 app.MapDefaultEndpoints();
 
 // Configure the HTTP request pipeline.
-if (app.Environment.IsDevelopment())
+ConfigureRequestPipeline(app);
+ConfigureRobotsTagHeader(app);
+app.UseAntiforgery();
+ConfigureAiCrawlerLogging(app);
+
+var sitemapRoutes = BuildSitemapRoutes();
+
+MapRobotsEndpoint(app);
+MapIndexNowKeyFile(app);
+MapIndexNowSubmitEndpoint(app, sitemapRoutes);
+MapSitemapEndpoint(app, sitemapRoutes);
+
+app.MapStaticAssets();
+
+app.MapRazorComponents<App>()
+    .AddInteractiveServerRenderMode()
+    .AddInteractiveWebAssemblyRenderMode()
+    .AddAdditionalAssemblies(
+        typeof(Kokenz.Shared._Imports).Assembly,
+        typeof(Kokenz.Web.Client._Imports).Assembly);
+
+await app.RunAsync();
+
+static void ConfigureRequestPipeline(WebApplication app)
 {
-    app.UseWebAssemblyDebugging();
-}
-else
-{
-    app.UseExceptionHandler("/Error", createScopeForErrors: true);
-    // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
-    app.UseHsts();
+    if (app.Environment.IsDevelopment())
+    {
+        app.UseWebAssemblyDebugging();
+    }
+    else
+    {
+        app.UseExceptionHandler("/Error", createScopeForErrors: true);
+        // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
+        app.UseHsts();
+    }
+
+    app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+    app.UseHttpsRedirection();
 }
 
-app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
-app.UseHttpsRedirection();
-
-if (!app.Environment.IsProduction())
+static void ConfigureRobotsTagHeader(WebApplication app)
 {
+    if (app.Environment.IsProduction())
+    {
+        return;
+    }
+
     app.Use(async (context, next) =>
     {
         context.Response.Headers.Append("X-Robots-Tag", "noindex, nofollow");
@@ -45,10 +76,13 @@ if (!app.Environment.IsProduction())
     });
 }
 
-app.UseAntiforgery();
-
-if (app.Configuration.GetValue<bool>("SeoLogging:LogAiCrawlerRequests"))
+static void ConfigureAiCrawlerLogging(WebApplication app)
 {
+    if (!app.Configuration.GetValue<bool>("SeoLogging:LogAiCrawlerRequests"))
+    {
+        return;
+    }
+
     var aiCrawlerUserAgentMarkers = new[]
     {
         "OAI-SearchBot",
@@ -64,25 +98,33 @@ if (app.Configuration.GetValue<bool>("SeoLogging:LogAiCrawlerRequests"))
 
     app.Use(async (context, next) =>
     {
-        if (context.Request.Headers.TryGetValue("User-Agent", out var userAgent))
-        {
-            var userAgentString = userAgent.ToString();
-            if (aiCrawlerUserAgentMarkers.Any(marker => userAgentString.Contains(marker, StringComparison.OrdinalIgnoreCase)))
-            {
-                app.Logger.LogInformation(
-                    "AI crawler request {UserAgent} {Method} {Path}",
-                    userAgentString,
-                    context.Request.Method,
-                    context.Request.Path);
-            }
-        }
-
+        LogAiCrawlerRequest(app.Logger, context, aiCrawlerUserAgentMarkers);
         await next();
     });
 }
 
-var sitemapRoutes = new[]
+static void LogAiCrawlerRequest(ILogger logger, HttpContext context, IReadOnlyCollection<string> markers)
 {
+    if (!context.Request.Headers.TryGetValue("User-Agent", out var userAgent))
+    {
+        return;
+    }
+
+    var userAgentString = userAgent.ToString();
+    if (!markers.Any(marker => userAgentString.Contains(marker, StringComparison.OrdinalIgnoreCase)))
+    {
+        return;
+    }
+
+    logger.LogInformation(
+        "AI crawler request {UserAgent} {Method} {Path}",
+        userAgentString,
+        context.Request.Method,
+        context.Request.Path);
+}
+
+static string[] BuildSitemapRoutes() =>
+[
     "/",
     "/about",
     "/features",
@@ -92,19 +134,37 @@ var sitemapRoutes = new[]
     "/faq",
     "/reviews",
     "/subscribe",
-    "/download"
-};
+    "/download",
+    "/solutions",
+    "/solutions/kids-goal-tracker",
+    "/solutions/allowance-app-alternative",
+    "/solutions/chore-chart-with-rewards",
+    "/solutions/family-chore-app",
+    "/solutions/token-reward-system-for-chores",
+    "/resources",
+    "/resources/how-to-stop-nagging-about-chores",
+    "/resources/chore-list-by-age",
+    "/resources/how-to-set-up-a-token-reward-system",
+    "/resources/teach-kids-to-save-for-goals",
+    "/resources/printable-chore-chart-template"
+];
 
-app.MapGet("/robots.txt", (HttpContext context, IConfiguration configuration, IHostEnvironment env) =>
+static void MapRobotsEndpoint(WebApplication app)
+{
+    app.MapGet("/robots.txt", (HttpContext context, IConfiguration configuration, IHostEnvironment env) =>
+        Results.Text(BuildRobotsText(context, configuration, env), "text/plain"));
+}
+
+static string BuildRobotsText(HttpContext context, IConfiguration configuration, IHostEnvironment env)
 {
     if (!env.IsProduction())
     {
-        return Results.Text("User-agent: *\nDisallow: /", "text/plain");
+        return "User-agent: *\nDisallow: /";
     }
 
-    var baseUrl = $"{context.Request.Scheme}://{context.Request.Host}";
+    var baseUrl = GetBaseUrl(context);
     var disallowAiTraining = configuration.GetValue<bool?>("Robots:DisallowAiTraining") ?? true;
-    var builder = new StringBuilder()
+    var stringBuilder = new StringBuilder()
         .AppendLine("User-agent: *")
         .AppendLine("Allow: /")
         .AppendLine("")
@@ -121,94 +181,146 @@ app.MapGet("/robots.txt", (HttpContext context, IConfiguration configuration, IH
 
     if (disallowAiTraining)
     {
-        builder
-            .AppendLine("")
-            .AppendLine("# AI training crawlers (separate from search inclusion)")
-            .AppendLine("User-agent: GPTBot")
-            .AppendLine("Disallow: /")
-            .AppendLine("")
-            .AppendLine("User-agent: ClaudeBot")
-            .AppendLine("Disallow: /")
-            .AppendLine("")
-            .AppendLine("User-agent: Google-Extended")
-            .AppendLine("Disallow: /");
+        AppendAiTrainingDisallow(stringBuilder);
     }
 
-    builder
+    stringBuilder
         .AppendLine("")
         .AppendLine($"Sitemap: {baseUrl}/sitemap.xml");
 
-    return Results.Text(builder.ToString(), "text/plain");
-});
+    return stringBuilder.ToString();
+}
 
-var configuredIndexNowKey = app.Configuration["IndexNow:Key"];
-if (!string.IsNullOrWhiteSpace(configuredIndexNowKey))
+static void AppendAiTrainingDisallow(StringBuilder stringBuilder)
 {
+    stringBuilder
+        .AppendLine("")
+        .AppendLine("# AI training crawlers (separate from search inclusion)")
+        .AppendLine("User-agent: GPTBot")
+        .AppendLine("Disallow: /")
+        .AppendLine("")
+        .AppendLine("User-agent: ClaudeBot")
+        .AppendLine("Disallow: /")
+        .AppendLine("")
+        .AppendLine("User-agent: Google-Extended")
+        .AppendLine("Disallow: /");
+}
+
+static void MapIndexNowKeyFile(WebApplication app)
+{
+    var configuredIndexNowKey = app.Configuration["IndexNow:Key"];
+    if (string.IsNullOrWhiteSpace(configuredIndexNowKey))
+    {
+        return;
+    }
+
     app.MapGet($"/{configuredIndexNowKey}.txt", () => Results.Text(configuredIndexNowKey, "text/plain"));
 }
 
-app.MapPost("/indexnow/submit", async (HttpContext context, IConfiguration configuration, IHostEnvironment env, IHttpClientFactory httpClientFactory) =>
+static void MapIndexNowSubmitEndpoint(WebApplication app, string[] sitemapRoutes)
+{
+    app.MapPost("/indexnow/submit", (HttpContext context, IConfiguration configuration, IHostEnvironment env, IHttpClientFactory httpClientFactory) =>
+        HandleIndexNowSubmitAsync(context, configuration, env, httpClientFactory, sitemapRoutes));
+}
+
+static async Task<IResult> HandleIndexNowSubmitAsync(
+    HttpContext context,
+    IConfiguration configuration,
+    IHostEnvironment env,
+    IHttpClientFactory httpClientFactory,
+    string[] sitemapRoutes)
 {
     if (!env.IsProduction())
+    {
         return Results.NotFound();
+    }
 
-    var enabled = configuration.GetValue<bool>("IndexNow:Enabled");
-    var key = configuration["IndexNow:Key"];
-    var submitToken = configuration["IndexNow:SubmitToken"];
-
-    if (!enabled || string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(submitToken))
+    if (!TryGetIndexNowOptions(configuration, out var options))
+    {
         return Results.NotFound();
+    }
 
-    if (!context.Request.Headers.TryGetValue("X-IndexNow-Token", out var providedToken))
+    if (!IsIndexNowAuthorized(context, options.SubmitToken))
+    {
         return Results.NotFound();
+    }
 
-    if (!string.Equals(providedToken.ToString(), submitToken, StringComparison.Ordinal))
-        return Results.NotFound();
-
-    var baseUrl = $"{context.Request.Scheme}://{context.Request.Host}";
+    var baseUrl = GetBaseUrl(context);
+    var urlList = BuildSitemapUrls(baseUrl, sitemapRoutes);
     var payload = new
     {
         host = context.Request.Host.Host,
-        key,
-        keyLocation = $"{baseUrl}/{key}.txt",
-        urlList = sitemapRoutes.Select(route => $"{baseUrl}{route}").ToArray()
+        key = options.Key,
+        keyLocation = $"{baseUrl}/{options.Key}.txt",
+        urlList
     };
 
     var httpClient = httpClientFactory.CreateClient();
-    var response = await httpClient.PostAsJsonAsync("https://api.indexnow.org/indexnow", payload);
+    var response = await httpClient.PostAsJsonAsync(options.Endpoint, payload);
 
     return Results.Json(new
     {
-        submitted = payload.urlList.Length,
+        submitted = urlList.Length,
         status = (int)response.StatusCode
     });
-});
+}
 
-app.MapGet("/sitemap.xml", (HttpContext context) =>
+static bool TryGetIndexNowOptions(IConfiguration configuration, out IndexNowOptions options)
 {
-    var baseUrl = $"{context.Request.Scheme}://{context.Request.Host}";
-    var builder = new StringBuilder();
-    builder.AppendLine("<?xml version=\"1.0\" encoding=\"utf-8\"?>");
-    builder.AppendLine("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">");
+    options = default!;
+    if (!configuration.GetValue<bool>("IndexNow:Enabled"))
+    {
+        return false;
+    }
+
+    var key = configuration["IndexNow:Key"];
+    var submitToken = configuration["IndexNow:SubmitToken"];
+    var endpoint = configuration["IndexNow:Endpoint"];
+
+    if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(submitToken) || string.IsNullOrWhiteSpace(endpoint))
+    {
+        return false;
+    }
+
+    options = new IndexNowOptions(key, submitToken, endpoint);
+    return true;
+}
+
+static bool IsIndexNowAuthorized(HttpContext context, string submitToken)
+{
+    if (!context.Request.Headers.TryGetValue("X-IndexNow-Token", out var providedToken))
+    {
+        return false;
+    }
+
+    return string.Equals(providedToken.ToString(), submitToken, StringComparison.Ordinal);
+}
+
+static void MapSitemapEndpoint(WebApplication app, string[] sitemapRoutes)
+{
+    app.MapGet("/sitemap.xml", (HttpContext context) =>
+        Results.Text(BuildSitemapXml(context, sitemapRoutes), "application/xml"));
+}
+
+static string BuildSitemapXml(HttpContext context, string[] sitemapRoutes)
+{
+    var baseUrl = GetBaseUrl(context);
+    var stringBuilder = new StringBuilder();
+    stringBuilder.AppendLine("<?xml version=\"1.0\" encoding=\"utf-8\"?>");
+    stringBuilder.AppendLine("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">");
 
     foreach (var route in sitemapRoutes)
     {
-        builder.AppendLine("  <url>");
-        builder.AppendLine($"    <loc>{baseUrl}{route}</loc>");
-        builder.AppendLine("  </url>");
+        stringBuilder.AppendLine("  <url>");
+        stringBuilder.AppendLine($"    <loc>{baseUrl}{route}</loc>");
+        stringBuilder.AppendLine("  </url>");
     }
 
-    builder.AppendLine("</urlset>");
-    return Results.Text(builder.ToString(), "application/xml");
-});
+    stringBuilder.AppendLine("</urlset>");
+    return stringBuilder.ToString();
+}
 
-app.MapStaticAssets();
+static string GetBaseUrl(HttpContext context) => $"{context.Request.Scheme}://{context.Request.Host}";
 
-app.MapRazorComponents<App>()
-    .AddInteractiveServerRenderMode()
-    .AddInteractiveWebAssemblyRenderMode()
-    .AddAdditionalAssemblies(
-        typeof(Kokenz.Shared._Imports).Assembly,
-        typeof(Kokenz.Web.Client._Imports).Assembly);
-
-await app.RunAsync();
+static string[] BuildSitemapUrls(string baseUrl, string[] routes)
+    => routes.Select(route => $"{baseUrl}{route}").ToArray();

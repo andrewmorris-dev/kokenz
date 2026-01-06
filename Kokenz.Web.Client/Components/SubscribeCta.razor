@@ -1,0 +1,39 @@
+<section class="pt-0">
+    <div class="container">
+        <div class="row justify-content-center mb-45px">
+            <div class="col-lg-7 text-center" data-anime='{ "el": "childs", "translateY": [50, 0], "opacity": [0,1], "duration": 600, "delay": 0, "staggervalue": 300, "easing": "easeOutQuad" }'>
+                <div class="bg-base-color d-inline-block mb-15px fw-600 text-white text-uppercase border-radius-30px ps-20px pe-20px fs-12">@ResolvedEyebrow</div>
+                <h3 class="text-dark-gray fw-700 ls-minus-1px">@ResolvedTitle</h3>
+                <p class="mb-0">@ResolvedDescription</p>
+            </div>
+        </div>
+        <div class="row justify-content-center">
+            <div class="col-lg-8 text-center">
+                <NavLink href="@ResolvedPrimaryHref" class="btn btn-medium btn-rounded btn-base-color btn-box-shadow me-10px sm-mb-10px">@ResolvedPrimaryText</NavLink>
+                @if (!string.IsNullOrWhiteSpace(SecondaryHref))
+                {
+                    <NavLink href="@SecondaryHref" class="btn btn-medium btn-rounded btn-dark-gray btn-box-shadow">@ResolvedSecondaryText</NavLink>
+                }
+            </div>
+        </div>
+    </div>
+</section>
+
+@code {
+    [Parameter] public string? Eyebrow { get; set; }
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public string? Description { get; set; }
+    [Parameter] public string? PrimaryHref { get; set; }
+    [Parameter] public string? PrimaryText { get; set; }
+    [Parameter] public string? SecondaryHref { get; set; }
+    [Parameter] public string? SecondaryText { get; set; }
+
+    private string ResolvedEyebrow => string.IsNullOrWhiteSpace(Eyebrow) ? "Stay in the loop" : Eyebrow!;
+    private string ResolvedTitle => string.IsNullOrWhiteSpace(Title) ? "Subscribe for updates." : Title!;
+    private string ResolvedDescription => string.IsNullOrWhiteSpace(Description)
+        ? "Get product updates and occasional routine templates. No spam. Unsubscribe anytime."
+        : Description!;
+    private string ResolvedPrimaryHref => string.IsNullOrWhiteSpace(PrimaryHref) ? "/subscribe#newsletter" : PrimaryHref!;
+    private string ResolvedPrimaryText => string.IsNullOrWhiteSpace(PrimaryText) ? "Subscribe for updates" : PrimaryText!;
+    private string ResolvedSecondaryText => string.IsNullOrWhiteSpace(SecondaryText) ? "How it works" : SecondaryText!;
+}

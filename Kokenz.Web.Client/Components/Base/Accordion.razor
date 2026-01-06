@@ -1,0 +1,109 @@
+@if (Items.Count > 0)
+{
+    <div class="accordion accordion-style-02" id="@_accordionId" data-active-icon="icon-feather-minus" data-inactive-icon="icon-feather-plus">
+        @for (var index = 0; index < Items.Count; index++)
+        {
+            var itemIndex = index;
+            var item = Items[itemIndex];
+            var isOpen = _activeIndex == itemIndex;
+            var headerClass = itemIndex == Items.Count - 1
+                ? "accordion-header border-bottom border-color-transparent"
+                : "accordion-header border-bottom border-color-transparent-dark-very-light";
+            var bodyClass = itemIndex == Items.Count - 1
+                ? "accordion-body last-paragraph-no-margin border-bottom border-color-transparent"
+                : "accordion-body last-paragraph-no-margin border-bottom border-color-transparent-dark-very-light";
+            var collapseClass = isOpen ? "accordion-collapse collapse show" : "accordion-collapse collapse";
+            var iconClass = isOpen ? "feather icon-feather-minus fs-20" : "feather icon-feather-plus fs-20";
+            var headerId = $"{_accordionId}-header-{itemIndex}";
+            var collapseId = $"{_accordionId}-collapse-{itemIndex}";
+
+            <div class="accordion-item @(isOpen ? "active-accordion" : "")" @key="collapseId">
+                <div class="@headerClass">
+                    <button id="@headerId"
+                            type="button"
+                            class="d-block text-decoration-none text-start w-100 border-0 bg-transparent p-0"
+                            aria-expanded="@(isOpen ? "true" : "false")"
+                            aria-controls="@collapseId"
+                            @onclick="() => ToggleItem(itemIndex)">
+                        <div class="accordion-title mb-0 position-relative text-dark-gray pe-30px">
+                            <i class="@iconClass"></i>
+                            <span class="fs-17 fw-600">@item.Title</span>
+                        </div>
+                    </button>
+                </div>
+                <div id="@collapseId"
+                     class="@collapseClass"
+                     aria-labelledby="@headerId"
+                     data-bs-parent="@($"#{_accordionId}")"
+                     style="display:@(isOpen ? "block" : "none")">
+                    <div class="@bodyClass">
+                        @item.Content
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public required IReadOnlyList<AccordionItem> Items { get; set; }
+    [Parameter] public int InitialOpenIndex { get; set; } = 0;
+    [Parameter] public string? Id { get; set; }
+
+    private string _accordionId = string.Empty;
+    private int? _activeIndex;
+    private bool _hasInitialized;
+
+    protected override void OnParametersSet()
+    {
+        if (string.IsNullOrWhiteSpace(_accordionId))
+        {
+            _accordionId = string.IsNullOrWhiteSpace(Id)
+                ? $"accordion-{Guid.NewGuid():N}"
+                : Id!;
+        }
+        else if (!string.IsNullOrWhiteSpace(Id) && _accordionId != Id)
+        {
+            _accordionId = Id!;
+        }
+
+        if (Items.Count == 0)
+        {
+            _activeIndex = null;
+            _hasInitialized = false;
+            return;
+        }
+
+        if (!_hasInitialized)
+        {
+            _activeIndex = NormalizeInitialIndex();
+            _hasInitialized = true;
+            return;
+        }
+
+        if (_activeIndex is not null && _activeIndex >= Items.Count)
+        {
+            _activeIndex = Items.Count - 1;
+        }
+    }
+
+    private int? NormalizeInitialIndex()
+    {
+        if (InitialOpenIndex < 0)
+        {
+            return null;
+        }
+
+        if (InitialOpenIndex < Items.Count)
+        {
+            return InitialOpenIndex;
+        }
+
+        return 0;
+    }
+
+    private void ToggleItem(int index)
+    {
+        _activeIndex = _activeIndex == index ? null : index;
+    }
+}

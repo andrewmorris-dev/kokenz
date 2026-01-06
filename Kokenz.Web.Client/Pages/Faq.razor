@@ -76,52 +76,18 @@
     </div>
 </section>
 
-<section class="pt-0">
+<section class="pt-0 position-relative">
     <div class="container">
-        <div class="row justify-content-center mb-45px">
-            <div class="col-lg-8 text-center" data-anime='{ "el": "childs", "translateY": [50, 0], "opacity": [0,1], "duration": 600, "delay": 0, "staggervalue": 300, "easing": "easeOutQuad" }'>
-                <div class="bg-base-color d-inline-block mb-15px fw-600 text-white text-uppercase border-radius-30px ps-20px pe-20px fs-12">Common questions</div>
-                <h2 class="text-dark-gray fw-700 ls-minus-1px">Everything you need to understand Kokenz.</h2>
-                <p class="mb-0">If you want a quick overview, start with <NavLink href="/how-it-works">How it works</NavLink>.</p>
-            </div>
-        </div>
-
-        <div class="row justify-content-center">
-            <div class="col-lg-9">
-                <div class="bg-white border border-1 border-color-extra-medium-gray box-shadow-extra-large border-radius-6px p-40px">
-                    <h3 class="text-dark-gray fw-700 fs-18 mb-10px">Is Kokenz an allowance app?</h3>
-                    <p>No. Kokenz uses tokens as an internal household mechanic (points), not money. Parents define what tokens mean and which goals can be redeemed.</p>
-
-                    <h3 class="text-dark-gray fw-700 fs-18 mb-10px">Do parents have to approve rewards?</h3>
-                    <p>Yes. Kids can request a goal redemption, but a parent approves or rejects it. That keeps rewards parent-controlled and avoids surprises.</p>
-
-                    <h3 class="text-dark-gray fw-700 fs-18 mb-10px">What is the difference between tokens and points?</h3>
-                    <p>Nothing. "Tokens" is just the name. The important part is the loop: chores earn tokens, tokens fund goals, and parents approve redemptions.</p>
-
-                    <h3 class="text-dark-gray fw-700 fs-18 mb-10px">What ages is Kokenz for?</h3>
-                    <p>Kokenz is designed for families with kids who can understand simple rules and goals. If your child can follow a checklist, the system can work.</p>
-
-                    <h3 class="text-dark-gray fw-700 fs-18 mb-10px">Can tokens represent screen time or privileges?</h3>
-                    <p>Yes. Tokens can be redeemed for non-cash goals like screen time, picking a family activity, or choosing dinner. Parents control what is allowed.</p>
-
-                    <h3 class="text-dark-gray fw-700 fs-18 mb-10px">Does Kokenz require spending money on rewards?</h3>
-                    <p>No. Many families use non-cash goals (choices, privileges, experiences). Cash goals are optional and always parent-approved.</p>
-
-                    <h3 class="text-dark-gray fw-700 fs-18 mb-10px">Is Kokenz free?</h3>
-                    <p>Kokenz is planned as a freemium app with a free starting tier and an upgrade for larger households and advanced routines.</p>
-
-                    <h3 class="text-dark-gray fw-700 fs-18 mb-10px">Does Kokenz work on iPhone and Android?</h3>
-                    <p>Kokenz is web-first and phone-friendly. iOS and Android support are planned.</p>
-
-                    <h3 class="text-dark-gray fw-700 fs-18 mb-10px">How does Kokenz handle kid privacy?</h3>
-                    <p>Kokenz is designed for minimal kid data. Child profiles can be nicknames, and the system is parent-first with parent-controlled rewards. See <NavLink href="/privacy-and-kid-safety">Privacy and kid safety</NavLink>.</p>
-
-                    <h3 class="text-dark-gray fw-700 fs-18 mb-10px">How do I prevent daily negotiation about chores and rewards?</h3>
-                    <p class="mb-0">
-                        Keep the token scale small (1-5), define what "done" means, and use predictable approvals.
-                        Consistency reduces negotiation more than complexity.
-                        Start with the full explanation at <NavLink href="/token-system">The token system</NavLink>.
-                    </p>
+        <div class="row align-items-center" data-anime='{ "translateY": [0, 0], "opacity": [0,1], "duration": 600, "delay": 0, "staggervalue": 300, "easing": "easeOutQuad" }'>
+            <div class="col-12">
+                <div class="bg-linen p-9 md-p-7 border-radius-6px overflow-hidden position-relative">
+                    <div class="position-absolute right-70px md-right-20px top-minus-20px w-250px sm-w-180px xs-w-150px opacity-1">
+                        <img src="crafto/images/demo-application-about-bg-right.png" alt="">
+                    </div>
+                    <div class="bg-base-color d-inline-block mb-20px fw-600 text-white text-uppercase border-radius-30px ps-20px pe-20px fs-12">Common questions</div>
+                    <h3 class="text-dark-gray fw-700 ls-minus-1px">Everything you need to understand Kokenz.</h3>
+                    <p class="w-90 sm-w-95 xs-w-100 mb-30px">If you want a quick overview, start with <NavLink href="/how-it-works">How it works</NavLink>.</p>
+                    <Accordion Items="@FaqItems" Id="faq-accordion" />
                 </div>
             </div>
         </div>
@@ -135,3 +101,38 @@
     </div>
 </section>
 
+@code {
+    private readonly IReadOnlyList<AccordionItem> FaqItems =
+    [
+        new AccordionItem(
+            "Is Kokenz an allowance app?",
+            @<p class="w-90 sm-w-95 xs-w-100">No. Kokenz uses tokens as an internal household mechanic (points), not money. Parents define what tokens mean and which goals can be redeemed.</p>),
+        new AccordionItem(
+            "Do parents have to approve rewards?",
+            @<p class="w-90 sm-w-95 xs-w-100">Yes. Kids can request a goal redemption, but a parent approves or rejects it. That keeps rewards parent-controlled and avoids surprises.</p>),
+        new AccordionItem(
+            "What is the difference between tokens and points?",
+            @<p class="w-90 sm-w-95 xs-w-100">Nothing. "Tokens" is just the name. The important part is the loop: chores earn tokens, tokens fund goals, and parents approve redemptions.</p>),
+        new AccordionItem(
+            "What ages is Kokenz for?",
+            @<p class="w-90 sm-w-95 xs-w-100">Kokenz is designed for families with kids who can understand simple rules and goals. If your child can follow a checklist, the system can work.</p>),
+        new AccordionItem(
+            "Can tokens represent screen time or privileges?",
+            @<p class="w-90 sm-w-95 xs-w-100">Yes. Tokens can be redeemed for non-cash goals like screen time, picking a family activity, or choosing dinner. Parents control what is allowed.</p>),
+        new AccordionItem(
+            "Does Kokenz require spending money on rewards?",
+            @<p class="w-90 sm-w-95 xs-w-100">No. Many families use non-cash goals (choices, privileges, experiences). Cash goals are optional and always parent-approved.</p>),
+        new AccordionItem(
+            "Is Kokenz free?",
+            @<p class="w-90 sm-w-95 xs-w-100">Kokenz is planned as a freemium app with a free starting tier and an upgrade for larger households and advanced routines.</p>),
+        new AccordionItem(
+            "Does Kokenz work on iPhone and Android?",
+            @<p class="w-90 sm-w-95 xs-w-100">Kokenz is web-first and phone-friendly. iOS and Android support are planned.</p>),
+        new AccordionItem(
+            "How does Kokenz handle kid privacy?",
+            @<p class="w-90 sm-w-95 xs-w-100">Kokenz is designed for minimal kid data. Child profiles can be nicknames, and the system is parent-first with parent-controlled rewards. See <NavLink href="/privacy-and-kid-safety">Privacy and kid safety</NavLink>.</p>),
+        new AccordionItem(
+            "How do I prevent daily negotiation about chores and rewards?",
+            @<p class="w-90 sm-w-95 xs-w-100">Keep the token scale small (1-5), define what "done" means, and use predictable approvals. Consistency reduces negotiation more than complexity. Start with the full explanation at <NavLink href="/token-system">The token system</NavLink>.</p>)
+    ];
+}

@@ -167,21 +167,8 @@
 
         <div class="row justify-content-center">
             <div class="col-lg-9">
-                <div class="bg-white border border-1 border-color-extra-medium-gray box-shadow-extra-large border-radius-6px p-40px">
-                    <h3 class="text-dark-gray fw-700 fs-18 mb-10px">Is Kokenz an allowance app?</h3>
-                    <p>No. Kokenz uses tokens as an internal household mechanic - not money. Parents define what tokens mean and which goals kids can redeem. See <NavLink href="/token-system">the token system</NavLink>.</p>
-
-                    <h3 class="text-dark-gray fw-700 fs-18 mb-10px">Do parents have to approve rewards?</h3>
-                    <p>Yes. Kids can request a goal redemption, but a parent approves or rejects it. That keeps rewards parent-controlled and avoids surprises.</p>
-
-                    <h3 class="text-dark-gray fw-700 fs-18 mb-10px">What ages is Kokenz for?</h3>
-                    <p>Kokenz is designed for families with kids who can understand simple rules and goals. We'll publish clearer age guidance as we learn what works best.</p>
-
-                    <h3 class="text-dark-gray fw-700 fs-18 mb-10px">Is Kokenz free?</h3>
-                    <p>We plan a free tier for a single-child household and a paid family plan for multi-child and routines. Pricing details are being validated.</p>
-
-                    <h3 class="text-dark-gray fw-700 fs-18 mb-10px">How does Kokenz handle kid privacy?</h3>
-                    <p class="mb-0">Kokenz is designed for minimal kid data (nicknames are fine) and keeps rewards parent-controlled. See <NavLink href="/privacy-and-kid-safety">Privacy and kid safety</NavLink>.</p>
+                <div class="bg-linen p-9 md-p-7 border-radius-6px overflow-hidden position-relative">
+                    <Accordion Items="@HomeFaqItems" Id="home-faq-accordion" />
                 </div>
             </div>
         </div>
@@ -200,3 +187,24 @@
 <DownloadCta />
 
 <ScrollParallax />
+
+@code {
+    private readonly IReadOnlyList<AccordionItem> HomeFaqItems =
+    [
+        new AccordionItem(
+            "Is Kokenz an allowance app?",
+            @<p class="w-90 sm-w-95 xs-w-100">No. Kokenz uses tokens as an internal household mechanic - not money. Parents define what tokens mean and which goals kids can redeem. See <NavLink href="/token-system">the token system</NavLink>.</p>),
+        new AccordionItem(
+            "Do parents have to approve rewards?",
+            @<p class="w-90 sm-w-95 xs-w-100">Yes. Kids can request a goal redemption, but a parent approves or rejects it. That keeps rewards parent-controlled and avoids surprises.</p>),
+        new AccordionItem(
+            "What ages is Kokenz for?",
+            @<p class="w-90 sm-w-95 xs-w-100">Kokenz is designed for families with kids who can understand simple rules and goals. We'll publish clearer age guidance as we learn what works best.</p>),
+        new AccordionItem(
+            "Is Kokenz free?",
+            @<p class="w-90 sm-w-95 xs-w-100">We plan a free tier for a single-child household and a paid family plan for multi-child and routines. Pricing details are being validated.</p>),
+        new AccordionItem(
+            "How does Kokenz handle kid privacy?",
+            @<p class="w-90 sm-w-95 xs-w-100">Kokenz is designed for minimal kid data (nicknames are fine) and keeps rewards parent-controlled. See <NavLink href="/privacy-and-kid-safety">Privacy and kid safety</NavLink>.</p>)
+    ];
+}
