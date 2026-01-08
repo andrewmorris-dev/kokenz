@@ -5,12 +5,47 @@
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
     </PropertyGroup>
-
+    
     <ItemGroup>
         <ProjectReference Include="..\Kokenz.ServiceDefaults\Kokenz.ServiceDefaults.csproj" />
         <ProjectReference Include="..\Kokenz.Web.Client\Kokenz.Web.Client.csproj"/>
         <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.1" />
-        <PackageReference Include="Npgsql" Version="9.0.3" />
+        <PackageReference Include="Npgsql" Version="10.0.1" />
+    </ItemGroup>
+
+    <ItemGroup Label="Base">
+        <PackageReference Include="FluentValidation" Version="12.1.1" />
+        <PackageReference Include="Scrutor" Version="7.0.0" />
+    </ItemGroup>
+
+    <ItemGroup Label="Core">
+        <PackageReference Include="Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore" Version="10.0.1" />
+        <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.1" />
+        <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.0" />
+        <PackageReference Include="Microsoft.Extensions.DependencyModel" Version="10.0.1" />
+    </ItemGroup>
+
+    <ItemGroup Label="Module.Gateway">
+
+    </ItemGroup>
+    
+    <ItemGroup Label="Module.Planning">
+
+    </ItemGroup>
+
+    <ItemGroup Label="Module.Wallet">
+
+    </ItemGroup>
+
+    <ItemGroup>
+      <Folder Include="Modules\Gateway\App\" />
+      <Folder Include="Modules\Gateway\Services\" />
+      <Folder Include="Modules\Planning\Services\" />
+      <Folder Include="Modules\Wallet\App\" />
+      <Folder Include="Modules\Wallet\Data\Config\" />
+      <Folder Include="Modules\Wallet\Domain\" />
+      <Folder Include="Modules\Wallet\Services\" />
+      <Folder Include="Shared\Wallet\" />
     </ItemGroup>
 
 </Project>

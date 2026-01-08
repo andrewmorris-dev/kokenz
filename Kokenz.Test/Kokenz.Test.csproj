@@ -27,6 +27,7 @@
     <ItemGroup>
         <ProjectReference Include="..\Kokenz.Web.Client\Kokenz.Web.Client.csproj"/>
         <ProjectReference Include="..\Kokenz.ServiceDefaults\Kokenz.ServiceDefaults.csproj"/>
+        <ProjectReference Include="..\Kokenz.Web\Kokenz.Web.csproj"/>
     </ItemGroup>
 
 </Project>

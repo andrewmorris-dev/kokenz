@@ -1,0 +1,122 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Components.Authorization;
+
+namespace Kokenz.Web.Platform.Core.Handler.Decorators;
+
+/// <summary>
+/// Provides a decorator for handler execution that establishes and manages the current HandlerContext for each request,
+/// supporting HTTP, Blazor Server, and background scenarios.
+/// </summary>
+/// <remarks>This decorator ensures that a HandlerContext is available for each handler invocation, propagating
+/// correlation and request identifiers as appropriate for the execution environment. It supports HTTP requests, Blazor
+/// Server interactive sessions, and background processing, automatically selecting the appropriate context source. If
+/// an existing HandlerContext is present, it is reused with a new request identifier. This class is typically used in
+/// middleware or pipeline scenarios to provide consistent context information for logging, tracing, or auditing
+/// purposes.</remarks>
+/// <param name="handlerAccessor">The handlerAccessor used to get or set the current HandlerContext for the executing request. Cannot be null.</param>
+/// <param name="httpAccessor">The HTTP context handlerAccessor used to extract request and user information when handling HTTP requests. May be null if
+/// HTTP context is not available.</param>
+/// <param name="auth">The authentication state provider used to obtain user information in Blazor Server scenarios. May be null if
+/// authentication state is not required.</param>
+public class HandlerContextDecorator(
+    IHandlerContextAccessor handlerAccessor,
+    IHttpContextAccessor? httpAccessor,
+    AuthenticationStateProvider? auth = null) : IHandlerDecorator
+{
+    public async Task<TResponse> Invoke<TRequest, TResponse>(Func<TRequest, CancellationToken, Task<TResponse>> next, TRequest request, CancellationToken cancellationToken)
+    {
+        // If a parent context exists, reuse correlation; mint a new request id
+        if (handlerAccessor.Current is { } parent)
+        {
+            var child = parent with { RequestId = NewId() };
+
+            using var scope = handlerAccessor.Set(child);
+            return await next(request, cancellationToken);
+        }
+
+        if (httpAccessor?.HttpContext is HttpContext httpContext)
+        {
+            var ctx = FromHttp(httpContext);
+            var stored = TryStoreHandlerContext(httpContext, ctx);
+
+            using var scope = handlerAccessor.Set(ctx);
+            try
+            {
+                return await next(request, cancellationToken);
+            }
+            finally
+            {
+                if (stored)
+                {
+                    httpContext.Items.Remove(HandlerContextItems.HttpContextKey);
+                }
+            }
+        }
+
+        if (auth is not null)
+        {
+            var state = await auth.GetAuthenticationStateAsync();
+            var ctx = ForInteractive(state.User);
+
+            using var scope = handlerAccessor.Set(ctx);
+            return await next(request, cancellationToken);
+        }
+
+        // Background/default
+        {
+            var ctx = ForBackground();
+            using var scope = handlerAccessor.Set(ctx);
+            return await next(request, cancellationToken);
+        }
+    }
+
+    #region Helpers
+
+    private static HandlerContext FromHttp(HttpContext httpContext)
+    {
+        httpContext.Request.Headers.TryGetValue("Idempotency-Key", out var idem);
+        var userId = GetUserId(httpContext.User);
+
+        string FirstNonEmpty(string a, string b) => !string.IsNullOrWhiteSpace(a) ? a : b;
+        var corr = FirstNonEmpty(httpContext.Request.Headers["X-Correlation-Id"].ToString(), httpContext.TraceIdentifier);
+        var req = FirstNonEmpty(httpContext.Request.Headers["X-Request-Id"].ToString(), httpContext.TraceIdentifier);
+
+        return new HandlerContext(
+            CorrelationId: string.IsNullOrWhiteSpace(corr) ? NewId() : corr,
+            RequestId: string.IsNullOrWhiteSpace(req) ? NewId() : req,
+            IdempotencyKey: string.IsNullOrWhiteSpace(idem) ? null : idem.ToString(),
+            UserId: userId);
+    }
+
+    private static HandlerContext ForInteractive(ClaimsPrincipal? user) => new(
+        UserId: GetUserId(user), RequestId: NewId(), CorrelationId: NewId(), IdempotencyKey: null);
+
+    private static HandlerContext ForBackground(string? correlationId = null, string? userId = null) => new(
+        UserId: userId, RequestId: NewId(), CorrelationId: correlationId ?? NewId(), IdempotencyKey: null);
+
+    private static string? GetUserId(ClaimsPrincipal? user)
+    {
+        if (user?.Identity?.IsAuthenticated != true) return null;
+        return user.FindFirst("sub")?.Value
+               ?? user.FindFirst(ClaimTypes.NameIdentifier)?.Value
+               ?? user.Identity!.Name;
+    }
+
+    private static string NewId() => Guid.NewGuid().ToString("N");
+
+    private static bool TryStoreHandlerContext(HttpContext httpContext, HandlerContext context)
+    {
+        if (httpContext.Items.ContainsKey(HandlerContextItems.HttpContextKey))
+        {
+            return false;
+        }
+
+        httpContext.Items[HandlerContextItems.HttpContextKey] = context;
+        return true;
+    }
+
+    #endregion
+}
+
+
+
