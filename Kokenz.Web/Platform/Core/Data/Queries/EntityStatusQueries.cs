@@ -14,18 +14,6 @@ public static class EntityStatusQueries
         query.WithAnActiveStatus<IStatus>();
 
     /// <summary>
-    /// Filters entities with an <see cref="AuditStatus.Inactive"/> status.
-    /// </summary>
-    public static IQueryable<IStatus> WithAnInactiveStatus(this IQueryable<IStatus> query) =>
-        query.WithAnInactiveStatus<IStatus>();
-
-    /// <summary>
-    /// Filters entities with an <see cref="AuditStatus.Deleted"/> status.
-    /// </summary>
-    public static IQueryable<IStatus> WithADeletedStatus(this IQueryable<IStatus> query) =>
-        query.WithADeletedStatus<IStatus>();
-
-    /// <summary>
     /// Filters entities with an <see cref="AuditStatus.Active"/> status while preserving the entity type.
     /// </summary>
     public static IQueryable<T> WithAnActiveStatus<T>(this IQueryable<T> query)
@@ -36,6 +24,12 @@ public static class EntityStatusQueries
     }
 
     /// <summary>
+    /// Filters entities with an <see cref="AuditStatus.Inactive"/> status.
+    /// </summary>
+    public static IQueryable<IStatus> WithAnInactiveStatus(this IQueryable<IStatus> query) =>
+        query.WithAnInactiveStatus<IStatus>();
+
+    /// <summary>
     /// Filters entities with an <see cref="AuditStatus.Inactive"/> status while preserving the entity type.
     /// </summary>
     public static IQueryable<T> WithAnInactiveStatus<T>(this IQueryable<T> query)
@@ -44,6 +38,12 @@ public static class EntityStatusQueries
         ArgumentNullException.ThrowIfNull(query);
         return query.Where(x => x.AuditStatus == AuditStatus.Inactive);
     }
+
+    /// <summary>
+    /// Filters entities with an <see cref="AuditStatus.Deleted"/> status.
+    /// </summary>
+    public static IQueryable<IStatus> WithADeletedStatus(this IQueryable<IStatus> query) =>
+        query.WithADeletedStatus<IStatus>();
 
     /// <summary>
     /// Filters entities with an <see cref="AuditStatus.Deleted"/> status while preserving the entity type.

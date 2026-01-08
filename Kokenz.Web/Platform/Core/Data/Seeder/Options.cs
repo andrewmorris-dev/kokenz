@@ -9,6 +9,11 @@ namespace Kokenz.Web.Platform.Core.Data.Seeder;
 public class SeederOptions<TSeeder>
 {
     /// <summary>
+    /// Gets the seeder type this option instance targets.
+    /// </summary>
+    public static Type SeederType => typeof(TSeeder);
+
+    /// <summary>
     /// Gets or sets when the seeder should execute.
     /// </summary>
     public RunMode RunMode { get; set; } = RunMode.RunOnFirstLoadOnly;

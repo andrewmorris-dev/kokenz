@@ -33,7 +33,7 @@ public static class Extensions
         // Discover endpoint registrars through Scrutor so modules can contribute HTTP endpoints.
         builder.Services.Scan(scan => scan
             .FromApplicationDependencies(assembly => assembly.GetName().Name?.StartsWith(nameof(Kokenz)) == true)
-            .AddClasses(classes => classes.AssignableTo(typeof(IEndpointRegistrar)))
+            .AddClasses(classes => classes.AssignableTo<IEndpointRegistrar>())
             .As<IEndpointRegistrar>()
             .WithSingletonLifetime());
 
@@ -60,7 +60,7 @@ public static class Extensions
         if (excludedModuleTypes is { Length: > 0 })
         {
             modules = modules
-                .Where(module => !excludedModuleTypes.Any(excluded => excluded.IsAssignableFrom(module.GetType())))
+                .Where(module => !excludedModuleTypes.Any(excluded => excluded.IsInstanceOfType(module)))
                 .ToList();
         }
 
@@ -68,7 +68,7 @@ public static class Extensions
         if (hostModuleType is not null)
         {
             var hostModules = orderedModules
-                .Where(m => hostModuleType.IsAssignableFrom(m.GetType()))
+                .Where(m => hostModuleType.IsInstanceOfType(m))
                 .ToList();
 
             if (hostModules.Count == 0)
@@ -197,14 +197,20 @@ public static class Extensions
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            seedingLogger?.LogInformation("Running seeder {SeederType}", type.FullName);
+            if (seedingLogger?.IsEnabled(LogLevel.Information) == true)
+            {
+                seedingLogger.LogInformation("Running seeder {SeederType}", type.FullName);
+            }
 
             using var seederScope = services.CreateScope();
             var provider = seederScope.ServiceProvider;
             var seeder = (ISeeder)provider.GetRequiredService(type);
             await seeder.Execute(provider, cancellationToken);
 
-            seedingLogger?.LogInformation("Seeder {SeederType} completed", type.FullName);
+            if (seedingLogger?.IsEnabled(LogLevel.Information) == true)
+            {
+                seedingLogger.LogInformation("Seeder {SeederType} completed", type.FullName);
+            }
         }
     }
 

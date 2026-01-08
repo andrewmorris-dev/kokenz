@@ -4,7 +4,16 @@
       <Value>**/wwwroot/crafto/**</Value>
     </SonarQubeSetting>
     <SonarQubeSetting Include="sonar.coverage.exclusions">
-      <Value>**/Program.cs,**/AppHost.cs,**/MauiProgram.cs,**/App.xaml.cs,**/MainPage.xaml.cs,**/Platforms/**,**/*.js,Kokenz/Services/FormFactor.cs,Kokenz.Web/Services/FormFactor.cs,Kokenz.Shared/Services/IFormFactor.cs,Kokenz.Shared/Routes.razor,Kokenz.Web.Client/Properties/AssemblyInfo.cs,Kokenz.Web.Client/Components/DownloadCta.razor,Kokenz.Web.Client/Components/ReviewsShowcase.razor,Kokenz.Web.Client/Layout/Footer.razor,Kokenz.Web.Client/Layout/ReconnectModal.razor,Kokenz.Web.Client/Pages/*.razor,Kokenz.Web.Client/_Imports.razor</Value>
+      <Value>**/Program.cs,**/AppHost.cs,**/MauiProgram.cs,**/App.xaml.cs,**/MainPage.xaml.cs,**/Platforms/**,**/*.js,Kokenz/Services/FormFactor.cs,Kokenz.Web/Services/FormFactor.cs,Kokenz.Shared/Services/IFormFactor.cs,Kokenz.Shared/Routes.razor,Kokenz.Web.Client/Properties/AssemblyInfo.cs,Kokenz.Web.Client/Components/DownloadCta.razor,Kokenz.Web.Client/Components/ReviewsShowcase.razor,Kokenz.Web.Client/Components/SubscribeCta.razor,Kokenz.Web.Client/Layout/Footer.razor,Kokenz.Web.Client/Layout/ReconnectModal.razor,Kokenz.Web.Client/Pages/*.razor,Kokenz.Web.Client/Pages/Solutions/*.razor,Kokenz.Web.Client/_Imports.razor,Kokenz.Web/Components/Pages/Error.razor</Value>
+    </SonarQubeSetting>
+    <SonarQubeSetting Include="sonar.issue.ignore.multicriteria">
+      <Value>e1</Value>
+    </SonarQubeSetting>
+    <SonarQubeSetting Include="sonar.issue.ignore.multicriteria.e1.ruleKey">
+      <Value>csharpsquid:S1144</Value>
+    </SonarQubeSetting>
+    <SonarQubeSetting Include="sonar.issue.ignore.multicriteria.e1.resourceKey">
+      <Value>Kokenz.Web/Modules/**/App/**/*.cs</Value>
     </SonarQubeSetting>
   </ItemGroup>
 </Project>

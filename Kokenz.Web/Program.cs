@@ -121,11 +121,14 @@ static void LogAiCrawlerRequest(ILogger logger, HttpContext context, IReadOnlyCo
         return;
     }
 
-    logger.LogInformation(
-        "AI crawler request {UserAgent} {Method} {Path}",
-        userAgentString,
-        context.Request.Method,
-        context.Request.Path);
+    if (logger.IsEnabled(LogLevel.Information))
+    {
+        logger.LogInformation(
+            "AI crawler request {UserAgent} {Method} {Path}",
+            userAgentString,
+            context.Request.Method,
+            context.Request.Path);
+    }
 }
 
 static string[] BuildSitemapRoutes() =>

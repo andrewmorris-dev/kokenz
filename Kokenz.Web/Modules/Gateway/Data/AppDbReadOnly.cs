@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kokenz.Web.Modules.Gateway.Data;
 
-public class AppDbReadOnly(DbContextOptions<AppDbReadOnly> options, IHandlerContextAccessor accessor) : AppDb(options, accessor), IKokenzDbReadOnly, 
+public class AppDbReadOnly(DbContextOptions<AppDbReadOnly> options, IHandlerContextAccessor accessor) : AppDb(options, accessor),
     Kokenz.Web.Modules.Planning.Data.IModuleDbReadOnly,
     Kokenz.Web.Modules.Wallet.Data.IModuleDbReadOnly
 {

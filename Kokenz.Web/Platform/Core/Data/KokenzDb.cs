@@ -98,74 +98,121 @@ public abstract class KokenzDb(DbContextOptions options, IHandlerContextAccessor
     /// <param name="cancellationToken">Token used to cancel the save operation.</param>
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = new())
     {
+        var auditContext = CreateAuditContext();
+        var auditEntries = CollectAuditEntries(auditContext);
+
+        AppendAuditLogs(auditContext, auditEntries);
+        ProcessDomainEvents();
+
+        return await base.SaveChangesAsync(cancellationToken);
+    }
+
+    private AuditContext CreateAuditContext()
+    {
         var now = DateTimeOffset.UtcNow;
         var correlationId = Guid.TryParse(accessor?.Current?.CorrelationId, out var parsedCorrelationId)
             ? parsedCorrelationId
             : Guid.Empty;
 
+        return new AuditContext(now, accessor?.Current?.UserId, correlationId);
+    }
+
+    private List<Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry> CollectAuditEntries(AuditContext context)
+    {
+        var auditEntries = new List<Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry>();
         var auditEntitiesCache = new Dictionary<Type, bool>();
         var propertiesCache = new Dictionary<Type, (PropertyInfo? CreatedBy, PropertyInfo? CreatedOn, PropertyInfo? ModifiedBy, PropertyInfo? ModifiedOn)>();
-        var auditEntries = new List<Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry>();
 
         foreach (var entry in ChangeTracker.Entries())
         {
             var entityType = entry.Entity.GetType();
-            if (!auditEntitiesCache.TryGetValue(entityType, out var entityIsAuditable))
-            {
-                entityIsAuditable = entityType.GetInterfaces()
-                    .Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEntityWithAudit<>));
-                auditEntitiesCache[entityType] = entityIsAuditable;
-            }
-
-            if (!entityIsAuditable)
+            if (!IsAuditable(entityType, auditEntitiesCache))
             {
                 continue;
             }
 
-            if (!propertiesCache.TryGetValue(entityType, out var props))
-            {
-                props = (
-                    CreatedBy: entityType.GetProperty(nameof(IAudit.CreatedBy)),
-                    CreatedOn: entityType.GetProperty(nameof(IAudit.CreatedOn)),
-                    ModifiedBy: entityType.GetProperty(nameof(IAudit.LastModifiedBy)),
-                    ModifiedOn: entityType.GetProperty(nameof(IAudit.LastModifiedOn))
-                );
-                propertiesCache[entityType] = props;
-            }
-
-            switch (entry.State)
-            {
-                case EntityState.Added:
-                    props.CreatedBy?.SetValue(entry.Entity, props.CreatedBy.GetValue(entry.Entity) ?? accessor?.Current?.UserId);
-                    props.CreatedOn?.SetValue(entry.Entity, now);
-                    StampRowVersion(entry);
-                    auditEntries.Add(entry);
-                    break;
-                case EntityState.Modified:
-                    props.ModifiedBy?.SetValue(entry.Entity, accessor?.Current?.UserId ?? accessor?.Current?.UserId);
-                    props.ModifiedOn?.SetValue(entry.Entity, now);
-                    StampRowVersion(entry);
-                    auditEntries.Add(entry);
-                    break;
-                case EntityState.Deleted:
-                    if (TrySoftDelete(entry, props, accessor?.Current?.UserId, now))
-                    {
-                        entry.State = EntityState.Modified;
-                        auditEntries.Add(entry);
-                    }
-                    break;
-            }
+            var props = GetAuditProperties(entityType, propertiesCache);
+            ApplyAuditState(entry, props, context, auditEntries);
         }
 
+        return auditEntries;
+    }
+
+    private static bool IsAuditable(Type entityType, Dictionary<Type, bool> cache)
+    {
+        if (cache.TryGetValue(entityType, out var entityIsAuditable))
+        {
+            return entityIsAuditable;
+        }
+
+        entityIsAuditable = entityType.GetInterfaces()
+            .Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEntityWithAudit<>));
+        cache[entityType] = entityIsAuditable;
+
+        return entityIsAuditable;
+    }
+
+    private static (PropertyInfo? CreatedBy, PropertyInfo? CreatedOn, PropertyInfo? ModifiedBy, PropertyInfo? ModifiedOn) GetAuditProperties(
+        Type entityType,
+        Dictionary<Type, (PropertyInfo? CreatedBy, PropertyInfo? CreatedOn, PropertyInfo? ModifiedBy, PropertyInfo? ModifiedOn)> cache)
+    {
+        if (!cache.TryGetValue(entityType, out var props))
+        {
+            props = (
+                CreatedBy: entityType.GetProperty(nameof(IAudit.CreatedBy)),
+                CreatedOn: entityType.GetProperty(nameof(IAudit.CreatedOn)),
+                ModifiedBy: entityType.GetProperty(nameof(IAudit.LastModifiedBy)),
+                ModifiedOn: entityType.GetProperty(nameof(IAudit.LastModifiedOn))
+            );
+            cache[entityType] = props;
+        }
+
+        return props;
+    }
+
+    private static void ApplyAuditState(
+        Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry entry,
+        (PropertyInfo? CreatedBy, PropertyInfo? CreatedOn, PropertyInfo? ModifiedBy, PropertyInfo? ModifiedOn) props,
+        AuditContext context,
+        List<Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry> auditEntries)
+    {
+        switch (entry.State)
+        {
+            case EntityState.Added:
+                props.CreatedBy?.SetValue(entry.Entity, props.CreatedBy.GetValue(entry.Entity) ?? context.UserId);
+                props.CreatedOn?.SetValue(entry.Entity, context.Now);
+                StampRowVersion(entry);
+                auditEntries.Add(entry);
+                break;
+            case EntityState.Modified:
+                props.ModifiedBy?.SetValue(entry.Entity, context.UserId);
+                props.ModifiedOn?.SetValue(entry.Entity, context.Now);
+                StampRowVersion(entry);
+                auditEntries.Add(entry);
+                break;
+            case EntityState.Deleted:
+                if (TrySoftDelete(entry, props, context.UserId, context.Now))
+                {
+                    entry.State = EntityState.Modified;
+                    auditEntries.Add(entry);
+                }
+                break;
+        }
+    }
+
+    private void AppendAuditLogs(
+        AuditContext context,
+        List<Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry> auditEntries)
+    {
         foreach (var entry in auditEntries)
         {
             var audit = new AuditLog
             {
-                CorrelationId = correlationId,
+                CorrelationId = context.CorrelationId,
                 Entity = entry.Entity.GetType().Name,
                 State = entry.State.ToString(),
-                CreatedBy = Guid.TryParse(accessor?.Current?.UserId, out var userId) ? userId : Guid.Empty,
-                CreatedOn = now,
+                CreatedBy = Guid.TryParse(context.UserId, out var userId) ? userId : Guid.Empty,
+                CreatedOn = context.Now,
                 Items = new List<AuditLogItem>()
             };
 
@@ -188,26 +235,25 @@ public abstract class KokenzDb(DbContextOptions options, IHandlerContextAccessor
 
             AuditLogs.Add(audit);
         }
+    }
 
+    private void ProcessDomainEvents()
+    {
         var domainEventEntities = ChangeTracker
             .Entries<IHasDomainEvents>()
             .Where(e => e.Entity.Events.Count > 0)
             .Select(e => e.Entity)
             .ToList();
 
-        if (domainEventEntities.Count > 0)
+        if (domainEventEntities.Count == 0)
         {
-            var domainEvents = domainEventEntities.SelectMany(e => e.Events).ToList();
-            foreach (var ev in domainEvents)
-            {
-                //Outbox.Add(Kokenz.Queuing.Domain.Outbox.New(ev));
-            }
-
-            domainEventEntities.ForEach(e => e.ClearEvents());
+            return;
         }
 
-        return await base.SaveChangesAsync(cancellationToken);
+        domainEventEntities.ForEach(e => e.ClearEvents());
     }
+
+    private sealed record AuditContext(DateTimeOffset Now, string? UserId, Guid CorrelationId);
 
     private static void ApplyApplicationRowVersioning(ModelBuilder modelBuilder)
     {

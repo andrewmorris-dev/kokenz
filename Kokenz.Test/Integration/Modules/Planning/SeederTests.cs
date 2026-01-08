@@ -7,7 +7,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Kokenz.Test.Integration.Modules.Planning;
 
-public sealed class SeederTests : IClassFixture<TestFixture>
+[Collection("Seeder")]
+public sealed class SeederTests
 {
     private readonly TestFixture _fixture;
 

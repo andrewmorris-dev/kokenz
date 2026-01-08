@@ -30,8 +30,7 @@ public class HandlerContextDecorator(
         {
             var child = parent with { RequestId = NewId() };
 
-            using var scope = handlerAccessor.Set(child);
-            return await next(request, cancellationToken);
+            return await InvokeWithContext(child, next, request, cancellationToken);
         }
 
         if (httpAccessor?.HttpContext is HttpContext httpContext)
@@ -39,10 +38,9 @@ public class HandlerContextDecorator(
             var ctx = FromHttp(httpContext);
             var stored = TryStoreHandlerContext(httpContext, ctx);
 
-            using var scope = handlerAccessor.Set(ctx);
             try
             {
-                return await next(request, cancellationToken);
+                return await InvokeWithContext(ctx, next, request, cancellationToken);
             }
             finally
             {
@@ -58,16 +56,28 @@ public class HandlerContextDecorator(
             var state = await auth.GetAuthenticationStateAsync();
             var ctx = ForInteractive(state.User);
 
-            using var scope = handlerAccessor.Set(ctx);
-            return await next(request, cancellationToken);
+            return await InvokeWithContext(ctx, next, request, cancellationToken);
         }
 
-        // Background/default
-        {
-            var ctx = ForBackground();
-            using var scope = handlerAccessor.Set(ctx);
-            return await next(request, cancellationToken);
-        }
+        return await InvokeWithContext(ForBackground(), next, request, cancellationToken);
+    }
+
+    /// <summary>
+    /// Establishes a scoped handler context and invokes the next delegate in the pipeline.
+    /// </summary>
+    /// <param name="context">The handler context to set for the duration of the invocation.</param>
+    /// <param name="next">The next delegate to execute in the handler pipeline.</param>
+    /// <param name="request">The request passed through the handler pipeline.</param>
+    /// <param name="cancellationToken">Cancellation token for the handler invocation.</param>
+    /// <returns>The response returned by the next delegate.</returns>
+    private async Task<TResponse> InvokeWithContext<TRequest, TResponse>(
+        HandlerContext context,
+        Func<TRequest, CancellationToken, Task<TResponse>> next,
+        TRequest request,
+        CancellationToken cancellationToken)
+    {
+        using var scope = handlerAccessor.Set(context);
+        return await next(request, cancellationToken);
     }
 
     #region Helpers
@@ -117,6 +127,4 @@ public class HandlerContextDecorator(
 
     #endregion
 }
-
-
 

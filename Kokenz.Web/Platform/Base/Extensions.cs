@@ -8,8 +8,11 @@ namespace Kokenz.Web.Platform.Base;
 /// <summary>
 /// Provides helpers for reading display metadata from Prefab enumerations.
 /// </summary>
-public static class Extensions
+public static partial class Extensions
 {
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex WhitespaceRegex();
+
     /// <summary>
     /// Gets the localized display name for the enum value.
     /// </summary>
@@ -65,10 +68,8 @@ public static class Extensions
 
     public static string ToSnakeCase(string value)
     {
-        const string whitespacePattern = @"\s+";
-
         var text = value.Trim();
-        text = Regex.Replace(text, whitespacePattern, "_");
+        text = WhitespaceRegex().Replace(text, "_");
         return text.ToLower(CultureInfo.InvariantCulture);
     }
 }

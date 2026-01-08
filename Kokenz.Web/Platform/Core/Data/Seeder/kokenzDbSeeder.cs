@@ -46,7 +46,9 @@ public abstract class KokenzDbSeeder<TSeeder, TDb> : ISeeder where TDb : IKokenz
                     break;
                 case RunMode.SingleRun:
                 case RunMode.RunOnFirstLoadOnly:
-                    shouldSeedData = !db.SeederLogs.Any(x => x.SeederName == seederName);
+                    shouldSeedData = !await db.SeederLogs.AnyAsync(
+                        x => x.SeederName == seederName,
+                        cancellationToken);
                     break;
             }
 
@@ -114,7 +116,7 @@ public abstract class KokenzDbSeeder<TSeeder, TDb> : ISeeder where TDb : IKokenz
             }
 
             var enumType = baseType.GetGenericArguments()[0];
-            var method = typeof(KokenzDbSeeder<TSeeder, TDb>).GetMethod(nameof(SeedLookupAsync), BindingFlags.NonPublic | BindingFlags.Static);
+            var method = typeof(KokenzDbSeeder<TSeeder, TDb>).GetMethod(nameof(SeedLookupAsync), BindingFlags.Public | BindingFlags.Static);
             if (method is null)
             {
                 continue;
@@ -143,7 +145,7 @@ public abstract class KokenzDbSeeder<TSeeder, TDb> : ISeeder where TDb : IKokenz
         }
     }
 
-    private static async Task SeedLookupAsync<TLookup, TEnum>(DbContext dbContext, CancellationToken cancellationToken)
+    public static async Task SeedLookupAsync<TLookup, TEnum>(DbContext dbContext, CancellationToken cancellationToken)
         where TLookup : LookupEntity<TEnum>, new()
         where TEnum : KokenzEnum<TEnum>
     {

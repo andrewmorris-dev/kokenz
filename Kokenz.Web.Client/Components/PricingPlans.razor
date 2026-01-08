@@ -218,7 +218,7 @@
 
     private bool IsSelected(int index) => _selectedIndex == index;
 
-    private string GetNavItemClass(int index, int count)
+    private static string GetNavItemClass(int index, int count)
         => index == count - 1 ? "nav-item p-0" : "nav-item mb-30px p-0";
 
     private string GetNavLinkClass(int index)

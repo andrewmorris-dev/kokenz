@@ -54,10 +54,10 @@ public sealed class LoggingDecorator(ILogger<LoggingDecorator> logger, IHandlerC
 
             return result;
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested)
         {
             if (logger.IsEnabled(LogLevel.Warning))
-                logger.LogWarning("Canceled {Operation}", operation);
+                logger.LogWarning(ex, "Canceled {Operation}", operation);
 
             activity?.SetStatus(ActivityStatusCode.Error, "canceled");
             throw;

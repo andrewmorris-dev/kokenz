@@ -14,10 +14,7 @@ public static class GenericAttributeViewQueries
     public static IQueryable<TView> ForEntity<TView>(this IQueryable<TView> query, IEntity<Guid> entity, string keyGroup)
         where TView : class
     {
-        if (entity == null)
-        {
-            throw new ArgumentNullException(nameof(entity));
-        }
+        ArgumentNullException.ThrowIfNull(entity);
 
         if (string.IsNullOrEmpty(keyGroup))
         {

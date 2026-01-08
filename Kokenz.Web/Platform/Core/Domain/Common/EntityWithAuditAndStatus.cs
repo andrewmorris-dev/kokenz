@@ -42,11 +42,23 @@ public interface IEntityWithAuditAndStatus<T> : IEntityWithAudit<T>, IStatus
 public abstract class EntityWithAuditAndStatus<T> : EntityWithAudit<T>, IEntityWithAuditAndStatus<T>
 {
     /// <inheritdoc />
-    public AuditStatus AuditStatus => DeletedOn.HasValue
-        ? AuditStatus.Deleted
-        : InactivatedOn.HasValue
-            ? AuditStatus.Inactive
-            : AuditStatus.Active;
+    public AuditStatus AuditStatus
+    {
+        get
+        {
+            if (DeletedOn.HasValue)
+            {
+                return AuditStatus.Deleted;
+            }
+
+            if (InactivatedOn.HasValue)
+            {
+                return AuditStatus.Inactive;
+            }
+
+            return AuditStatus.Active;
+        }
+    }
 
     /// <inheritdoc />
     public Guid? InactivatedBy { get; set; }

@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kokenz.Web.Modules.Gateway.Data;
 
-public class AppDb : KokenzDb, IKokenzDb,
+public class AppDb : KokenzDb,
     Kokenz.Web.Modules.Planning.Data.IModuleDb,
     Kokenz.Web.Modules.Wallet.Data.IModuleDb
 {
