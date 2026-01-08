@@ -25,7 +25,7 @@ public class GenericAttributeConfig() : EntityConfig<GenericAttribute>(nameof(IK
             .HasDatabaseName("IX_GenericAttributes_Entity_Group");
 
         builder.HasIndex(x => x.DeletedOn)
-            .HasFilter("[DeletedOn] IS NULL")
+            .HasFilter($"\"{nameof(GenericAttribute.DeletedOn)}\" IS NULL")
             .HasDatabaseName("IX_GenericAttributes_Active");
         
         builder

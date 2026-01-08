@@ -2,6 +2,7 @@ using System.Reflection;
 using Kokenz.Web.Platform.Base;
 using Kokenz.Web.Platform.Core.Data.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace Kokenz.Web.Platform.Core.Data.Seeder;
@@ -19,36 +20,23 @@ public abstract class KokenzDbSeeder<TSeeder, TDb> : ISeeder where TDb : IKokenz
         try
         {
             var seederName = typeof(TSeeder).FullName ?? typeof(TSeeder).Name;
-            var verbose = string.Equals(
-                Environment.GetEnvironmentVariable("Kokenz_SEED_LOG_VERBOSE"),
-                "1",
-                StringComparison.OrdinalIgnoreCase);
-
-            if (verbose)
-            {
-                Console.WriteLine($"[KokenzDbSeeder] {seederName}: Resolving dependencies...");
-            }
 
             var db = serviceProvider.GetRequiredService<TDb>();
             var options = serviceProvider.GetService<IOptions<SeederOptions<TSeeder>>>()?.Value ?? new SeederOptions<TSeeder>();
             var runMode = options.RunMode;
+            var allowedEnvironments = options.AllowedEnvironments ?? [];
             var shouldSeedData = false;
 
-            if (verbose)
+            var environment = serviceProvider.GetService<IHostEnvironment>();
+            if (environment is not null &&
+                allowedEnvironments.Length > 0 &&
+                !allowedEnvironments.Contains(environment.EnvironmentName, StringComparer.OrdinalIgnoreCase))
             {
-                Console.WriteLine($"[KokenzDbSeeder] {seederName}: Dependencies resolved.");
+                return;
             }
 
-            if (verbose)
-            {
-                Console.WriteLine($"[KokenzDbSeeder] {seederName}: Seeding lookups...");
-            }
             await SeedLookups(db, cancellationToken);
 
-            if (verbose)
-            {
-                Console.WriteLine($"[KokenzDbSeeder] {seederName}: Applying views...");
-            }
             await ApplyViews(db, serviceProvider, cancellationToken);
 
             switch (runMode)
@@ -64,17 +52,9 @@ public abstract class KokenzDbSeeder<TSeeder, TDb> : ISeeder where TDb : IKokenz
 
             if (!shouldSeedData)
             {
-                if (verbose)
-                {
-                    Console.WriteLine($"[KokenzDbSeeder] {seederName}: Skipping data seed due to run mode.");
-                }
                 return;
             }
 
-            if (verbose)
-            {
-                Console.WriteLine($"[KokenzDbSeeder] {seederName}: Seeding data...");
-            }
             await SeedData(db, serviceProvider, cancellationToken);
 
             db.SeederLogs.Add(new SeederLog

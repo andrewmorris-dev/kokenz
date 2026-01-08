@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/Aspire/">
     <Project Path="Kokenz.AppHost/Kokenz.AppHost.csproj" />
+    <Project Path="Kokenz.Migrations/Kokenz.Migrations.csproj" />
     <Project Path="Kokenz.ServiceDefaults/Kokenz.ServiceDefaults.csproj" />
   </Folder>
   <Project Path="Kokenz.Shared/Kokenz.Shared.csproj" />

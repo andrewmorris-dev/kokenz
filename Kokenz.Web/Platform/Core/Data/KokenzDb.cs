@@ -56,7 +56,13 @@ public abstract class KokenzDb(DbContextOptions options, IHandlerContextAccessor
 
             entity.SetQueryFilter(Expression.Lambda(body, parameter));
         }
+
         KokenzOnModelCreating(modelBuilder);
+
+        if (Database.IsNpgsql())
+        {
+            ApplyApplicationRowVersioning(modelBuilder);
+        }
         modelBuilder.IgnoreDomainEvents();
     }
 
@@ -132,11 +138,13 @@ public abstract class KokenzDb(DbContextOptions options, IHandlerContextAccessor
                 case EntityState.Added:
                     props.CreatedBy?.SetValue(entry.Entity, props.CreatedBy.GetValue(entry.Entity) ?? accessor?.Current?.UserId);
                     props.CreatedOn?.SetValue(entry.Entity, now);
+                    StampRowVersion(entry);
                     auditEntries.Add(entry);
                     break;
                 case EntityState.Modified:
                     props.ModifiedBy?.SetValue(entry.Entity, accessor?.Current?.UserId ?? accessor?.Current?.UserId);
                     props.ModifiedOn?.SetValue(entry.Entity, now);
+                    StampRowVersion(entry);
                     auditEntries.Add(entry);
                     break;
                 case EntityState.Deleted:
@@ -199,6 +207,35 @@ public abstract class KokenzDb(DbContextOptions options, IHandlerContextAccessor
         }
 
         return await base.SaveChangesAsync(cancellationToken);
+    }
+
+    private static void ApplyApplicationRowVersioning(ModelBuilder modelBuilder)
+    {
+        foreach (var entity in modelBuilder.Model.GetEntityTypes())
+        {
+            var rowVersionProperty = entity.FindProperty(nameof(EntityWithAuditAndStatus<Guid>.RowVersion));
+            if (rowVersionProperty is null)
+            {
+                continue;
+            }
+
+            modelBuilder.Entity(entity.ClrType)
+                .Property(nameof(EntityWithAuditAndStatus<Guid>.RowVersion))
+                .IsConcurrencyToken()
+                .ValueGeneratedNever();
+        }
+    }
+
+    private static void StampRowVersion(Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry entry)
+    {
+        var rowVersionProperty = entry.Metadata.FindProperty(nameof(EntityWithAuditAndStatus<Guid>.RowVersion));
+        if (rowVersionProperty?.ClrType != typeof(byte[]))
+        {
+            return;
+        }
+
+        entry.Property(rowVersionProperty.Name).CurrentValue = Guid.NewGuid().ToByteArray();
+        entry.Property(rowVersionProperty.Name).IsModified = true;
     }
 
     private static bool TrySoftDelete(

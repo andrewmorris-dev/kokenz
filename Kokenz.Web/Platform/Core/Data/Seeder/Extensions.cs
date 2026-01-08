@@ -8,13 +8,24 @@ public static class Extensions
     /// <typeparam name="TSeeder">Seeder implementation.</typeparam>
     /// <param name="services">The host service collection.</param>
     /// <param name="runMode">Determines when the seeder is allowed to run.</param>
+    /// <param name="allowedEnvironments">The environments that are allowed to run this seeder.</param>
     /// <returns>The provided service collection.</returns>
-    public static IServiceCollection AddSeeder<TSeeder>(this IServiceCollection services, RunMode runMode = RunMode.RunOnFirstLoadOnly)
+    public static IServiceCollection AddSeeder<TSeeder>(
+        this IServiceCollection services,
+        RunMode runMode = RunMode.RunOnFirstLoadOnly,
+        params string[] allowedEnvironments)
         where TSeeder : class, ISeeder
     {
         services.AddScoped<ISeeder, TSeeder>();
         services.AddScoped<TSeeder>();
-        services.Configure<SeederOptions<TSeeder>>(opts => opts.RunMode = runMode);
+        services.Configure<SeederOptions<TSeeder>>(opts =>
+        {
+            opts.RunMode = runMode;
+            if (allowedEnvironments.Length > 0)
+            {
+                opts.AllowedEnvironments = allowedEnvironments;
+            }
+        });
 
         return services;
     }

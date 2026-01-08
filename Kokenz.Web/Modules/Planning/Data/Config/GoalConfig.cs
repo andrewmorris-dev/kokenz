@@ -13,7 +13,8 @@ public class GoalConfig() : Kokenz.Web.Platform.Core.Data.Configs.EntityConfig<G
         builder.HasKey(e => e.Id);
 
         builder.Property(e => e.RowVersion)
-            .IsRowVersion();
+            .IsConcurrencyToken()
+            .ValueGeneratedNever();
 
         builder.Property(e => e.Name)
             .HasMaxLength(Goal.Rules.NameMaxLength)

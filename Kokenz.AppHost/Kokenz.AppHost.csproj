@@ -8,9 +8,10 @@
         <UserSecretsId>530541dd-9fad-4967-864c-7cb4d670e0ee</UserSecretsId>
     </PropertyGroup>
 
-    <ItemGroup>
-      <ProjectReference Include="..\Kokenz.Web\Kokenz.Web.csproj" />
-    </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Kokenz.Migrations\Kokenz.Migrations.csproj" />
+    <ProjectReference Include="..\Kokenz.Web\Kokenz.Web.csproj" />
+  </ItemGroup>
 
     <ItemGroup>
       <PackageReference Include="Aspire.Hosting.PostgreSQL" Version="13.1.0" />

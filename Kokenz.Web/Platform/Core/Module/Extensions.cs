@@ -128,8 +128,6 @@ public static class Extensions
     /// <returns>The same <see cref="WebApplication"/> instance, enabling method chaining.</returns>
     public static WebApplication UseKokenz(this WebApplication app)
     {
-        app.Services.EnqueueSeeders();
-        
         // Allow each module to run its Configure step
         foreach (var module in app.Services.GetServices<IModule>())
         {
@@ -194,18 +192,10 @@ public static class Extensions
 
         var loggerFactory = scopedProvider.GetService<ILoggerFactory>();
         var seedingLogger = loggerFactory?.CreateLogger("Kokenz.Module.Seeding");
-        var verboseSeedLogging = string.Equals(
-            Environment.GetEnvironmentVariable("Kokenz_SEED_LOG_VERBOSE"),
-            "1",
-            StringComparison.OrdinalIgnoreCase);
 
         foreach (var type in seederTypes)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (verboseSeedLogging)
-            {
-                Console.WriteLine($"[Kokenz.Module.Seeding] Running seeder {type.FullName}");
-            }
 
             seedingLogger?.LogInformation("Running seeder {SeederType}", type.FullName);
 
@@ -215,11 +205,6 @@ public static class Extensions
             await seeder.Execute(provider, cancellationToken);
 
             seedingLogger?.LogInformation("Seeder {SeederType} completed", type.FullName);
-
-            if (verboseSeedLogging)
-            {
-                Console.WriteLine($"[Kokenz.Module.Seeding] Seeder {type.FullName} completed");
-            }
         }
     }
 
