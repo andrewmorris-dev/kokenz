@@ -2,13 +2,15 @@
 using System.Reflection;
 using Kokenz.Web.Platform.Core.Data.Entities;
 using Kokenz.Web.Platform.Core.Domain.Common;
+using Kokenz.Web.Platform.Core.Eventing;
 using Kokenz.Web.Platform.Core.Handler;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.Logging;
 
 namespace Kokenz.Web.Platform.Core.Data;
 
-public abstract class KokenzDb(DbContextOptions options, IHandlerContextAccessor accessor) : DbContext(options)
+public abstract class KokenzDb(DbContextOptions options, IHandlerContextAccessor accessor) : DbContext(options), IKokenzDb
 {
     /// <summary>
     /// Exposes the database facade for provider-specific operations.
@@ -102,9 +104,32 @@ public abstract class KokenzDb(DbContextOptions options, IHandlerContextAccessor
         var auditEntries = CollectAuditEntries(auditContext);
 
         AppendAuditLogs(auditContext, auditEntries);
-        ProcessDomainEvents();
+        var domainEventEntries = CollectDomainEventEntries();
+        var domainEvents = CollectDomainEvents(domainEventEntries);
 
-        return await base.SaveChangesAsync(cancellationToken);
+        if (domainEvents.Count > 0)
+        {
+            var dispatcher = this.GetService<IEventDispatcher>();
+            if (dispatcher is null)
+            {
+                var loggerFactory = this.GetService<ILoggerFactory>();
+                var logger = loggerFactory?.CreateLogger(GetType());
+                logger?.LogWarning("No IEventDispatcher is registered. Domain events will not be dispatched.");
+            }
+            else
+            {
+                await dispatcher.Dispatch(domainEvents, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        var result = await base.SaveChangesAsync(cancellationToken);
+
+        if (domainEventEntries.Count > 0)
+        {
+            domainEventEntries.ForEach(e => e.Entity.ClearEvents());
+        }
+
+        return result;
     }
 
     private AuditContext CreateAuditContext()
@@ -237,20 +262,21 @@ public abstract class KokenzDb(DbContextOptions options, IHandlerContextAccessor
         }
     }
 
-    private void ProcessDomainEvents()
+    private List<Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<IHasDomainEvents>> CollectDomainEventEntries()
     {
-        var domainEventEntities = ChangeTracker
+        return ChangeTracker
             .Entries<IHasDomainEvents>()
             .Where(e => e.Entity.Events.Count > 0)
-            .Select(e => e.Entity)
             .ToList();
+    }
 
-        if (domainEventEntities.Count == 0)
-        {
-            return;
-        }
-
-        domainEventEntities.ForEach(e => e.ClearEvents());
+    private static List<Kokenz.Web.Platform.Base.IEvent> CollectDomainEvents(
+        IEnumerable<Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<IHasDomainEvents>> domainEventEntries)
+    {
+        return domainEventEntries
+            .SelectMany(e => e.Entity.Events)
+            .Cast<Kokenz.Web.Platform.Base.IEvent>()
+            .ToList();
     }
 
     private sealed record AuditContext(DateTimeOffset Now, string? UserId, Guid CorrelationId);
@@ -362,4 +388,9 @@ public abstract class KokenzDb(DbContextOptions options, IHandlerContextAccessor
     /// Gets the seeder log set.
     /// </summary>
     public DbSet<SeederLog> SeederLogs => Set<SeederLog>();
+
+    /// <summary>
+    /// Gets the outbox message set.
+    /// </summary>
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 }

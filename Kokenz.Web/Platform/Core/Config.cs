@@ -1,6 +1,8 @@
 using FluentValidation;
+using Kokenz.Web.Platform.Core.Eventing;
 using Kokenz.Web.Platform.Core.Handler;
 using Kokenz.Web.Platform.Core.Handler.Decorators;
+using Kokenz.Web.Platform.Core.Outbox;
 
 namespace Kokenz.Web.Platform.Core;
 
@@ -29,6 +31,35 @@ public static class Config
 
         services.AddScoped<HandlerInvoker>();
 
+        services.AddScoped<IEventDispatcher, EventDispatcher>();
+        services.AddSingleton<IEventRegistry, EventRegistry>();
+        services.AddScoped<IOutboxQueue, OutboxQueue>();
+        services.AddScoped<OutboxRetentionProcessor>();
+
+        services.AddOptions<EventDispatcherOptions>()
+            .Bind(configuration.GetSection("Outbox:Dispatcher"));
+
+        services.AddOptions<OutboxEventRegistryOptions>()
+            .Bind(configuration.GetSection("Outbox:Registry"));
+
+        services.AddOptions<OutboxWorkerOptions>()
+            .Bind(configuration.GetSection("Outbox"))
+            .Validate(o => o.WorkerCount > 0, "Outbox worker count must be greater than 0.")
+            .Validate(o => o.BatchSize > 0, "Outbox batch size must be greater than 0.")
+            .Validate(o => o.LockSeconds > 0, "Outbox lock duration must be greater than 0.")
+            .Validate(o => o.MaxAttempts > 0, "Outbox max attempts must be greater than 0.");
+
+        services.AddOptions<OutboxRetentionOptions>()
+            .Bind(configuration.GetSection("Outbox:Retention"))
+            .Validate(o => o.BatchSize > 0, "Outbox retention batch size must be greater than 0.")
+            .Validate(o => o.MaxBatchesPerRun > 0, "Outbox retention max batches per run must be greater than 0.")
+            .Validate(o => o.PollMinutes > 0, "Outbox retention poll minutes must be greater than 0.")
+            .Validate(o => o.ProcessedRetentionDays >= 0, "Outbox retention processed retention days must be greater than or equal to 0.")
+            .Validate(o => o.DeadRetentionDays >= 0, "Outbox retention dead retention days must be greater than or equal to 0.");
+
+        services.AddHostedService<OutboxWorker>();
+        services.AddHostedService<OutboxRetentionWorker>();
+
         services.Scan(scan => scan
             .FromApplicationDependencies(assembly => assembly.GetName().Name?.StartsWith(nameof(Kokenz)) == true)
             .AddClasses(classes => classes.AssignableTo(typeof(IValidator<>)), publicOnly: false)
@@ -48,6 +79,9 @@ public static class Config
             .AsImplementedInterfaces()
             .WithScopedLifetime()
             .AddClasses(classes => classes.AssignableTo(typeof(IHandler<>)), publicOnly: false)
+            .AsImplementedInterfaces()
+            .WithScopedLifetime()
+            .AddClasses(classes => classes.AssignableTo(typeof(IEventHandler<>)), publicOnly: false)
             .AsImplementedInterfaces()
             .WithScopedLifetime());
     }

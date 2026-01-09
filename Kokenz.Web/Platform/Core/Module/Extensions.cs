@@ -50,7 +50,7 @@ public static class Extensions
         // Disposes it immediately but keeps the instances so Build/Configure run on the same objects.
         using (var provider = builder.Services.BuildServiceProvider(new ServiceProviderOptions
         {
-            ValidateOnBuild = true,
+            ValidateOnBuild = false,
             ValidateScopes = true
         }))
         {

@@ -44,6 +44,10 @@ public interface IKokenzDb : IDisposable, IAsyncDisposable
     /// Gets the seeder audit set.
     /// </summary>
     DbSet<SeederLog> SeederLogs { get; }
-}
 
+    /// <summary>
+    /// Gets the outbox message set.
+    /// </summary>
+    DbSet<OutboxMessage> OutboxMessages { get; }
+}
 

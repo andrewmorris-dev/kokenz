@@ -10,6 +10,11 @@ namespace Kokenz.Web.Platform.Core.Domain.Common;
 public abstract record Event : IEvent
 {
     /// <summary>
+    /// Gets the unique identifier for this event instance.
+    /// </summary>
+    public Guid EventId { get; init; } = Guid.NewGuid();
+
+    /// <summary>
     /// Gets a value indicating whether the event has been dispatched to external transports.
     /// </summary>
     public bool IsPublished { get; internal set; }
@@ -19,4 +24,3 @@ public abstract record Event : IEvent
     /// </summary>
     public DateTimeOffset DateOccurred { get; protected set; } = DateTimeOffset.UtcNow;
 }
-
