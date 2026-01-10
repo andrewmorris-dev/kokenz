@@ -19,5 +19,7 @@ public class GoalConfig() : Kokenz.Web.Platform.Core.Data.Configs.EntityConfig<G
         builder.Property(e => e.Name)
             .HasMaxLength(Goal.Rules.NameMaxLength)
             .IsRequired();
+
+        builder.Property(e => e.ImageAssetId);
     }
 }

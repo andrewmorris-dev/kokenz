@@ -6,6 +6,7 @@ namespace Kokenz.Web.Modules.Planning.Domain.Model;
 public class Goal : EntityWithAuditAndStatus<Guid>
 {
     public string Name { get; private set; } = string.Empty;
+    public Guid? ImageAssetId { get; private set; }
 
     public static Goal Create(string name)
     {
@@ -29,6 +30,24 @@ public class Goal : EntityWithAuditAndStatus<Guid>
         goal.AddEvent(new GoalCreated(goal.Id, goal.Name));
         
         return goal;
+    }
+
+    public void AttachImage(Guid assetId)
+    {
+        if (assetId == Guid.Empty)
+        {
+            throw new ArgumentException("Image asset id is required.", nameof(assetId));
+        }
+
+        if (ImageAssetId == assetId)
+        {
+            return;
+        }
+
+        var previous = ImageAssetId;
+        ImageAssetId = assetId;
+
+        AddEvent(new GoalImageAttached(Id, assetId, previous));
     }
 
     public static class Rules

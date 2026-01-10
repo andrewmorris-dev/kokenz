@@ -27,6 +27,8 @@ public sealed class OutboxQueueTests
         var db = scope.ServiceProvider.GetRequiredService<AppDb>();
         var queue = scope.ServiceProvider.GetRequiredService<IOutboxQueue>();
 
+        await ClearOutboxAsync(db);
+
         var now = DateTimeOffset.UtcNow;
         var due = CreateMessage("Test.Outbox.Due", nextAttemptOn: now.AddMinutes(-1));
         var future = CreateMessage("Test.Outbox.Future", nextAttemptOn: now.AddMinutes(5));
@@ -71,6 +73,8 @@ public sealed class OutboxQueueTests
     {
         using var setupScope = _fixture.Services.CreateScope();
         var setupDb = setupScope.ServiceProvider.GetRequiredService<AppDb>();
+
+        await ClearOutboxAsync(setupDb);
 
         var message = CreateMessage("Test.Outbox.Concurrent", nextAttemptOn: DateTimeOffset.UtcNow.AddMinutes(-1));
         setupDb.OutboxMessages.Add(message);
@@ -295,6 +299,9 @@ public sealed class OutboxQueueTests
 
     private static OutboxMessage CreateMessage(string messageType, string payloadJson = "{}", DateTimeOffset? nextAttemptOn = null, string? dedupKey = null) =>
         OutboxMessage.Create(messageType, payloadJson, headersJson: null, correlationId: null, dedupKey: dedupKey, nextAttemptOn: nextAttemptOn);
+
+    private static Task ClearOutboxAsync(AppDb db) =>
+        db.OutboxMessages.ExecuteDeleteAsync();
 
     private static void SetProcessing(AppDb db, OutboxMessage message, DateTimeOffset unlockedOn, string lockId)
     {

@@ -1,4 +1,6 @@
+using Kokenz.Web.Client.Services;
 using Kokenz.Web.Modules.Gateway.Data;
+using Kokenz.Web.Modules.Gateway.Services;
 using Kokenz.Web.Platform.Core.Module;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -35,6 +37,8 @@ public class Module : IModule
             options.UseNpgsql(dataSource);
         });
         builder.Services.AddModuleDbInterfaces(typeof(AppDbReadOnly));
+
+        builder.Services.AddScoped<IGoalService, GoalService>();
 
         return builder;
     }

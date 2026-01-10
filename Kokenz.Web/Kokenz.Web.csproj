@@ -21,8 +21,13 @@
     <ItemGroup Label="Core">
         <PackageReference Include="Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore" Version="10.0.1" />
         <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.1" />
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.1" PrivateAssets="all" />
         <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.0" />
         <PackageReference Include="Microsoft.Extensions.DependencyModel" Version="10.0.1" />
+    </ItemGroup>
+
+    <ItemGroup Label="Storage">
+        <PackageReference Include="Aspire.Azure.Storage.Blobs" Version="13.1.0" />
     </ItemGroup>
 
     <ItemGroup Label="Module.Gateway">
@@ -38,8 +43,10 @@
     </ItemGroup>
 
     <ItemGroup>
+      <Folder Include="Modules\Auth\" />
       <Folder Include="Modules\Gateway\App\" />
-      <Folder Include="Modules\Gateway\Services\" />
+      <Folder Include="Modules\Messaging\" />
+      <Folder Include="Modules\Payments\" />
       <Folder Include="Modules\Planning\Services\" />
       <Folder Include="Modules\Wallet\App\" />
       <Folder Include="Modules\Wallet\Data\Config\" />

@@ -10,4 +10,8 @@
     <ProjectReference Include="..\Kokenz.Web\Kokenz.Web.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.1" PrivateAssets="all" />
+  </ItemGroup>
+
 </Project>

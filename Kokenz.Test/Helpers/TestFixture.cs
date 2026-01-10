@@ -15,6 +15,7 @@ public class TestFixture : IAsyncLifetime
     private DistributedApplication? _infraApp;
     private KokenzWebApplicationFactory? _factory;
     private string? _previousConnectionString;
+    private string? _previousMediaConnectionString;
 
     public IServiceProvider Services => _factory?.Services
         ?? throw new InvalidOperationException("Test fixture has not been initialized.");
@@ -46,12 +47,19 @@ public class TestFixture : IAsyncLifetime
         await StartInfraAsync(_infraApp, TimeSpan.FromMinutes(2));
 
         await WaitForResourceHealthyAsync(_infraApp, distributedBuilder.Resources, "postgres", TimeSpan.FromMinutes(1));
+        await WaitForResourceHealthyAsync(_infraApp, distributedBuilder.Resources, "storage", TimeSpan.FromMinutes(1));
 
         var connectionString = await _infraApp.GetConnectionStringAsync("kokenz", CancellationToken.None)
             ?? throw new InvalidOperationException("Connection string for 'kokenz' is not available.");
 
         _previousConnectionString = Environment.GetEnvironmentVariable("ConnectionStrings__kokenz");
         Environment.SetEnvironmentVariable("ConnectionStrings__kokenz", connectionString);
+
+        var mediaConnectionString = await _infraApp.GetConnectionStringAsync("media", CancellationToken.None)
+            ?? throw new InvalidOperationException("Connection string for 'media' is not available.");
+
+        _previousMediaConnectionString = Environment.GetEnvironmentVariable("ConnectionStrings__media");
+        Environment.SetEnvironmentVariable("ConnectionStrings__media", mediaConnectionString);
 
         _factory = new KokenzWebApplicationFactory();
 
@@ -72,6 +80,7 @@ public class TestFixture : IAsyncLifetime
     {
         _factory?.Dispose();
         Environment.SetEnvironmentVariable("ConnectionStrings__kokenz", _previousConnectionString);
+        Environment.SetEnvironmentVariable("ConnectionStrings__media", _previousMediaConnectionString);
 
         if (_infraApp is not null)
         {

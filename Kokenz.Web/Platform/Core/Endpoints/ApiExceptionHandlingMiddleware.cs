@@ -1,9 +1,10 @@
 using FluentValidation;
 using Kokenz.Web.Platform.Core.Domain.Exceptions;
+using Microsoft.Extensions.Logging;
 
 namespace Kokenz.Web.Platform.Core.Endpoints;
 
-public sealed class ApiExceptionHandlingMiddleware(RequestDelegate next)
+public sealed class ApiExceptionHandlingMiddleware(RequestDelegate next, ILogger<ApiExceptionHandlingMiddleware> logger)
 {
     public async Task InvokeAsync(HttpContext context)
     {
@@ -19,6 +20,7 @@ public sealed class ApiExceptionHandlingMiddleware(RequestDelegate next)
         }
         catch (Exception ex) when (!context.Response.HasStarted)
         {
+            logger.LogError(ex, "Unhandled API exception for {Method} {Path}.", context.Request.Method, context.Request.Path);
             await HandleExceptionAsync(context, ex);
         }
     }
