@@ -3,6 +3,7 @@ using Kokenz.Web.Client.Services;
 using Kokenz.Web.Modules.Gateway.Services;
 using Kokenz.Web.Platform.Core.Handler;
 using Kokenz.Web.Platform.Core.Handler.Decorators;
+using Kokenz.Web.Services;
 using Kokenz.Web.Shared.Auth.Signup;
 using Kokenz.Web.Shared.Billing.Checkout;
 using Microsoft.AspNetCore.Http;
@@ -49,7 +50,10 @@ public sealed class SignupCheckoutServiceTests
         var provider = services.BuildServiceProvider();
 
         var invoker = new HandlerInvoker(Array.Empty<IHandlerDecorator>(), provider);
-        var service = new SignupCheckoutService(invoker, NullLogger<SignupCheckoutService>.Instance);
+        var service = new SignupCheckoutService(
+            invoker,
+            new FixedBaseUrlResolver("https://app.kokenz.com"),
+            NullLogger<SignupCheckoutService>.Instance);
 
         var command = new CreateSignupCheckoutCommand(
             intentId,
@@ -57,8 +61,7 @@ public sealed class SignupCheckoutServiceTests
             "fallback",
             "yearly",
             null,
-            "/welcome",
-            "https://app.kokenz.com");
+            "/welcome");
 
         var result = await service.CreateSessionAsync(command);
 
@@ -115,7 +118,10 @@ public sealed class SignupCheckoutServiceTests
         var provider = services.BuildServiceProvider();
 
         var invoker = new HandlerInvoker(Array.Empty<IHandlerDecorator>(), provider);
-        var service = new SignupCheckoutService(invoker, NullLogger<SignupCheckoutService>.Instance);
+        var service = new SignupCheckoutService(
+            invoker,
+            new FixedBaseUrlResolver(null),
+            NullLogger<SignupCheckoutService>.Instance);
 
         var command = new CreateSignupCheckoutCommand(
             intentId,
@@ -123,8 +129,7 @@ public sealed class SignupCheckoutServiceTests
             "family",
             "monthly",
             null,
-            null,
-            "");
+            null);
 
         var result = await service.CreateSessionAsync(command);
 
@@ -152,7 +157,10 @@ public sealed class SignupCheckoutServiceTests
         var provider = services.BuildServiceProvider();
 
         var invoker = new HandlerInvoker(Array.Empty<IHandlerDecorator>(), provider);
-        var service = new SignupCheckoutService(invoker, NullLogger<SignupCheckoutService>.Instance);
+        var service = new SignupCheckoutService(
+            invoker,
+            new FixedBaseUrlResolver("https://app.kokenz.com"),
+            NullLogger<SignupCheckoutService>.Instance);
 
         var command = new CreateSignupCheckoutCommand(
             intentId,
@@ -160,8 +168,7 @@ public sealed class SignupCheckoutServiceTests
             "family",
             "monthly",
             null,
-            null,
-            "https://app.kokenz.com");
+            null);
 
         var result = await service.CreateSessionAsync(command);
 
@@ -193,7 +200,10 @@ public sealed class SignupCheckoutServiceTests
         var provider = services.BuildServiceProvider();
 
         var invoker = new HandlerInvoker(Array.Empty<IHandlerDecorator>(), provider);
-        var service = new SignupCheckoutService(invoker, NullLogger<SignupCheckoutService>.Instance);
+        var service = new SignupCheckoutService(
+            invoker,
+            new FixedBaseUrlResolver("https://app.kokenz.com"),
+            NullLogger<SignupCheckoutService>.Instance);
 
         var result = await service.GetSessionAsync("cs_123");
 
@@ -265,5 +275,10 @@ public sealed class SignupCheckoutServiceTests
         public Task<Result<GetCheckoutSession.Response>> Execute(
             GetCheckoutSession.Request request,
             CancellationToken cancellationToken) => Task.FromResult(response);
+    }
+
+    private sealed class FixedBaseUrlResolver(string? baseUrl) : IBaseUrlResolver
+    {
+        public string? ResolveBaseUrl() => baseUrl;
     }
 }

@@ -19,8 +19,7 @@ public sealed record CreateSignupCheckoutCommand(
     string? PlanKey,
     string? PlanInterval,
     Guid? PlanPriceId,
-    string? ReturnUrl,
-    string BaseUrl);
+    string? ReturnUrl);
 
 public sealed record CheckoutRedirect(string Url, string SessionId);
 

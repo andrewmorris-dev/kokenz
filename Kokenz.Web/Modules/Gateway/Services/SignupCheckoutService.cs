@@ -1,5 +1,6 @@
 using Kokenz.Shared.Results;
 using Kokenz.Web.Client.Services;
+using Kokenz.Web.Services;
 using Kokenz.Web.Platform.Core.Handler;
 using Kokenz.Web.Shared.Auth.Signup;
 using Kokenz.Web.Shared.Billing.Checkout;
@@ -7,7 +8,10 @@ using Microsoft.AspNetCore.Http;
 
 namespace Kokenz.Web.Modules.Gateway.Services;
 
-public sealed class SignupCheckoutService(HandlerInvoker handler, ILogger<SignupCheckoutService> logger) : ISignupCheckoutService
+public sealed class SignupCheckoutService(
+    HandlerInvoker handler,
+    IBaseUrlResolver baseUrlResolver,
+    ILogger<SignupCheckoutService> logger) : ISignupCheckoutService
 {
     public async Task<Result<CheckoutRedirect>> CreateSessionAsync(
         CreateSignupCheckoutCommand command,
@@ -37,7 +41,7 @@ public sealed class SignupCheckoutService(HandlerInvoker handler, ILogger<Signup
                     StatusCodes.Status400BadRequest));
             }
 
-            var baseUrl = NormalizeBaseUrl(command.BaseUrl);
+            var baseUrl = NormalizeBaseUrl(baseUrlResolver.ResolveBaseUrl());
             if (string.IsNullOrWhiteSpace(baseUrl) || !Uri.TryCreate(baseUrl, UriKind.Absolute, out var baseUri))
             {
                 return Result<CheckoutRedirect>.Failure(new ResultProblem(

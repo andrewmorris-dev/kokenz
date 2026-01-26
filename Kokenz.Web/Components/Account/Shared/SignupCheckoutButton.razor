@@ -66,8 +66,7 @@
             PlanKey,
             PlanInterval,
             PlanPriceId,
-            ReturnUrl,
-            NavigationManager.BaseUri);
+            ReturnUrl);
 
         var result = await CheckoutService.CreateSessionAsync(command, CancellationToken.None);
         _isLoading = false;

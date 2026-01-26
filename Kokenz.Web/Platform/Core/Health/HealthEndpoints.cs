@@ -1,3 +1,4 @@
+using Kokenz.Web.Modules.Auth.Policies;
 using Kokenz.Web.Platform.Core.Endpoints;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -15,10 +16,6 @@ public sealed class HealthEndpoints : IEndpointRegistrar
     {
         var configuration = endpoints.ServiceProvider.GetRequiredService<IConfiguration>();
         var options = configuration.GetSection("Health:Admin").Get<HealthAdminOptions>() ?? new HealthAdminOptions();
-        if (!options.Enabled)
-        {
-            return;
-        }
 
         var path = string.IsNullOrWhiteSpace(options.Path) ? "/admin/health" : options.Path.Trim();
         if (!path.StartsWith("/", StringComparison.Ordinal))
@@ -33,9 +30,6 @@ public sealed class HealthEndpoints : IEndpointRegistrar
             ResponseWriter = (context, report) => HealthResponseWriter.WriteAsync(context, report, options.IncludeExceptionDetails)
         });
 
-        if (!string.IsNullOrWhiteSpace(options.Policy))
-        {
-            builder.RequireAuthorization(options.Policy);
-        }
+        builder.RequireAuthorization(AuthPolicies.Admin);
     }
 }

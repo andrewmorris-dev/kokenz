@@ -1,3 +1,4 @@
+using Kokenz.Web.Modules.Auth.Policies;
 using Kokenz.Web.Platform.Core.Endpoints;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -12,16 +13,9 @@ public sealed class OutboxAdminEndpoints : IEndpointRegistrar
     {
         var configuration = endpoints.ServiceProvider.GetRequiredService<IConfiguration>();
         var options = configuration.GetSection("Outbox:Admin").Get<OutboxAdminOptions>() ?? new OutboxAdminOptions();
-        if (!options.Enabled)
-        {
-            return;
-        }
 
         var group = endpoints.MapGroup("/api/platform/outbox");
-        if (!string.IsNullOrWhiteSpace(options.Policy))
-        {
-            group.RequireAuthorization(options.Policy);
-        }
+        group.RequireAuthorization(AuthPolicies.Admin);
 
         group.MapGet("/dead", async (
                 int? skip,

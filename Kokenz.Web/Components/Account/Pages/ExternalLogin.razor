@@ -469,8 +469,7 @@
             PlanQuery,
             IntervalQuery,
             ResolvePlanPriceId(),
-            ReturnUrl,
-            NavigationManager.BaseUri);
+            ReturnUrl);
 
         var result = await CheckoutService.CreateSessionAsync(command, CancellationToken.None);
         if (!result.IsSuccess || result.Value is null)
