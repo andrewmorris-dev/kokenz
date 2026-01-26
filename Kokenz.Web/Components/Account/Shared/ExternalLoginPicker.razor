@@ -1,0 +1,57 @@
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Identity
+@using Kokenz.Web.Modules.Auth.Data
+
+@inject SignInManager<AppUser> SignInManager
+@inject IdentityRedirectManager RedirectManager
+
+@if (externalLogins.Length == 0)
+{
+    <div class="bg-very-light-gray border-radius-6px p-25px">
+        <p class="mb-0 fs-14 text-medium-gray">
+            There are no external authentication services configured. See this
+            <a href="https://go.microsoft.com/fwlink/?LinkID=532715" class="text-dark-gray fw-500 text-decoration-line-bottom">
+                article
+                about setting up this ASP.NET application to support logging in via external services
+            </a>.
+        </p>
+    </div>
+}
+else
+{
+    <form action="Account/PerformExternalLogin" method="post">
+        <AntiforgeryToken/>
+        <input type="hidden" name="ReturnUrl" value="@ReturnUrl"/>
+        <input type="hidden" name="PlanKey" value="@PlanKey"/>
+        <input type="hidden" name="PlanInterval" value="@PlanInterval"/>
+        <input type="hidden" name="PlanPriceId" value="@(PlanPriceId?.ToString() ?? string.Empty)"/>
+        <div class="d-flex flex-column">
+            @foreach (var provider in externalLogins)
+            {
+                <button type="submit"
+                        class="btn btn-medium btn-round-edge btn-dark-gray btn-box-shadow w-100 text-transform-none mb-15px"
+                        name="provider"
+                        value="@provider.Name"
+                        title="Log in using your @provider.DisplayName account">
+                    @provider.DisplayName
+                </button>
+            }
+        </div>
+    </form>
+}
+
+@code {
+    private AuthenticationScheme[] externalLogins = [];
+
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+    [Parameter] public string? PlanKey { get; set; }
+    [Parameter] public string? PlanInterval { get; set; }
+    [Parameter] public Guid? PlanPriceId { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        externalLogins = (await SignInManager.GetExternalAuthenticationSchemesAsync()).ToArray();
+    }
+
+}
+

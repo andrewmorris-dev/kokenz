@@ -131,6 +131,16 @@ export function isElementVisible(target, threshold = 0.2) {
  * @returns {boolean} True when prefers-reduced-motion is enabled.
  */
 export function prefersReducedMotion() {
+  const motionOverride = document?.body?.dataset?.motion;
+  if (motionOverride === "force") {
+    return false;
+  }
+  if (motionOverride === "reduce") {
+    return true;
+  }
+  if (typeof globalThis.matchMedia !== "function") {
+    return false;
+  }
   return globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
@@ -379,7 +389,14 @@ export function enableStackScroll(options = {}) {
     return 0;
   }
 
+  const setStaticLayout = (isStatic) => {
+    for (const box of boxes) {
+      box.classList.toggle("stack-box--static", isStatic);
+    }
+  };
+
   if (prefersReducedMotion()) {
+    setStaticLayout(true);
     resetStackBoxes(boxes, itemSelector);
     return 0;
   }
@@ -390,6 +407,8 @@ export function enableStackScroll(options = {}) {
     const scrollTop = globalThis.pageYOffset || document.documentElement.scrollTop;
     const isWide = globalThis.innerWidth >= minWidth;
     const direction = getScrollDirection(scrollTop, lastTop);
+
+    setStaticLayout(!isWide);
 
     for (const box of boxes) {
       updateStackBox(box, itemSelector, scrollTop, isWide, direction);
@@ -424,6 +443,9 @@ export function disableStackScroll(id) {
   globalThis.removeEventListener("scroll", subscription.onScroll);
   globalThis.removeEventListener("resize", subscription.onScroll);
   resetStackBoxes(subscription.boxes, subscription.itemSelector);
+  for (const box of subscription.boxes) {
+    box.classList.add("stack-box--static");
+  }
   stackScrollSubscriptions.delete(id);
 }
 

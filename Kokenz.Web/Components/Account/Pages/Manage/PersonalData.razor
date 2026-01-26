@@ -1,0 +1,42 @@
+@page "/Account/Manage/PersonalData"
+
+@using Microsoft.AspNetCore.Identity
+@using Kokenz.Web.Modules.Auth.Data
+
+@inject UserManager<AppUser> UserManager
+@inject IdentityRedirectManager RedirectManager
+
+<PageTitle>Personal Data</PageTitle>
+
+<div class="bg-white border-radius-6px box-shadow-extra-large p-6">
+    <h3 class="mb-20px fs-24 text-dark-gray fw-600">Personal data</h3>
+    <StatusMessage/>
+    <div class="row">
+        <div class="col-xl-7">
+            <p>Your account contains personal data that you have given us. This page allows you to download or delete that data.</p>
+            <p><strong class="text-dark-gray">Deleting this data will permanently remove your account, and this cannot be recovered.</strong></p>
+            <div class="d-flex flex-wrap gap-10px mt-20px">
+                <form action="Account/Manage/DownloadPersonalData" method="post">
+                    <AntiforgeryToken/>
+                    <button class="btn btn-medium btn-dark-gray btn-round-edge text-white" type="submit">Download</button>
+                </form>
+                <a href="Account/Manage/DeletePersonalData" class="btn btn-medium bg-red text-white btn-round-edge">Delete</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = await UserManager.GetUserAsync(HttpContext.User);
+        if (user is null)
+        {
+            RedirectManager.RedirectToInvalidUser(UserManager, HttpContext);
+        }
+    }
+
+}
+

@@ -33,20 +33,29 @@ public sealed class OutboxRetentionProcessor
     {
         if (!_options.Enabled)
         {
-            _logger.LogDebug("Outbox retention is disabled.");
+            if (_logger.IsEnabled(LogLevel.Debug))
+            {
+                _logger.LogDebug("Outbox retention is disabled.");
+            }
             return new OutboxRetentionResult(0, 0);
         }
 
         if (_options.BatchSize <= 0 || _options.MaxBatchesPerRun <= 0)
         {
-            _logger.LogWarning("Outbox retention skipped because batch settings are invalid.");
+            if (_logger.IsEnabled(LogLevel.Warning))
+            {
+                _logger.LogWarning("Outbox retention skipped because batch settings are invalid.");
+            }
             return new OutboxRetentionResult(0, 0);
         }
 
         var context = (DbContext)_db;
         if (!context.Database.IsNpgsql())
         {
-            _logger.LogWarning("Outbox retention requires PostgreSQL.");
+            if (_logger.IsEnabled(LogLevel.Warning))
+            {
+                _logger.LogWarning("Outbox retention requires PostgreSQL.");
+            }
             return new OutboxRetentionResult(0, 0);
         }
 
@@ -63,7 +72,10 @@ public sealed class OutboxRetentionProcessor
             lockAcquired = await TryAcquireAdvisoryLockAsync(context, cancellationToken).ConfigureAwait(false);
             if (!lockAcquired)
             {
-                _logger.LogDebug("Outbox retention skipped because another worker is active.");
+                if (_logger.IsEnabled(LogLevel.Debug))
+                {
+                    _logger.LogDebug("Outbox retention skipped because another worker is active.");
+                }
                 return new OutboxRetentionResult(0, 0);
             }
 
@@ -205,7 +217,10 @@ WHERE "Id" IN (
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Failed to release outbox retention advisory lock.");
+            if (_logger.IsEnabled(LogLevel.Warning))
+            {
+                _logger.LogWarning(ex, "Failed to release outbox retention advisory lock.");
+            }
         }
     }
 

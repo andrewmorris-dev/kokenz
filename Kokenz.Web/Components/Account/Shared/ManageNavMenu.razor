@@ -1,0 +1,49 @@
+@using Microsoft.AspNetCore.Identity
+@using Kokenz.Web.Modules.Auth.Data
+
+@inject SignInManager<AppUser> SignInManager
+
+<ul class="p-0 m-0 list-style-02">
+    <li class="pb-10px mb-10px border-bottom border-color-transparent-dark">
+        <NavLink class="text-dark-gray text-dark-gray-hover" ActiveClass="text-dark-gray fw-600" href="/Account/Manage" Match="NavLinkMatch.All" data-blazor-navigate="false">Profile</NavLink>
+        <i class="feather icon-feather-arrow-right ms-auto"></i>
+    </li>
+    <li class="pb-10px mb-10px border-bottom border-color-transparent-dark">
+        <NavLink class="text-dark-gray text-dark-gray-hover" ActiveClass="text-dark-gray fw-600" href="/Account/Manage/Email" data-blazor-navigate="false">Email</NavLink>
+        <i class="feather icon-feather-arrow-right ms-auto"></i>
+    </li>
+    <li class="pb-10px mb-10px border-bottom border-color-transparent-dark">
+        <NavLink class="text-dark-gray text-dark-gray-hover" ActiveClass="text-dark-gray fw-600" href="/Account/Manage/ChangePassword" data-blazor-navigate="false">Password</NavLink>
+        <i class="feather icon-feather-arrow-right ms-auto"></i>
+    </li>
+    @if (hasExternalLogins)
+    {
+        <li class="pb-10px mb-10px border-bottom border-color-transparent-dark">
+            <NavLink class="text-dark-gray text-dark-gray-hover" ActiveClass="text-dark-gray fw-600" href="/Account/Manage/ExternalLogins" data-blazor-navigate="false">External logins</NavLink>
+            <i class="feather icon-feather-arrow-right ms-auto"></i>
+        </li>
+    }
+    <li class="pb-10px mb-10px border-bottom border-color-transparent-dark">
+        <NavLink class="text-dark-gray text-dark-gray-hover" ActiveClass="text-dark-gray fw-600" href="/Account/Manage/TwoFactorAuthentication" data-blazor-navigate="false">Two-factor authentication</NavLink>
+        <i class="feather icon-feather-arrow-right ms-auto"></i>
+    </li>
+    <li class="pb-10px mb-10px border-bottom border-color-transparent-dark">
+        <NavLink class="text-dark-gray text-dark-gray-hover" ActiveClass="text-dark-gray fw-600" href="/Account/Manage/Passkeys" data-blazor-navigate="false">Passkeys</NavLink>
+        <i class="feather icon-feather-arrow-right ms-auto"></i>
+    </li>
+    <li class="pb-10px mb-10px border-bottom border-color-transparent-dark">
+        <NavLink class="text-dark-gray text-dark-gray-hover" ActiveClass="text-dark-gray fw-600" href="/Account/Manage/PersonalData" data-blazor-navigate="false">Personal data</NavLink>
+        <i class="feather icon-feather-arrow-right ms-auto"></i>
+    </li>
+</ul>
+
+@code {
+    private bool hasExternalLogins;
+
+    protected override async Task OnInitializedAsync()
+    {
+        hasExternalLogins = (await SignInManager.GetExternalAuthenticationSchemesAsync()).Any();
+    }
+
+}
+

@@ -1,0 +1,45 @@
+@page "/account/checkout/cancel"
+
+@inject NavigationManager NavigationManager
+
+<PageTitle>Checkout canceled</PageTitle>
+
+<section class="account-shell">
+    <div class="container">
+        <div class="row g-4 justify-content-center">
+            <div class="col-lg-7 col-md-10">
+                <div class="bg-white border-radius-6px box-shadow-extra-large p-6" data-anime='{ "translateY": [0, 0], "opacity": [0,1], "duration": 600, "delay":100, "staggervalue": 150, "easing": "easeOutQuad" }'>
+                    <span class="fs-26 xs-fs-24 alt-font fw-600 text-dark-gray mb-15px d-block">Checkout canceled</span>
+                    <div class="bg-very-light-gray border-radius-6px p-20px mb-20px">
+                        <p class="mb-0 fs-14 text-medium-gray">
+                            You can return to activation to restart checkout when you're ready.
+                        </p>
+                    </div>
+                    <a class="btn btn-medium btn-round-edge btn-base-color btn-box-shadow w-100 text-transform-none"
+                       href="@ActivationUrl">
+                        Return to activation
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "intent")] private string? IntentQuery { get; set; }
+    [SupplyParameterFromQuery] private string? Email { get; set; }
+    [SupplyParameterFromQuery(Name = "plan")] private string? PlanQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "interval")] private string? IntervalQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "returnUrl")] private string? ReturnUrl { get; set; }
+
+    private string ActivationUrl => NavigationManager.GetUriWithQueryParameters(
+        "/Account/Activate",
+        new Dictionary<string, object?>
+        {
+            ["intent"] = IntentQuery,
+            ["email"] = Email,
+            ["plan"] = PlanQuery,
+            ["interval"] = IntervalQuery,
+            ["returnUrl"] = ReturnUrl
+        });
+}

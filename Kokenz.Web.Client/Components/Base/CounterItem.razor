@@ -94,6 +94,13 @@
             _animationStarted = true;
             _isInitialized = true;
         }
+        catch (JSException)
+        {
+            _displayValue = Value;
+            _animationStarted = true;
+            _isInitialized = true;
+            _module = null;
+        }
     }
 
     [JSInvokable]

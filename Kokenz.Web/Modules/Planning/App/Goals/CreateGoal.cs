@@ -1,4 +1,5 @@
 using FluentValidation;
+using Kokenz.Web.Modules.Auth.Policies;
 using Kokenz.Web.Modules.Planning.Data;
 using Kokenz.Web.Modules.Planning.Domain.Model;
 using Kokenz.Web.Platform.Core.Endpoints;
@@ -15,10 +16,11 @@ internal class CreateGoal : Kokenz.Web.Shared.Planning.Goals.CreateGoal
             endpoints.MapPost("/api/planning/goals", async (HandlerInvoker handler, Request request, CancellationToken cancellationToken) =>
             {
                 var response = await handler.Execute<Request, Response>(request, cancellationToken);
-                return response;
+                return Results.Ok(response);
             })
             .WithModuleName<CreateGoal>()
-            .WithTags(nameof(Goals));
+            .WithTags(nameof(Goals))
+            .RequireAuthorization(AuthPolicies.ParentProfile, AuthPolicies.ActiveAccount);
         }
     }
     

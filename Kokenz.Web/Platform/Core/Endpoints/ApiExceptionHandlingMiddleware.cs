@@ -20,7 +20,10 @@ public sealed class ApiExceptionHandlingMiddleware(RequestDelegate next, ILogger
         }
         catch (Exception ex) when (!context.Response.HasStarted)
         {
-            logger.LogError(ex, "Unhandled API exception for {Method} {Path}.", context.Request.Method, context.Request.Path);
+            if (logger.IsEnabled(LogLevel.Error))
+            {
+                logger.LogError(ex, "Unhandled API exception for {Method} {Path}.", context.Request.Method, context.Request.Path);
+            }
             await HandleExceptionAsync(context, ex);
         }
     }

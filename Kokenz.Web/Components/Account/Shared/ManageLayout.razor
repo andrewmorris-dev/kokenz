@@ -1,0 +1,19 @@
+@inherits LayoutComponentBase
+@layout Kokenz.Web.Client.Layout.MainLayout
+
+<div class="account-shell">
+    <div class="container">
+        <div class="row">
+            <div class="col-lg-4 pe-lg-5 mb-4 mb-lg-0 d-none d-lg-block">
+                <div class="bg-very-light-gray border-radius-6px box-shadow-extra-large p-6">
+                    <span class="fs-20 ls-minus-05px alt-font text-dark-gray fw-600 mb-20px d-inline-block">Account settings</span>
+                    <ManageNavMenu/>
+                </div>
+            </div>
+            <div class="col-12 col-lg-8">
+                <AccountAccessBanner/>
+                @Body
+            </div>
+        </div>
+    </div>
+</div>

@@ -1,27 +1,70 @@
-﻿@using System.Reflection
+@using System.Reflection
 @using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Authorization
+@using Kokenz.Shared.Services
+@inject NavigationManager NavigationManager
+@inject IFormFactor FormFactor
 
 @{
     var appAssembly = ResolveAssembly(AppAssemblyName) ?? typeof(Layout.MainLayout).Assembly;
     var additionalAssemblies = ResolveAssemblies(AdditionalAssemblyNames);
-    var defaultLayout = ResolveType(DefaultLayoutTypeName) ?? typeof(Layout.MainLayout);
+    var appLayout = ResolveType(DefaultLayoutTypeName) ?? typeof(Layout.PlatformLayout);
+    var fallbackLayout = ResolveType(FallbackLayoutTypeName) ?? appLayout;
     var notFoundPage = ResolveType(NotFoundPageTypeName) ?? typeof(Pages.NotFound);
+    var notAuthorizedComponent = ResolveType(NotAuthorizedComponentTypeName);
+    var isWebHost = FormFactor.IsWebHost();
 }
 
 <Router AppAssembly="appAssembly"
-        AdditionalAssemblies="additionalAssemblies"
-        NotFoundPage="notFoundPage">
+        AdditionalAssemblies="additionalAssemblies">
     <Found Context="routeData">
-        <RouteView RouteData="routeData" DefaultLayout="defaultLayout"/>
+        @if (IsAppRoute(routeData))
+        {
+            if (isWebHost)
+            {
+                <AuthorizeView>
+                    <Authorized>
+                        <RouteView RouteData="routeData" DefaultLayout="appLayout"/>
+                    </Authorized>
+                    <NotAuthorized>
+                        @RenderNotAuthorized(notAuthorizedComponent, NavigationManager.Uri)
+                    </NotAuthorized>
+                </AuthorizeView>
+            }
+            else
+            {
+                <RouteView RouteData="routeData" DefaultLayout="appLayout"/>
+            }
+        }
+        else
+        {
+            if (isWebHost)
+            {
+                <AuthorizeRouteView RouteData="routeData" DefaultLayout="fallbackLayout">
+                    <NotAuthorized>
+                        @RenderNotAuthorized(notAuthorizedComponent, NavigationManager.Uri)
+                    </NotAuthorized>
+                </AuthorizeRouteView>
+            }
+            else
+            {
+                <RouteView RouteData="routeData" DefaultLayout="fallbackLayout"/>
+            }
+        }
         <FocusOnNavigate RouteData="routeData" Selector="h1"/>
     </Found>
+    <NotFound>
+        @RenderNotFound(notFoundPage)
+    </NotFound>
 </Router>
 
 @code {
     [Parameter] public string? AppAssemblyName { get; set; }
     [Parameter] public IEnumerable<string>? AdditionalAssemblyNames { get; set; }
     [Parameter] public string? DefaultLayoutTypeName { get; set; }
+    [Parameter] public string? FallbackLayoutTypeName { get; set; }
     [Parameter] public string? NotFoundPageTypeName { get; set; }
+    [Parameter] public string? NotAuthorizedComponentTypeName { get; set; }
 
     private static Assembly? ResolveAssembly(string? assemblyName)
     {
@@ -80,4 +123,32 @@
             .Select(assembly => assembly.GetType(typeName, throwOnError: false))
             .FirstOrDefault(candidate => candidate != null);
     }
+
+    private static bool IsAppRoute(RouteData routeData)
+        => routeData.PageType.Assembly == typeof(Pages.Home).Assembly;
+
+    private static RenderFragment RenderNotAuthorized(Type? componentType, string returnUrl)
+        => builder =>
+        {
+            if (componentType is null)
+            {
+                return;
+            }
+
+            builder.OpenComponent(0, componentType);
+            builder.AddAttribute(1, "ReturnUrl", returnUrl);
+            builder.CloseComponent();
+        };
+
+    private static RenderFragment RenderNotFound(Type? componentType)
+        => builder =>
+        {
+            if (componentType is null)
+            {
+                return;
+            }
+
+            builder.OpenComponent(0, componentType);
+            builder.CloseComponent();
+        };
 }

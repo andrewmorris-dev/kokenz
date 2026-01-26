@@ -1,0 +1,48 @@
+using Kokenz.Web.Modules.Auth.Data;
+using Kokenz.Web.Shared.Auth.Signup;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+
+namespace Kokenz.Web.Modules.Auth.Services;
+
+public sealed class AccountAccessSignInManager : SignInManager<AppUser>
+{
+    private readonly IModuleDbReadOnly _db;
+
+    public AccountAccessSignInManager(
+        UserManager<AppUser> userManager,
+        IHttpContextAccessor contextAccessor,
+        IUserClaimsPrincipalFactory<AppUser> claimsFactory,
+        IOptions<IdentityOptions> optionsAccessor,
+        ILogger<SignInManager<AppUser>> logger,
+        IAuthenticationSchemeProvider schemes,
+        IUserConfirmation<AppUser> confirmation,
+        IModuleDbReadOnly db)
+        : base(userManager, contextAccessor, claimsFactory, optionsAccessor, logger, schemes, confirmation)
+    {
+        _db = db;
+    }
+
+    public override async Task<bool> CanSignInAsync(AppUser user)
+    {
+        if (!await base.CanSignInAsync(user))
+        {
+            return false;
+        }
+
+        var access = await _db.AccountAccesses
+            .AsNoTracking()
+            .FirstOrDefaultAsync(candidate => candidate.UserId == user.Id);
+
+        if (access is null)
+        {
+            return true;
+        }
+
+        return access.Status is AccountAccessStatus.Active
+            or AccountAccessStatus.Pending
+            or AccountAccessStatus.Suspended;
+    }
+}

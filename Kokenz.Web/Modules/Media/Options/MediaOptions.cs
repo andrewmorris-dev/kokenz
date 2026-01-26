@@ -3,7 +3,9 @@ namespace Kokenz.Web.Modules.Media.Options;
 public sealed class MediaOptions
 {
     public const string SectionName = "Media";
-    public const string ContainerResourceName = "media";
+    public const string ContainerResourceName = "kokenz-storage";
+    public const string ContainerName = "kokenz";
+    public const string BlobPrefix = "media";
     public const long DefaultMaxUploadBytes = 5 * 1024 * 1024;
 
     public long MaxUploadBytes { get; init; } = DefaultMaxUploadBytes;
@@ -15,6 +17,7 @@ public sealed class MediaOptions
         "image/jpeg",
         "image/png",
         "image/webp",
-        "image/gif"
+        "image/gif",
+        "image/svg+xml"
     ];
 }

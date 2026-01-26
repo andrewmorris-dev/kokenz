@@ -1,0 +1,36 @@
+@page "/Account/ResendEmailConfirmation"
+
+@inherits ResendEmailConfirmationPageComponent
+
+<PageTitle>Resend confirmation</PageTitle>
+
+<section class="account-shell">
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-lg-6 col-md-10">
+                <div class="bg-white border-radius-6px box-shadow-extra-large p-6" data-anime='{ "translateY": [0, 0], "opacity": [0,1], "duration": 600, "delay":100, "staggervalue": 150, "easing": "easeOutQuad" }'>
+                    <span class="fs-26 xs-fs-24 alt-font fw-600 text-dark-gray mb-10px d-block">Resend confirmation email</span>
+                    <p class="fs-14 text-medium-gray mb-25px">Enter your email to receive a new confirmation link.</p>
+                    <StatusMessage Message="@Message"/>
+                    <EditForm Model="Input" FormName="resend-email-confirmation" OnValidSubmit="OnValidSubmitAsync" method="post">
+                        <DataAnnotationsValidator/>
+                        <ValidationSummary class="text-red fs-14 mb-20px" role="alert"/>
+                        <label for="Input.Email" class="text-dark-gray mb-10px fw-500">Email address<span class="text-red">*</span></label>
+                        <InputText @bind-Value="Input.Email"
+                                   id="Input.Email"
+                                   class="mb-10px bg-very-light-gray form-control"
+                                   aria-required="true"
+                                   type="email"
+                                   placeholder="Enter your email"/>
+                        <ValidationMessage For="() => Input.Email" class="text-red fs-13 mb-20px d-block"/>
+                        <button type="submit" class="btn btn-medium btn-round-edge btn-base-color btn-box-shadow w-100 text-transform-none">Resend email</button>
+                        <div class="mt-20px text-center">
+                            <a href="Account/Login" class="text-dark-gray fw-500 text-decoration-line-bottom fs-14">Back to sign in</a>
+                        </div>
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+

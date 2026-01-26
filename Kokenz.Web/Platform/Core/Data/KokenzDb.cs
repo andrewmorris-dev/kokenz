@@ -1,16 +1,23 @@
 ﻿using System.Linq.Expressions;
 using System.Reflection;
+using Kokenz.Web.Platform.Core.Data.Configs;
 using Kokenz.Web.Platform.Core.Data.Entities;
 using Kokenz.Web.Platform.Core.Domain.Common;
+using Kokenz.Web.Platform.Core.Domain.Exceptions;
 using Kokenz.Web.Platform.Core.Eventing;
 using Kokenz.Web.Platform.Core.Handler;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Logging;
 
 namespace Kokenz.Web.Platform.Core.Data;
 
-public abstract class KokenzDb(DbContextOptions options, IHandlerContextAccessor accessor) : DbContext(options), IKokenzDb
+public abstract class KokenzDb<TUser, TRole>(DbContextOptions options, IHandlerContextAccessor accessor)
+    : IdentityDbContext<TUser, TRole, Guid>(options), IKokenzDb
+    where TUser : IdentityUser<Guid>
+    where TRole : IdentityRole<Guid>
 {
     /// <summary>
     /// Exposes the database facade for provider-specific operations.
@@ -114,7 +121,10 @@ public abstract class KokenzDb(DbContextOptions options, IHandlerContextAccessor
             {
                 var loggerFactory = this.GetService<ILoggerFactory>();
                 var logger = loggerFactory?.CreateLogger(GetType());
-                logger?.LogWarning("No IEventDispatcher is registered. Domain events will not be dispatched.");
+                if (logger?.IsEnabled(LogLevel.Warning) == true)
+                {
+                    logger.LogWarning("No IEventDispatcher is registered. Domain events will not be dispatched.");
+                }
             }
             else
             {
@@ -122,7 +132,15 @@ public abstract class KokenzDb(DbContextOptions options, IHandlerContextAccessor
             }
         }
 
-        var result = await base.SaveChangesAsync(cancellationToken);
+        int result;
+        try
+        {
+            result = await base.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new ConcurrencyException();
+        }
 
         if (domainEventEntries.Count > 0)
         {
@@ -204,13 +222,13 @@ public abstract class KokenzDb(DbContextOptions options, IHandlerContextAccessor
         switch (entry.State)
         {
             case EntityState.Added:
-                props.CreatedBy?.SetValue(entry.Entity, props.CreatedBy.GetValue(entry.Entity) ?? context.UserId);
+                SetAuditUser(props.CreatedBy, entry.Entity, context.UserId, preserveExisting: true);
                 props.CreatedOn?.SetValue(entry.Entity, context.Now);
                 StampRowVersion(entry);
                 auditEntries.Add(entry);
                 break;
             case EntityState.Modified:
-                props.ModifiedBy?.SetValue(entry.Entity, context.UserId);
+                SetAuditUser(props.ModifiedBy, entry.Entity, context.UserId, preserveExisting: false);
                 props.ModifiedOn?.SetValue(entry.Entity, context.Now);
                 StampRowVersion(entry);
                 auditEntries.Add(entry);
@@ -223,6 +241,44 @@ public abstract class KokenzDb(DbContextOptions options, IHandlerContextAccessor
                 }
                 break;
         }
+    }
+
+    private static void SetAuditUser(PropertyInfo? property, object entity, string? userId, bool preserveExisting)
+    {
+        if (property is null)
+        {
+            return;
+        }
+
+        var targetType = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+        var isGuid = targetType == typeof(Guid);
+
+        if (preserveExisting)
+        {
+            var current = property.GetValue(entity);
+            if (current is not null)
+            {
+                if (!(isGuid && current is Guid guid && guid == Guid.Empty))
+                {
+                    return;
+                }
+            }
+        }
+
+        if (isGuid)
+        {
+            var value = Guid.TryParse(userId, out var parsed) ? parsed : Guid.Empty;
+            property.SetValue(entity, value);
+            return;
+        }
+
+        if (targetType == typeof(string))
+        {
+            property.SetValue(entity, userId);
+            return;
+        }
+
+        property.SetValue(entity, userId);
     }
 
     private void AppendAuditLogs(
@@ -250,6 +306,8 @@ public abstract class KokenzDb(DbContextOptions options, IHandlerContextAccessor
 
                 var oldVal = entry.State == EntityState.Modified ? prop.OriginalValue?.ToString() : null;
                 var newVal = prop.CurrentValue?.ToString();
+                oldVal = TrimToLength(oldVal, AuditLogItemConfig.Rules.ValueMaxLength);
+                newVal = TrimToLength(newVal, AuditLogItemConfig.Rules.ValueMaxLength);
                 audit.Items.Add(new AuditLogItem
                 {
                     Property = prop.Metadata.Name,
@@ -308,6 +366,16 @@ public abstract class KokenzDb(DbContextOptions options, IHandlerContextAccessor
 
         entry.Property(rowVersionProperty.Name).CurrentValue = Guid.NewGuid().ToByteArray();
         entry.Property(rowVersionProperty.Name).IsModified = true;
+    }
+
+    private static string? TrimToLength(string? value, int maxLength)
+    {
+        if (string.IsNullOrEmpty(value) || value.Length <= maxLength)
+        {
+            return value;
+        }
+
+        return value.Substring(0, maxLength);
     }
 
     private static bool TrySoftDelete(

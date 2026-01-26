@@ -1,0 +1,307 @@
+@using Kokenz.Web.Client.Models.Pricing
+@rendermode InteractiveAuto
+
+@{
+    var plansToRender = GetDisplayedPlans();
+    var selection = GetCurrentSelection();
+}
+
+<div class="bg-white border-radius-6px box-shadow-extra-large p-6">
+    <div class="d-flex align-items-center justify-content-between flex-wrap mb-20px">
+        <div class="me-10px">
+            <span class="fs-20 alt-font fw-600 text-dark-gray mb-5px d-block">Plan summary</span>
+            <span class="fs-13 text-medium-gray">Select the plan for this account.</span>
+        </div>
+        @if (ShowBillingToggle)
+        {
+            <div class="d-inline-flex align-items-center border border-color-extra-medium-gray border-radius-30px overflow-hidden mt-10px">
+                <button type="button"
+                        class="@GetBillingButtonClass("annual")"
+                        aria-pressed="@IsPreferred("annual")"
+                        @onclick="SelectAnnual">
+                    Annual
+                </button>
+                <button type="button"
+                        class="@GetBillingButtonClass("monthly")"
+                        aria-pressed="@IsPreferred("monthly")"
+                        @onclick="SelectMonthly">
+                    Monthly
+                </button>
+            </div>
+        }
+    </div>
+
+    @if (_visiblePlans.Count == 0)
+    {
+        <div class="bg-very-light-gray border-radius-6px p-20px">
+            <p class="mb-0 fs-14 text-medium-gray">Pricing is temporarily unavailable.</p>
+        </div>
+    }
+    else
+    {
+        @if (_showOnlySelected && !_userExpanded && _visiblePlans.Count > 1)
+        {
+            <div class="mb-15px">
+                <button type="button"
+                        class="btn btn-link p-0 fs-13 text-base-color text-decoration-line-bottom"
+                        @onclick="ShowAllPlans">
+                    Choose a different plan
+                </button>
+            </div>
+        }
+
+        @foreach (var plan in plansToRender)
+        {
+            var option = GetOptionForPlan(plan);
+            <button type="button"
+                    class="@GetPlanButtonClass(plan)"
+                    aria-pressed="@IsSelected(plan)"
+                    data-plan-key="@plan.Key"
+                    @onclick="() => SelectPlan(plan)">
+                <div class="d-flex align-items-start">
+                    <div class="@GetIndicatorClass(plan)">
+                        <i class="fa-solid fa-check"></i>
+                    </div>
+                    <div class="flex-grow-1">
+                        <div class="d-flex align-items-start justify-content-between flex-wrap">
+                            <div class="me-10px">
+                                <div class="fs-16 fw-700 @GetTitleClass(plan)">@plan.Name</div>
+                                <div class="fs-13 @GetMetaClass(plan)">@plan.Heading</div>
+                            </div>
+                            <div class="text-end">
+                                <div class="fs-18 fw-700 @GetTitleClass(plan)">@option.Price</div>
+                                <div class="fs-12 @GetMetaClass(plan)">@option.PriceSuffix</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </button>
+        }
+    }
+
+    <input type="hidden"
+           name="Input.PlanKey"
+           value="@(selection?.PlanKey ?? string.Empty)"
+           form="@FormId" />
+    <input type="hidden"
+           name="Input.PlanInterval"
+           value="@(selection?.OptionId ?? string.Empty)"
+           form="@FormId" />
+    <input type="hidden"
+           name="Input.PlanPriceId"
+           value="@(selection?.PriceId?.ToString() ?? string.Empty)"
+           form="@FormId" />
+</div>
+
+@code {
+    private static readonly PricingOptionViewModel MissingOption = new(
+        "unavailable",
+        "Unavailable",
+        "TBD",
+        string.Empty,
+        null);
+
+    private IReadOnlyList<PricingPlanViewModel> _visiblePlans = [];
+    private bool _userExpanded;
+    private bool _hasUserSelection;
+    private string? _selectedPlanKey;
+    private string _preferredInterval = "annual";
+    private bool _showOnlySelected;
+
+    [Parameter] public IReadOnlyList<PricingPlanViewModel> Plans { get; set; } = [];
+    [Parameter] public string? SelectedPlanKey { get; set; }
+    [Parameter] public string? PreferredInterval { get; set; }
+    [Parameter] public bool ShowOnlySelected { get; set; }
+    [Parameter] public EventCallback<PlanSelection> OnSelectionChanged { get; set; }
+    [Parameter] public string FormId { get; set; } = "register";
+
+    protected override void OnParametersSet()
+    {
+        _visiblePlans = Plans.Where(plan => plan.IsVisible).ToList();
+
+        if (!_hasUserSelection)
+        {
+            _showOnlySelected = ShowOnlySelected;
+            _preferredInterval = NormalizePreferredInterval(PreferredInterval);
+            _selectedPlanKey = ResolveInitialSelectionKey();
+            return;
+        }
+
+        if (_visiblePlans.Count == 0)
+        {
+            _selectedPlanKey = null;
+            return;
+        }
+
+        if (_selectedPlanKey is null || !_visiblePlans.Any(plan =>
+                string.Equals(plan.Key, _selectedPlanKey, StringComparison.OrdinalIgnoreCase)))
+        {
+            _selectedPlanKey = _visiblePlans[0].Key;
+        }
+    }
+
+    private bool ShowBillingToggle
+        => TryGetSelectedPlan()?.PricingOptions.Any(option => option.Id is "annual" or "monthly") == true;
+
+    private bool IsPreferred(string interval)
+        => string.Equals(NormalizePreferredInterval(_preferredInterval), interval, StringComparison.OrdinalIgnoreCase);
+
+    private string GetBillingButtonClass(string interval)
+        => IsPreferred(interval)
+            ? "btn btn-very-small btn-dark-gray fw-600 border-0"
+            : "btn btn-very-small btn-transparent-dark-gray fw-600 border-0";
+
+    private bool IsSelected(PricingPlanViewModel plan)
+        => string.Equals(plan.Key, _selectedPlanKey, StringComparison.OrdinalIgnoreCase);
+
+    private string GetPlanButtonClass(PricingPlanViewModel plan)
+    {
+        var baseClass = "w-100 text-start border border-1 border-radius-8px p-20px mb-15px transition";
+        return IsSelected(plan)
+            ? $"{baseClass} bg-base-color border-color-base-color box-shadow-small"
+            : $"{baseClass} bg-white border-color-extra-medium-gray";
+    }
+
+    private string GetIndicatorClass(PricingPlanViewModel plan)
+    {
+        var baseClass = "icon w-30px h-30px d-flex flex-shrink-0 align-items-center justify-content-center fs-11 border border-2 border-radius-100 me-15px";
+        return IsSelected(plan)
+            ? $"{baseClass} border-color-white text-white"
+            : $"{baseClass} border-color-extra-medium-gray text-medium-gray";
+    }
+
+    private string GetTitleClass(PricingPlanViewModel plan)
+        => IsSelected(plan) ? "text-white" : "text-dark-gray";
+
+    private string GetMetaClass(PricingPlanViewModel plan)
+        => IsSelected(plan) ? "text-white opacity-7" : "text-medium-gray";
+
+    private IReadOnlyList<PricingPlanViewModel> GetDisplayedPlans()
+    {
+        if (!_showOnlySelected)
+        {
+            return _visiblePlans;
+        }
+
+        if (!_userExpanded)
+        {
+            var selected = TryGetSelectedPlan();
+            if (selected is not null)
+            {
+                return new[] { selected };
+            }
+        }
+
+        return _visiblePlans;
+    }
+
+    private PricingPlanViewModel? TryGetSelectedPlan()
+    {
+        if (_visiblePlans.Count == 0)
+        {
+            return null;
+        }
+
+        return _visiblePlans.FirstOrDefault(plan =>
+                   string.Equals(plan.Key, _selectedPlanKey, StringComparison.OrdinalIgnoreCase))
+               ?? _visiblePlans[0];
+    }
+
+    private PricingOptionViewModel GetOptionForPlan(PricingPlanViewModel plan, string? preferredInterval = null)
+    {
+        if (plan.PricingOptions.Count == 0)
+        {
+            return MissingOption;
+        }
+
+        var preferred = NormalizePreferredInterval(preferredInterval ?? _preferredInterval);
+        var match = plan.PricingOptions.FirstOrDefault(option =>
+            string.Equals(option.Id, preferred, StringComparison.OrdinalIgnoreCase));
+
+        return match ?? plan.PricingOptions[0];
+    }
+
+    private async Task SelectPlan(PricingPlanViewModel plan)
+    {
+        _hasUserSelection = true;
+        _selectedPlanKey = plan.Key;
+
+        await NotifySelectionChangedAsync(plan, _preferredInterval);
+    }
+
+    private async Task SelectPreferredInterval(string interval)
+    {
+        var selected = TryGetSelectedPlan();
+        if (selected is null)
+        {
+            return;
+        }
+
+        _hasUserSelection = true;
+        _preferredInterval = NormalizePreferredInterval(interval);
+
+        await NotifySelectionChangedAsync(selected, _preferredInterval);
+    }
+
+    private Task SelectAnnual()
+        => SelectPreferredInterval("annual");
+
+    private Task SelectMonthly()
+        => SelectPreferredInterval("monthly");
+
+    private async Task NotifySelectionChangedAsync(PricingPlanViewModel plan, string? preferredInterval)
+    {
+        if (!OnSelectionChanged.HasDelegate)
+        {
+            return;
+        }
+
+        var normalizedPreferred = NormalizePreferredInterval(preferredInterval);
+        var option = GetOptionForPlan(plan, normalizedPreferred);
+        var selection = new PlanSelection(plan.Key, option.Id, option.PriceId, normalizedPreferred);
+        await OnSelectionChanged.InvokeAsync(selection);
+    }
+
+    private void ShowAllPlans()
+    {
+        _userExpanded = true;
+    }
+
+    private string? ResolveInitialSelectionKey()
+    {
+        if (_visiblePlans.Count == 0)
+        {
+            return null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(SelectedPlanKey))
+        {
+            var match = _visiblePlans.FirstOrDefault(plan =>
+                string.Equals(plan.Key, SelectedPlanKey, StringComparison.OrdinalIgnoreCase));
+            if (match is not null)
+            {
+                return match.Key;
+            }
+        }
+
+        return _visiblePlans[0].Key;
+    }
+
+    private PlanSelection? GetCurrentSelection()
+    {
+        var plan = TryGetSelectedPlan();
+        if (plan is null)
+        {
+            return null;
+        }
+
+        var normalizedPreferred = NormalizePreferredInterval(_preferredInterval);
+        var option = GetOptionForPlan(plan, normalizedPreferred);
+        return new PlanSelection(plan.Key, option.Id, option.PriceId, normalizedPreferred);
+    }
+
+    private static string NormalizePreferredInterval(string? interval)
+        => string.Equals(interval, "monthly", StringComparison.OrdinalIgnoreCase)
+            ? "monthly"
+            : "annual";
+}

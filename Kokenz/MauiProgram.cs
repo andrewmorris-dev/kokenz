@@ -15,6 +15,7 @@ public static class MauiProgram
 
         // Add device-specific services used by the Kokenz.Shared project
         builder.Services.AddSingleton<IFormFactor, FormFactor>();
+        builder.Services.AddSingleton<IUiLayoutResolver, UiLayoutResolver>();
 
         builder.Services.AddMauiBlazorWebView();
 

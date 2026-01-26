@@ -1,0 +1,486 @@
+@page "/Account/ExternalLogin"
+
+@using System.ComponentModel.DataAnnotations
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Identity
+@using Kokenz.Web.Client.Services
+@using Kokenz.Web.Modules.Auth.Data
+@using Kokenz.Web.Platform.Core.Data
+@using Kokenz.Web.Platform.Core.Handler
+@using Kokenz.Web.Platform.Core.Outbox
+@using Kokenz.Web.Shared.Auth.Signup
+@using Kokenz.Web.Shared.Auth.Users.Events
+@using Kokenz.Web.Shared.Billing.Entitlements
+
+@inject SignInManager<AppUser> SignInManager
+@inject UserManager<AppUser> UserManager
+@inject IUserStore<AppUser> UserStore
+@inject ISignupCheckoutService CheckoutService
+@inject NavigationManager NavigationManager
+@inject IdentityRedirectManager RedirectManager
+@inject ILogger<ExternalLogin> Logger
+@inject HandlerInvoker HandlerInvoker
+@inject IKokenzDb Db
+@inject IOutboxQueue OutboxQueue
+
+<PageTitle>Complete sign in</PageTitle>
+
+<section class="account-shell">
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-lg-6 col-md-10">
+                <div class="bg-white border-radius-6px box-shadow-extra-large p-6" data-anime='{ "translateY": [0, 0], "opacity": [0,1], "duration": 600, "delay":100, "staggervalue": 150, "easing": "easeOutQuad" }'>
+                    <span class="fs-26 xs-fs-24 alt-font fw-600 text-dark-gray mb-15px d-block">Complete your sign in</span>
+                    <StatusMessage Message="@message"/>
+                    <div class="bg-very-light-gray border-radius-6px p-20px mb-25px">
+                        <p class="mb-0 fs-14 text-medium-gray">
+                            You've successfully authenticated with <strong class="text-dark-gray">@ProviderDisplayName</strong>.
+                            Please enter an email address for this site below to finish signing in.
+                        </p>
+                    </div>
+                    <EditForm Model="Input" OnValidSubmit="OnValidSubmitAsync" FormName="confirmation" method="post">
+                        <DataAnnotationsValidator/>
+                        <ValidationSummary class="text-red fs-14 mb-20px" role="alert"/>
+                        <label for="Input.Email" class="text-dark-gray mb-10px fw-500">Email address<span class="text-red">*</span></label>
+                        <InputText @bind-Value="Input.Email"
+                                   id="Input.Email"
+                                   class="mb-10px bg-very-light-gray form-control"
+                                   autocomplete="email"
+                                   aria-required="true"
+                                   type="email"
+                                   placeholder="Enter your email"/>
+                        <ValidationMessage For="() => Input.Email" class="text-red fs-13 mb-20px d-block"/>
+                        <button type="submit" class="btn btn-medium btn-round-edge btn-base-color btn-box-shadow w-100 text-transform-none">Finish sign in</button>
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+@code {
+    public const string LoginCallbackAction = "LoginCallback";
+
+    private const string CheckoutRequiredReason = "checkout-required";
+    private string? message;
+    private ExternalLoginInfo? externalLoginInfo;
+
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm] private InputModel Input { get; set; } = default!;
+
+    [SupplyParameterFromQuery] private string? RemoteError { get; set; }
+
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+
+    [SupplyParameterFromQuery] private string? Action { get; set; }
+
+    [SupplyParameterFromQuery(Name = "plan")] private string? PlanQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "interval")] private string? IntervalQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "priceId")] private string? PlanPriceIdQuery { get; set; }
+
+    private string? ProviderDisplayName => externalLoginInfo?.ProviderDisplayName;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+
+        if (RemoteError is not null)
+        {
+            RedirectManager.RedirectToWithStatus("Account/Login", $"Error from external provider: {RemoteError}", HttpContext);
+            return;
+        }
+
+        var info = await SignInManager.GetExternalLoginInfoAsync();
+        if (info is null)
+        {
+            RedirectManager.RedirectToWithStatus("Account/Login", "Error loading external login information.", HttpContext);
+            return;
+        }
+
+        externalLoginInfo = info;
+
+        if (HttpMethods.IsGet(HttpContext.Request.Method))
+        {
+            if (Action == LoginCallbackAction)
+            {
+                await OnLoginCallbackAsync();
+                return;
+            }
+
+            // We should only reach this page via the login callback, so redirect back to
+            // the login page if we get here some other way.
+            RedirectManager.RedirectTo("Account/Login");
+        }
+    }
+
+    private async Task OnLoginCallbackAsync()
+    {
+        if (externalLoginInfo is null)
+        {
+            RedirectManager.RedirectToWithStatus("Account/Login", "Error loading external login information.", HttpContext);
+            return;
+        }
+
+        // Sign in the user with this external login provider if the user already has a login.
+        var result = await SignInManager.ExternalLoginSignInAsync(
+            externalLoginInfo.LoginProvider,
+            externalLoginInfo.ProviderKey,
+            isPersistent: false,
+            bypassTwoFactor: true);
+
+        if (result.Succeeded)
+        {
+            Logger.LogInformation(
+                "{Name} logged in with {LoginProvider} provider.",
+                externalLoginInfo.Principal.Identity?.Name,
+                externalLoginInfo.LoginProvider);
+            RedirectManager.RedirectToReturnUrl(ReturnUrl, "Account/Manage", forceLoad: true);
+            return;
+        }
+        else if (result.IsLockedOut)
+        {
+            RedirectManager.RedirectTo("Account/Lockout");
+            return;
+        }
+        else if (result.IsNotAllowed)
+        {
+            RedirectToActivation(externalLoginInfo.Principal.FindFirstValue(ClaimTypes.Email));
+            return;
+        }
+
+        // If the user does not have an account, then ask the user to create an account.
+        if (externalLoginInfo.Principal.HasClaim(c => c.Type == ClaimTypes.Email))
+        {
+            Input.Email = externalLoginInfo.Principal.FindFirstValue(ClaimTypes.Email) ?? "";
+            if (!string.IsNullOrWhiteSpace(Input.Email))
+            {
+                await OnValidSubmitAsync();
+                return;
+            }
+        }
+    }
+
+    private async Task OnValidSubmitAsync()
+    {
+        if (externalLoginInfo is null)
+        {
+            RedirectManager.RedirectToWithStatus("Account/Login", "Error loading external login information during confirmation.", HttpContext);
+            return;
+        }
+
+        var emailStore = GetEmailStore();
+        var user = CreateUser();
+        user.EmailConfirmed = true;
+
+        await UserStore.SetUserNameAsync(user, Input.Email, CancellationToken.None);
+        await emailStore.SetEmailAsync(user, Input.Email, CancellationToken.None);
+
+        var result = await UserManager.CreateAsync(user);
+        if (result.Succeeded)
+        {
+            result = await UserManager.AddLoginAsync(user, externalLoginInfo);
+            if (result.Succeeded)
+            {
+                Logger.LogInformation("User created an account using {Name} provider.", externalLoginInfo.LoginProvider);
+
+                var signupIntentId = await TryCreateSignupIntentAsync(user, externalLoginInfo.LoginProvider);
+                var entitlementOutcome = await TryProvisionFreeEntitlementAsync(user.Id);
+                await TryEnqueueUserRegisteredAsync(user);
+
+                var accessStatus = await TrySetAccountAccessAsync(user.Id, entitlementOutcome);
+                if (accessStatus != AccountAccessStatus.Active)
+                {
+                    if (accessStatus == AccountAccessStatus.Pending &&
+                        await TryStartCheckoutAsync(user.Email, signupIntentId))
+                    {
+                        return;
+                    }
+
+                    RedirectToActivation(user.Email, signupIntentId);
+                    return;
+                }
+
+                // If account confirmation is required, we need to show the link if we don't have a real email sender
+                if (UserManager.Options.SignIn.RequireConfirmedAccount && !user.EmailConfirmed)
+                {
+                    RedirectManager.RedirectTo(
+                        "Account/RegisterConfirmation",
+                        new Dictionary<string, object?> { ["email"] = Input.Email });
+                }
+                else
+                {
+                    await SignInManager.SignInAsync(user, isPersistent: false, externalLoginInfo.LoginProvider);
+                    RedirectManager.RedirectToReturnUrl(ReturnUrl, "Account/Manage", forceLoad: true);
+                }
+            }
+        }
+        else
+        {
+            message = $"Error: {string.Join(",", result.Errors.Select(error => error.Description))}";
+        }
+    }
+
+    private AppUser CreateUser()
+    {
+        try
+        {
+            return Activator.CreateInstance<AppUser>();
+        }
+        catch
+        {
+            throw new InvalidOperationException($"Can't create an instance of '{nameof(AppUser)}'. " +
+                                                $"Ensure that '{nameof(AppUser)}' is not an abstract class and has a parameterless constructor");
+        }
+    }
+
+    private IUserEmailStore<AppUser> GetEmailStore()
+    {
+        if (!UserManager.SupportsUserEmail)
+        {
+            throw new NotSupportedException("The default UI requires a user store with email support.");
+        }
+
+        return (IUserEmailStore<AppUser>)UserStore;
+    }
+
+    private sealed class InputModel
+    {
+        [Required] [EmailAddress] public string Email { get; set; } = "";
+    }
+
+    private async Task<ProvisionFreeEntitlementOutcome> TryProvisionFreeEntitlementAsync(Guid userId)
+    {
+        var planKey = NormalizeOptional(PlanQuery);
+        var interval = NormalizeOptional(IntervalQuery);
+        var planPriceId = ResolvePlanPriceId();
+
+        try
+        {
+            var response = await HandlerInvoker.Execute<
+                ProvisionFreeEntitlement.Request,
+                ProvisionFreeEntitlement.Response>(
+                new ProvisionFreeEntitlement.Request(
+                    userId,
+                    planKey,
+                    interval,
+                    planPriceId),
+                CancellationToken.None);
+
+            if (response.Outcome is ProvisionFreeEntitlementOutcome.PlanNotFound or
+                ProvisionFreeEntitlementOutcome.PriceNotFound or
+                ProvisionFreeEntitlementOutcome.InvalidRequest)
+            {
+                Logger.LogWarning(
+                    "Free entitlement provisioning returned {Outcome} for user {UserId} (plan {PlanKey}).",
+                    response.Outcome,
+                    userId,
+                    planKey);
+            }
+
+            return response.Outcome;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Free entitlement provisioning failed for user {UserId}.", userId);
+            return ProvisionFreeEntitlementOutcome.InvalidRequest;
+        }
+    }
+
+    private async Task<Guid?> TryCreateSignupIntentAsync(AppUser user, string provider)
+    {
+        if (string.IsNullOrWhiteSpace(user.Email))
+        {
+            return null;
+        }
+
+        try
+        {
+            var response = await HandlerInvoker.Execute<
+                CreateSignupIntent.Request,
+                CreateSignupIntent.Response>(
+                new CreateSignupIntent.Request(
+                    user.Id,
+                    user.Email,
+                    provider,
+                    NormalizeOptional(PlanQuery),
+                    NormalizeOptional(IntervalQuery),
+                    ResolvePlanPriceId(),
+                    GetQueryValue("utm_source"),
+                    GetQueryValue("utm_medium"),
+                    GetQueryValue("utm_campaign"),
+                    GetQueryValue("utm_term"),
+                    GetQueryValue("utm_content"),
+                    GetHeaderValue("Referer"),
+                    GetHeaderValue("User-Agent"),
+                    HttpContext.Connection.RemoteIpAddress?.ToString()),
+                CancellationToken.None);
+
+            return response.SignupIntentId;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Failed to create signup intent for user {UserId}.", user.Id);
+            return null;
+        }
+    }
+
+    private async Task<AccountAccessStatus> TrySetAccountAccessAsync(
+        Guid userId,
+        ProvisionFreeEntitlementOutcome entitlementOutcome)
+    {
+        var status = ResolveAccountAccessStatus(entitlementOutcome);
+
+        try
+        {
+            var response = await HandlerInvoker.Execute<
+                SetAccountAccess.Request,
+                SetAccountAccess.Response>(
+                new SetAccountAccess.Request(
+                    userId,
+                    status,
+                    status == AccountAccessStatus.Pending ? CheckoutRequiredReason : null,
+                    CheckoutSessionId: null),
+                CancellationToken.None);
+
+            return response.Status;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Failed to set account access for user {UserId}.", userId);
+            return status;
+        }
+    }
+
+    private AccountAccessStatus ResolveAccountAccessStatus(ProvisionFreeEntitlementOutcome entitlementOutcome)
+    {
+        if (!IsFreeSelection(PlanQuery, IntervalQuery))
+        {
+            return AccountAccessStatus.Pending;
+        }
+
+        return entitlementOutcome is ProvisionFreeEntitlementOutcome.Provisioned
+            or ProvisionFreeEntitlementOutcome.AlreadyProvisioned
+            ? AccountAccessStatus.Active
+            : AccountAccessStatus.Pending;
+    }
+
+    private static bool IsFreeSelection(string? planKey, string? planInterval)
+        => string.Equals(planKey, "free", StringComparison.OrdinalIgnoreCase)
+           || string.Equals(planInterval, "free", StringComparison.OrdinalIgnoreCase);
+
+    private void RedirectToActivation(string? email, Guid? signupIntentId = null)
+    {
+        var query = new Dictionary<string, object?>();
+
+        if (signupIntentId.HasValue)
+        {
+            query["intent"] = signupIntentId.Value;
+        }
+
+        if (!string.IsNullOrWhiteSpace(email))
+        {
+            query["email"] = email;
+        }
+
+        if (!string.IsNullOrWhiteSpace(PlanQuery))
+        {
+            query["plan"] = PlanQuery;
+        }
+
+        if (!string.IsNullOrWhiteSpace(IntervalQuery))
+        {
+            query["interval"] = IntervalQuery;
+        }
+
+        if (!string.IsNullOrWhiteSpace(ReturnUrl))
+        {
+            query["returnUrl"] = ReturnUrl;
+        }
+
+        RedirectManager.RedirectTo("Account/Activate", query);
+    }
+
+    private Guid? ResolvePlanPriceId()
+        => Guid.TryParse(PlanPriceIdQuery, out var parsed) ? parsed : null;
+
+    private string? GetQueryValue(string key)
+    {
+        if (HttpContext.Request.Query.TryGetValue(key, out var value))
+        {
+            var resolved = value.ToString();
+            return string.IsNullOrWhiteSpace(resolved) ? null : resolved;
+        }
+
+        return null;
+    }
+
+    private string? GetHeaderValue(string headerName)
+    {
+        if (!HttpContext.Request.Headers.TryGetValue(headerName, out var value))
+        {
+            return null;
+        }
+
+        var resolved = value.ToString();
+        return string.IsNullOrWhiteSpace(resolved) ? null : resolved;
+    }
+
+    private async Task TryEnqueueUserRegisteredAsync(AppUser user)
+    {
+        if (string.IsNullOrWhiteSpace(user.Email))
+        {
+            return;
+        }
+
+        var planKey = NormalizeOptional(PlanQuery);
+        var interval = NormalizeOptional(IntervalQuery);
+        var planPriceId = ResolvePlanPriceId();
+
+        try
+        {
+            OutboxQueue.Enqueue(new UserRegistered(
+                user.Id,
+                user.Email,
+                externalLoginInfo?.LoginProvider ?? "external",
+                user.EmailConfirmed,
+                planKey,
+                interval,
+                planPriceId,
+                DateTimeOffset.UtcNow));
+            await Db.SaveChangesAsync(CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Failed to enqueue user registered event for user {UserId}.", user.Id);
+        }
+    }
+
+    private static string? NormalizeOptional(string? value)
+        => string.IsNullOrWhiteSpace(value) ? null : value;
+
+    private async Task<bool> TryStartCheckoutAsync(string? email, Guid? signupIntentId)
+    {
+        var command = new CreateSignupCheckoutCommand(
+            signupIntentId,
+            email,
+            PlanQuery,
+            IntervalQuery,
+            ResolvePlanPriceId(),
+            ReturnUrl,
+            NavigationManager.BaseUri);
+
+        var result = await CheckoutService.CreateSessionAsync(command, CancellationToken.None);
+        if (!result.IsSuccess || result.Value is null)
+        {
+            return false;
+        }
+
+        NavigationManager.NavigateTo(result.Value.Url, forceLoad: true);
+        return true;
+    }
+
+}
+

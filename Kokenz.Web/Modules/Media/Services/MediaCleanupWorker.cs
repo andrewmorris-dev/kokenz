@@ -17,7 +17,10 @@ public sealed class MediaCleanupWorker(
     {
         if (!_options.Enabled)
         {
-            logger.LogInformation("Media cleanup worker is disabled.");
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation("Media cleanup worker is disabled.");
+            }
             return;
         }
 
@@ -50,7 +53,10 @@ public sealed class MediaCleanupWorker(
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "Media cleanup worker encountered an error.");
+                if (logger.IsEnabled(LogLevel.Error))
+                {
+                    logger.LogError(ex, "Media cleanup worker encountered an error.");
+                }
             }
         }
     }

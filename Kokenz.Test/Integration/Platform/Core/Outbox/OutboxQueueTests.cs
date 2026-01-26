@@ -69,6 +69,45 @@ public sealed class OutboxQueueTests
 
     [Fact]
     [Trait(TraitName.Category, TraitCategory.Integration)]
+    public async Task ClaimBatchFiltersByMessageType()
+    {
+        using var scope = _fixture.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDb>();
+        var queue = scope.ServiceProvider.GetRequiredService<IOutboxQueue>();
+
+        await ClearOutboxAsync(db);
+
+        var now = DateTimeOffset.UtcNow;
+        var match = CreateMessage("Test.Outbox.Match", nextAttemptOn: now.AddMinutes(-1));
+        var other = CreateMessage("Test.Outbox.Other", nextAttemptOn: now.AddMinutes(-1));
+
+        db.OutboxMessages.AddRange(match, other);
+        await db.SaveChangesAsync();
+
+        try
+        {
+            var batch = await queue.ClaimBatchAsync(
+                10,
+                TimeSpan.FromSeconds(30),
+                new[] { "Test.Outbox.Match" },
+                CancellationToken.None);
+            var ids = batch.Select(x => x.Id).ToHashSet();
+
+            ids.ShouldContain(match.Id);
+            ids.ShouldNotContain(other.Id);
+
+            var otherStored = await db.OutboxMessages.AsNoTracking().SingleAsync(x => x.Id == other.Id);
+            otherStored.Status.ShouldBe(OutboxStatus.Pending);
+        }
+        finally
+        {
+            db.OutboxMessages.RemoveRange(match, other);
+            await db.SaveChangesAsync();
+        }
+    }
+
+    [Fact]
+    [Trait(TraitName.Category, TraitCategory.Integration)]
     public async Task ClaimBatchDoesNotReturnSameMessageAcrossConcurrentCalls()
     {
         using var setupScope = _fixture.Services.CreateScope();

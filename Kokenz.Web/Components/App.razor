@@ -6,6 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
     <base href="/"/>
     <ResourcePreloader/>
+    <script src="_content/Telerik.UI.for.Blazor/js/telerik-blazor.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="crafto/css/vendors.min.css" />
@@ -13,27 +14,52 @@
     <link rel="stylesheet" href="crafto/css/style.css" />
     <link rel="stylesheet" href="crafto/css/responsive.css" />
     <link rel="stylesheet" href="crafto/demos/application/application.css" />
+    <link rel="stylesheet" href="_content/Telerik.UI.for.Blazor/css/kendo-theme-default/all.css" />
     <link rel="stylesheet" href="css/app.css" />
     <link rel="stylesheet" href="Kokenz.Web.styles.css"/>
     <ImportMap/>
-    <link rel="icon" type="image/png" href="crafto/images/favicon.png" />
-    <link rel="apple-touch-icon" href="crafto/images/apple-touch-icon-57x57.png" />
-    <link rel="apple-touch-icon" sizes="72x72" href="crafto/images/apple-touch-icon-72x72.png" />
-    <link rel="apple-touch-icon" sizes="114x114" href="crafto/images/apple-touch-icon-114x114.png" />
-    <HeadOutlet @rendermode="InteractiveAuto"/>
+    <link rel="icon" type="image/png" href="img/favicon.png" />
+    <link rel="apple-touch-icon" href="img/apple-touch-icon-57x57.png" />
+    <link rel="apple-touch-icon" sizes="72x72" href="img/apple-touch-icon-72x72.png" />
+    <link rel="apple-touch-icon" sizes="114x114" href="img/apple-touch-icon-114x114.png" />
+    <HeadOutlet @rendermode="PageRenderMode"/>
 </head>
 
-<body data-mobile-nav-style="classic" class="custom-cursor no-animation app-hydrating">
+<body data-mobile-nav-style="classic" data-motion="force" class="custom-cursor no-animation app-hydrating">
     <div class="cursor-page-inner">
         <div class="circle-cursor circle-cursor-inner"></div>
         <div class="circle-cursor circle-cursor-outer"></div>
     </div>
-    <Routes AppAssemblyName="Kokenz.Web.Client"
-            DefaultLayoutTypeName="Kokenz.Web.Client.Layout.MainLayout"
-            NotFoundPageTypeName="Kokenz.Web.Client.Pages.NotFound"
-            @rendermode="InteractiveAuto"/>
+    <Kokenz.Shared.Routes @rendermode="PageRenderMode"
+                          AppAssemblyName="@AppAssemblyName"
+                          AdditionalAssemblyNames="@AdditionalAssemblyNames"
+                          FallbackLayoutTypeName="@FallbackLayoutTypeName"
+                          NotFoundPageTypeName="@NotFoundPageTypeName"
+                          NotAuthorizedComponentTypeName="@NotAuthorizedComponentTypeName"/>
+    <E2EReadyBeacon @rendermode="ReadyBeaconRenderMode" />
     <ReconnectModal/>
+    <script src="/js/header-menu.js"></script>
     <script src="@Assets["_framework/blazor.web.js"]"></script>
+    <script src="@Assets["Components/Account/Shared/PasskeySubmit.razor.js"]" type="module"></script>
 </body>
 
 </html>
+
+@code {
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+    private static readonly IComponentRenderMode ReadyBeaconRenderMode =
+        new Microsoft.AspNetCore.Components.Web.InteractiveServerRenderMode(prerender: false);
+
+    private static readonly string AppAssemblyName = typeof(App).Assembly.GetName().Name!;
+    private static readonly string[] AdditionalAssemblyNames =
+    [
+        typeof(Kokenz.Shared._Imports).Assembly.GetName().Name!,
+        typeof(Kokenz.Web.Client._Imports).Assembly.GetName().Name!
+    ];
+    private static readonly string FallbackLayoutTypeName = typeof(Kokenz.Web.Client.Layout.MainLayout).FullName!;
+    private static readonly string NotFoundPageTypeName = typeof(Kokenz.Web.Client.Pages.NotFound).FullName!;
+    private static readonly string NotAuthorizedComponentTypeName = typeof(Kokenz.Web.Client.RedirectToLogin).FullName!;
+
+    private IComponentRenderMode? PageRenderMode =>
+        HttpContext.AcceptsInteractiveRouting() ? InteractiveAuto : null;
+}

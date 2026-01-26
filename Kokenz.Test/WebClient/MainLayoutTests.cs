@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Kokenz.Test.WebClient;
 
-public class MainLayoutTests : BunitContext
+public class MainLayoutTests : WebClientTestContext
 {
     [Fact]
     public void RendersBodyAndLayoutComponents()
@@ -18,7 +18,7 @@ public class MainLayoutTests : BunitContext
         module.SetupVoid("unobserveVisibility", _ => true).SetVoidResult();
 
         RenderFragment body = builder => builder.AddContent(0, "Body content");
-        var cut = Render<MainLayout>(parameters => parameters
+        var cut = RenderWithAuth<MainLayout>(parameters => parameters
             .Add(p => p.Body, body));
 
         cut.Find("main").TextContent.ShouldContain("Body content");

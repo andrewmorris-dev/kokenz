@@ -30,6 +30,9 @@ public class OutboxMessageConfig() : EntityConfig<OutboxMessage>(nameof(IKokenzD
         builder.Property(x => x.LastModifiedOn).IsRequired();
 
         builder.HasIndex(x => new { x.Status, x.NextAttemptOn });
+        builder.HasIndex(x => new { x.Status, x.UnlockedOn });
+        builder.HasIndex(x => new { x.Status, x.ProcessedOn });
+        builder.HasIndex(x => new { x.Status, x.LastModifiedOn });
         builder.HasIndex(x => x.UnlockedOn);
         builder.HasIndex(x => x.CorrelationId);
         builder.HasIndex(x => x.DedupKey).IsUnique();

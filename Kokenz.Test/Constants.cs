@@ -3,6 +3,7 @@ namespace Kokenz.Test;
 public static class TraitName
 {
     public const string Category = nameof(Category);
+    public const string TmsCase = nameof(TmsCase);
 }
 
 public static class TraitCategory

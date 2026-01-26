@@ -42,7 +42,7 @@ Stable naming:
 2) `KokenzDb.SaveChangesAsync` dispatches domain events before commit.
 3) Domain event handler enqueues one or more integration events to the outbox.
 4) The database commit persists both entity changes and outbox rows atomically.
-5) `OutboxWorker` claims outbox rows and dispatches integration handlers.
+5) `OutboxWorker` schedules `OutboxProcessor`, which claims outbox rows and dispatches integration handlers.
 6) Each message is marked Processed, retried, or moved to Dead.
 
 ## Components and behavior
@@ -72,9 +72,10 @@ of outbox payloads. The registry scans application assemblies and registers each
 the same unit of work when `SaveChangesAsync` executes.
 
 ### Outbox worker
-`OutboxWorker` continuously claims batches, deserializes events, and dispatches
-handlers. It uses lock fields to ensure only one worker processes a message at a
-time.
+`OutboxWorker` schedules `IOutboxProcessor` to claim batches, deserialize events,
+and dispatch handlers. It uses lock fields to ensure only one worker processes a
+message at a time. `IOutboxProcessor` can optionally filter by message type for
+manual or test-driven processing.
 
 Failure handling:
 - On failure, the message is scheduled for retry with backoff.
@@ -127,12 +128,28 @@ All settings live under the `Outbox` section.
     "PollSeconds": 5,
     "LockSeconds": 30,
     "MaxAttempts": 5,
+    "RetryBaseSeconds": 5,
+    "RetryMaxSeconds": 3600,
+    "RetryJitterSeconds": 2,
     "Dispatcher": {
       "ContinueOnHandlerErrorForOutboxEvents": true
     },
     "Registry": {
       "RequireAttribute": true,
       "EnforceAssemblyPrefixes": [ "Kokenz.Web", "Kokenz.Shared" ]
+    },
+    "Monitoring": {
+      "Enabled": true,
+      "MaxBacklog": 200,
+      "MaxOldestMinutes": 15,
+      "MaxDeadCount": 0,
+      "MaxDeadMinutes": 0,
+      "WorkerStaleMinutes": 0
+    },
+    "Admin": {
+      "Enabled": false,
+      "Policy": "RequireAdmin",
+      "MaxPageSize": 100
     },
     "Retention": {
       "Enabled": true,

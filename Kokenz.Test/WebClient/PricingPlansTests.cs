@@ -38,45 +38,42 @@ public class PricingPlansTests : BunitContext
         var cut = Render<PricingPlans>();
 
         var familyPanel = cut.Find("#tab_family");
-        var monthlySuffix = familyPanel.QuerySelector("span[data-plan-suffix='tab_family']");
-        monthlySuffix.ShouldNotBeNull();
-        monthlySuffix.TextContent.ShouldContain("Per month");
-
-        var annualButton = familyPanel.QuerySelector("button[data-plan-id='tab_family'][data-billing-option='annual']");
-        annualButton.ShouldNotBeNull();
-        annualButton.Click();
-
-        familyPanel = cut.Find("#tab_family");
         var annualSuffix = familyPanel.QuerySelector("span[data-plan-suffix='tab_family']");
         annualSuffix.ShouldNotBeNull();
         annualSuffix.TextContent.ShouldContain("Billed annually");
-    }
 
-    [Fact]
-    public void BillingToggleUpdatesNavPriceSuffix()
-    {
-        var cut = Render<PricingPlans>();
+        var monthlyButton = familyPanel.QuerySelector("button[data-plan-id='tab_family'][data-billing-option='monthly']");
+        monthlyButton.ShouldNotBeNull();
+        monthlyButton.Click();
 
-        var familyNav = cut.Find("a[aria-controls='tab_family']");
-        var monthlySuffix = familyNav.QuerySelector("span.opacity-7");
+        familyPanel = cut.Find("#tab_family");
+        var monthlySuffix = familyPanel.QuerySelector("span[data-plan-suffix='tab_family']");
         monthlySuffix.ShouldNotBeNull();
         monthlySuffix.TextContent.ShouldContain("Per month");
-
-        cut.Find("#tab_family button[data-plan-id='tab_family'][data-billing-option='annual']").Click();
-
-        familyNav = cut.Find("a[aria-controls='tab_family']");
-        var annualSuffix = familyNav.QuerySelector("span.opacity-7");
-        annualSuffix.ShouldNotBeNull();
-        annualSuffix.TextContent.ShouldContain("Billed annually");
     }
 
     [Fact]
-    public void BillingToggleIsPlanSpecific()
+    public void BillingToggleSyncsAcrossSubscriptionPlans()
     {
         var cut = Render<PricingPlans>();
 
         var familyPanel = cut.Find("#tab_family");
         var familyPlusPanel = cut.Find("#tab_family_plus");
+
+        var familyAnnual = familyPanel.QuerySelector("span[data-plan-suffix='tab_family']");
+        familyAnnual.ShouldNotBeNull();
+        familyAnnual.TextContent.ShouldContain("Billed annually");
+
+        var familyPlusAnnual = familyPlusPanel.QuerySelector("span[data-plan-suffix='tab_family_plus']");
+        familyPlusAnnual.ShouldNotBeNull();
+        familyPlusAnnual.TextContent.ShouldContain("Billed annually");
+
+        var monthlyButton = familyPanel.QuerySelector("button[data-plan-id='tab_family'][data-billing-option='monthly']");
+        monthlyButton.ShouldNotBeNull();
+        monthlyButton.Click();
+
+        familyPanel = cut.Find("#tab_family");
+        familyPlusPanel = cut.Find("#tab_family_plus");
 
         var familyMonthly = familyPanel.QuerySelector("span[data-plan-suffix='tab_family']");
         familyMonthly.ShouldNotBeNull();
@@ -85,21 +82,6 @@ public class PricingPlansTests : BunitContext
         var familyPlusMonthly = familyPlusPanel.QuerySelector("span[data-plan-suffix='tab_family_plus']");
         familyPlusMonthly.ShouldNotBeNull();
         familyPlusMonthly.TextContent.ShouldContain("Per month");
-
-        var annualButton = familyPanel.QuerySelector("button[data-plan-id='tab_family'][data-billing-option='annual']");
-        annualButton.ShouldNotBeNull();
-        annualButton.Click();
-
-        familyPanel = cut.Find("#tab_family");
-        familyPlusPanel = cut.Find("#tab_family_plus");
-
-        var familyAnnual = familyPanel.QuerySelector("span[data-plan-suffix='tab_family']");
-        familyAnnual.ShouldNotBeNull();
-        familyAnnual.TextContent.ShouldContain("Billed annually");
-
-        var familyPlusStillMonthly = familyPlusPanel.QuerySelector("span[data-plan-suffix='tab_family_plus']");
-        familyPlusStillMonthly.ShouldNotBeNull();
-        familyPlusStillMonthly.TextContent.ShouldContain("Per month");
     }
 
     [Fact]
@@ -140,13 +122,13 @@ public class PricingPlansTests : BunitContext
     }
 
     [Fact]
-    public void FamilyPlusDefaultsToMonthlyBilling()
+    public void FamilyPlusDefaultsToAnnualBilling()
     {
         var cut = Render<PricingPlans>();
 
         var familyPlusPanel = cut.Find("#tab_family_plus");
-        var monthlySuffix = familyPlusPanel.QuerySelector("span[data-plan-suffix='tab_family_plus']");
-        monthlySuffix.ShouldNotBeNull();
-        monthlySuffix.TextContent.ShouldContain("Per month");
+        var annualSuffix = familyPlusPanel.QuerySelector("span[data-plan-suffix='tab_family_plus']");
+        annualSuffix.ShouldNotBeNull();
+        annualSuffix.TextContent.ShouldContain("Billed annually");
     }
 }

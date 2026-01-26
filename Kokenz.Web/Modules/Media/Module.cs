@@ -13,7 +13,7 @@ public class Module : IModule
     {
         builder.AddAzureBlobContainerClient(
             MediaOptions.ContainerResourceName,
-            settings => settings.BlobContainerName = MediaOptions.ContainerResourceName);
+            settings => settings.BlobContainerName = MediaOptions.ContainerName);
 
         builder.Services.TryAddSingleton(sp =>
         {
@@ -25,7 +25,7 @@ public class Module : IModule
                     $"Connection string '{MediaOptions.ContainerResourceName}' is not configured. Ensure the AppHost references the storage resource or set ConnectionStrings:{MediaOptions.ContainerResourceName}.");
             }
 
-            return new BlobContainerClient(connectionString, MediaOptions.ContainerResourceName);
+            return new BlobContainerClient(connectionString, MediaOptions.ContainerName);
         });
 
         builder.Services.AddScoped<IMediaStorage, AzureBlobMediaStorage>();

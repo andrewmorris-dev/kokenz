@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 namespace Kokenz.Web.Platform.Core.Data.Configs;
 
 /// <summary>
-/// Configuration class for the <see cref="GenericAttribute"/> entity within the dbo schema.
+/// Configuration class for the <see cref="GenericAttribute"/> entity within the default schema.
 /// </summary>
 public class GenericAttributeConfig() : EntityConfig<GenericAttribute>(nameof(IKokenzDb.GenericAttributes)) 
 {

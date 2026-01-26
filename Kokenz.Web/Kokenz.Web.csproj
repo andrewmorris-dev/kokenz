@@ -1,14 +1,16 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
     <PropertyGroup>
         <TargetFramework>net10.0</TargetFramework>
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
-    </PropertyGroup>
+        <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+      <UserSecretsId>9a22cdf0-f194-491d-96a1-86c690af6b7b</UserSecretsId>
+  </PropertyGroup>
     
     <ItemGroup>
         <ProjectReference Include="..\Kokenz.ServiceDefaults\Kokenz.ServiceDefaults.csproj" />
-        <ProjectReference Include="..\Kokenz.Web.Client\Kokenz.Web.Client.csproj"/>
+        <ProjectReference Include="..\Kokenz.Web.Client\Kokenz.Web.Client.csproj" />
         <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.1" />
         <PackageReference Include="Npgsql" Version="10.0.1" />
     </ItemGroup>
@@ -20,14 +22,33 @@
 
     <ItemGroup Label="Core">
         <PackageReference Include="Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore" Version="10.0.1" />
+        <PackageReference Include="Microsoft.AspNetCore.Authentication.Google" Version="10.0.1" />
+        <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.1" />
+        <PackageReference Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" Version="10.0.1" />
+        <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.1" />
+        <PackageReference Include="Microsoft.AspNetCore.Identity.UI" Version="10.0.1" />
         <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.1" />
         <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.1" PrivateAssets="all" />
         <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.0" />
         <PackageReference Include="Microsoft.Extensions.DependencyModel" Version="10.0.1" />
     </ItemGroup>
 
-    <ItemGroup Label="Storage">
+    <ItemGroup Label="Module.Auth">
+        <PackageReference Include="Duende.IdentityServer" Version="7.4.4" />
+        <PackageReference Include="Duende.IdentityServer.AspNetIdentity" Version="7.4.4" />
+        <PackageReference Include="Duende.IdentityServer.EntityFramework" Version="7.4.4" />
+    </ItemGroup>
+
+    <ItemGroup Label="Module.Media">
         <PackageReference Include="Aspire.Azure.Storage.Blobs" Version="13.1.0" />
+    </ItemGroup>
+
+    <ItemGroup Label="Module.Messaging">
+        <PackageReference Include="Postmark" Version="5.2.0" />
+    </ItemGroup>
+
+    <ItemGroup Label="Module.Billing">
+        <PackageReference Include="Stripe.net" Version="50.1.0" />
     </ItemGroup>
 
     <ItemGroup Label="Module.Gateway">
@@ -45,6 +66,7 @@
     <ItemGroup>
       <Folder Include="Modules\Auth\" />
       <Folder Include="Modules\Gateway\App\" />
+      <Folder Include="Modules\Media\Data\Seeds\Assets\" />
       <Folder Include="Modules\Messaging\" />
       <Folder Include="Modules\Payments\" />
       <Folder Include="Modules\Planning\Services\" />
@@ -53,6 +75,12 @@
       <Folder Include="Modules\Wallet\Domain\" />
       <Folder Include="Modules\Wallet\Services\" />
       <Folder Include="Shared\Wallet\" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Content Include="Modules\\Messaging\\Templates\\email-template.html">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </Content>
     </ItemGroup>
 
 </Project>

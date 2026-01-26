@@ -1,0 +1,577 @@
+@page "/Account/Register"
+
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Identity
+@using Kokenz.Web.Components.Account.Shared
+@using Kokenz.Web.Client.Models.Pricing
+@using Kokenz.Web.Client.Services
+@using Kokenz.Web.Modules.Auth.Data
+@using Kokenz.Web.Platform.Core.Data
+@using Kokenz.Web.Platform.Core.Handler
+@using Kokenz.Web.Platform.Core.Outbox
+@using Kokenz.Web.Shared.Auth.Signup
+@using Kokenz.Web.Shared.Auth.Users.Events
+@using Kokenz.Web.Shared.Billing.Entitlements
+
+@inject UserManager<AppUser> UserManager
+@inject IUserStore<AppUser> UserStore
+@inject SignInManager<AppUser> SignInManager
+@inject IResendEmailConfirmationPageService ResendEmailConfirmationPageService
+@inject IPricingPageService PricingPageService
+@inject ISignupCheckoutService CheckoutService
+@inject ILogger<Register> Logger
+@inject NavigationManager NavigationManager
+@inject IdentityRedirectManager RedirectManager
+@inject HandlerInvoker HandlerInvoker
+@inject IKokenzDb Db
+@inject IOutboxQueue OutboxQueue
+
+<PageTitle>Create account</PageTitle>
+
+<section class="account-shell">
+    <div class="container">
+        <div class="row g-4 justify-content-center">
+            <div class="col-xl-6 col-lg-7 col-md-10" data-anime='{ "translateY": [0, 0], "opacity": [0,1], "duration": 600, "delay":100, "staggervalue": 150, "easing": "easeOutQuad" }'>
+                <div class="bg-white border-radius-6px box-shadow-extra-large p-6">
+                    <span class="fs-26 xs-fs-24 alt-font fw-600 text-dark-gray mb-20px d-block">Create an account</span>
+                    <StatusMessage Message="@Message"/>
+                    <EditForm Model="Input" method="post" OnValidSubmit="RegisterUser" FormName="register" id="register">
+                        <DataAnnotationsValidator/>
+                        <ValidationSummary class="text-red fs-14 mb-20px" role="alert"/>
+                        <label for="Input.Email" class="text-dark-gray mb-10px fw-500">Email address<span class="text-red">*</span></label>
+                        <InputText @bind-Value="Input.Email"
+                                   id="Input.Email"
+                                   class="mb-10px bg-very-light-gray form-control"
+                                   autocomplete="username"
+                                   aria-required="true"
+                                   type="email"
+                                   placeholder="Enter your email"/>
+                        <ValidationMessage For="() => Input.Email" class="text-red fs-13 mb-15px d-block"/>
+                        <label for="Input.Password" class="text-dark-gray mb-10px fw-500">Password<span class="text-red">*</span></label>
+                        <InputText @bind-Value="Input.Password"
+                                   id="Input.Password"
+                                   class="mb-10px bg-very-light-gray form-control"
+                                   autocomplete="new-password"
+                                   aria-required="true"
+                                   type="password"
+                                   placeholder="Create a password"/>
+                        <ValidationMessage For="() => Input.Password" class="text-red fs-13 mb-15px d-block"/>
+                        <label for="Input.ConfirmPassword" class="text-dark-gray mb-10px fw-500">Confirm password<span class="text-red">*</span></label>
+                        <InputText @bind-Value="Input.ConfirmPassword"
+                                   id="Input.ConfirmPassword"
+                                   class="mb-10px bg-very-light-gray form-control"
+                                   autocomplete="new-password"
+                                   aria-required="true"
+                                   type="password"
+                                   placeholder="Confirm your password"/>
+                        <ValidationMessage For="() => Input.ConfirmPassword" class="text-red fs-13 mb-20px d-block"/>
+                        <button type="submit" class="btn btn-medium btn-round-edge btn-base-color btn-box-shadow w-100 text-transform-none">Create account</button>
+                        <div class="mt-20px text-center">
+                            <p class="mb-0 fs-14">
+                                Already have an account?
+                                <a href="@(NavigationManager.GetUriWithQueryParameters("Account/Login", new Dictionary<string, object?> { ["ReturnUrl"] = ReturnUrl }))"
+                                   class="text-dark-gray fw-500 text-decoration-line-bottom">
+                                    Sign in
+                                </a>
+                            </p>
+                        </div>
+                    </EditForm>
+                    <div class="mt-30px">
+                        <div class="d-flex align-items-center mb-15px">
+                            <span class="separator-line-1px bg-extra-medium-gray flex-grow-1"></span>
+                            <span class="fs-12 text-uppercase text-medium-gray ps-15px pe-15px">or continue with</span>
+                            <span class="separator-line-1px bg-extra-medium-gray flex-grow-1"></span>
+                        </div>
+                        <ExternalLoginPicker PlanKey="@selectedPlanKey"
+                                             PlanInterval="@selectedPlanInterval"
+                                             PlanPriceId="@selectedPlanPriceId"/>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-4 col-lg-5 col-md-10" data-anime='{ "translateY": [0, 0], "opacity": [0,1], "duration": 600, "delay":150, "staggervalue": 150, "easing": "easeOutQuad" }'>
+                <SignupPlanSelector Plans="pricingPlans"
+                                    SelectedPlanKey="@selectedPlanKey"
+                                    PreferredInterval="@preferredInterval"
+                                    ShowOnlySelected="@showOnlySelected"
+                                    OnSelectionChanged="HandlePlanSelection"
+                                    FormId="register"/>
+            </div>
+        </div>
+    </div>
+</section>
+
+@code {
+    private const string CheckoutRequiredReason = "checkout-required";
+    private IEnumerable<IdentityError>? identityErrors;
+
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm] private InputModel Input { get; set; } = default!;
+
+    [SupplyParameterFromQuery(Name = "plan")] private string? PlanQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "interval")] private string? IntervalQuery { get; set; }
+
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+
+    private IReadOnlyList<PricingPlanViewModel> pricingPlans = PricingPlanPresenter.ForPricing(null);
+    private string preferredInterval = "annual";
+    private string? selectedPlanKey;
+    private string? selectedPlanInterval;
+    private Guid? selectedPlanPriceId;
+    private bool showOnlySelected;
+
+    private string? Message => identityErrors is null ? null : $"Error: {string.Join(", ", identityErrors.Select(error => error.Description))}";
+
+    protected override void OnInitialized()
+    {
+        Input ??= new();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        await LoadPlansAsync();
+    }
+
+    public async Task RegisterUser(EditContext editContext)
+    {
+        var user = CreateUser();
+
+        await UserStore.SetUserNameAsync(user, Input.Email, CancellationToken.None);
+        var emailStore = GetEmailStore();
+        await emailStore.SetEmailAsync(user, Input.Email, CancellationToken.None);
+        var result = await UserManager.CreateAsync(user, Input.Password);
+
+        if (!result.Succeeded)
+        {
+            identityErrors = result.Errors;
+            return;
+        }
+
+        Logger.LogInformation("User created a new account with password.");
+
+        var emailResult = await ResendEmailConfirmationPageService.SendAsync(
+            Input.Email,
+            NavigationManager.BaseUri,
+            CancellationToken.None);
+        if (!emailResult.IsSuccess)
+        {
+            identityErrors =
+            [
+                new IdentityError
+                {
+                    Description = emailResult.Problem?.Detail
+                        ?? emailResult.Problem?.Title
+                        ?? "Unable to send confirmation email."
+                }
+            ];
+            return;
+        }
+
+        var userId = await UserManager.GetUserIdAsync(user);
+        var signupIntentId = await TryCreateSignupIntentAsync(user, "local");
+        var entitlementOutcome = await TryProvisionFreeEntitlementAsync(userId);
+        await TryEnqueueUserRegisteredAsync(user);
+
+        var accessStatus = await TrySetAccountAccessAsync(userId, entitlementOutcome);
+        if (accessStatus != AccountAccessStatus.Active)
+        {
+            if (accessStatus == AccountAccessStatus.Pending &&
+                await TryStartCheckoutAsync(signupIntentId))
+            {
+                return;
+            }
+
+            RedirectToActivation(signupIntentId);
+            return;
+        }
+
+        if (UserManager.Options.SignIn.RequireConfirmedAccount)
+        {
+            RedirectManager.RedirectTo(
+                "Account/RegisterConfirmation",
+                new Dictionary<string, object?> { ["email"] = Input.Email, ["returnUrl"] = ReturnUrl });
+        }
+        else
+        {
+            await SignInManager.SignInAsync(user, isPersistent: false);
+            RedirectManager.RedirectToReturnUrl(ReturnUrl, "Account/Manage", forceLoad: true);
+        }
+    }
+
+    private AppUser CreateUser()
+    {
+        try
+        {
+            return Activator.CreateInstance<AppUser>();
+        }
+        catch
+        {
+            throw new InvalidOperationException($"Can't create an instance of '{nameof(AppUser)}'. " +
+                                                $"Ensure that '{nameof(AppUser)}' is not an abstract class and has a parameterless constructor.");
+        }
+    }
+
+    private IUserEmailStore<AppUser> GetEmailStore()
+    {
+        if (!UserManager.SupportsUserEmail)
+        {
+            throw new NotSupportedException("The default UI requires a user store with email support.");
+        }
+
+        return (IUserEmailStore<AppUser>)UserStore;
+    }
+
+    private sealed class InputModel
+    {
+        [Required]
+        [EmailAddress]
+        [Display(Name = "Email")]
+        public string Email { get; set; } = "";
+
+        [Required]
+        [StringLength(100, ErrorMessage = "The {0} must be at least {2} and at max {1} characters long.", MinimumLength = 6)]
+        [DataType(DataType.Password)]
+        [Display(Name = "Password")]
+        public string Password { get; set; } = "";
+
+        [DataType(DataType.Password)]
+        [Display(Name = "Confirm password")]
+        [Compare("Password", ErrorMessage = "The password and confirmation password do not match.")]
+        public string ConfirmPassword { get; set; } = "";
+
+        public string PlanKey { get; set; } = "";
+
+        public string PlanInterval { get; set; } = "";
+
+        public Guid? PlanPriceId { get; set; }
+    }
+
+    private async Task LoadPlansAsync()
+    {
+        try
+        {
+            var result = await PricingPageService.Get(cancellationToken: CancellationToken.None);
+            pricingPlans = result.IsSuccess && result.Value is not null
+                ? PricingPlanPresenter.ForPricing(result.Value)
+                : PricingPlanPresenter.ForPricing(null);
+        }
+        catch
+        {
+            pricingPlans = PricingPlanPresenter.ForPricing(null);
+        }
+
+        InitializePlanSelection();
+    }
+
+    private void InitializePlanSelection()
+    {
+        showOnlySelected = !string.IsNullOrWhiteSpace(PlanQuery);
+        if (pricingPlans.All(plan => !plan.IsVisible))
+        {
+            selectedPlanKey = null;
+            return;
+        }
+
+        selectedPlanKey = !string.IsNullOrWhiteSpace(Input.PlanKey)
+            ? Input.PlanKey
+            : PlanQuery;
+
+        var intervalCandidate = !string.IsNullOrWhiteSpace(Input.PlanInterval)
+            ? Input.PlanInterval
+            : IntervalQuery;
+        preferredInterval = NormalizePreferredInterval(intervalCandidate);
+
+        UpdateSelectedPlanDetails();
+    }
+
+    private static string NormalizePreferredInterval(string? interval)
+        => string.Equals(interval, "monthly", StringComparison.OrdinalIgnoreCase)
+            ? "monthly"
+            : "annual";
+
+    private void UpdateSelectedPlanDetails()
+    {
+        var selection = ResolvePlanSelection();
+        if (selection is null)
+        {
+            selectedPlanInterval = null;
+            selectedPlanPriceId = null;
+            return;
+        }
+
+        selectedPlanKey = selection.PlanKey;
+        preferredInterval = selection.PreferredInterval;
+        selectedPlanInterval = selection.OptionId;
+        selectedPlanPriceId = selection.PriceId;
+    }
+
+    private PlanSelection? ResolvePlanSelection()
+    {
+        if (pricingPlans.Count == 0)
+        {
+            return null;
+        }
+
+        var plan = pricingPlans.FirstOrDefault(candidate =>
+                       candidate.IsVisible &&
+                       string.Equals(candidate.Key, selectedPlanKey, StringComparison.OrdinalIgnoreCase))
+                   ?? pricingPlans.FirstOrDefault(candidate => candidate.IsVisible)
+                   ?? pricingPlans.FirstOrDefault();
+
+        if (plan is null || plan.PricingOptions.Count == 0)
+        {
+            return null;
+        }
+
+        var normalizedPreferred = NormalizePreferredInterval(preferredInterval);
+        var option = plan.PricingOptions.FirstOrDefault(candidate =>
+                         string.Equals(candidate.Id, normalizedPreferred, StringComparison.OrdinalIgnoreCase))
+                     ?? plan.PricingOptions[0];
+
+        return new PlanSelection(plan.Key, option.Id, option.PriceId, normalizedPreferred);
+    }
+
+    private Task HandlePlanSelection(PlanSelection selection)
+    {
+        selectedPlanKey = selection.PlanKey;
+        preferredInterval = selection.PreferredInterval;
+        selectedPlanInterval = selection.OptionId;
+        selectedPlanPriceId = selection.PriceId;
+        return Task.CompletedTask;
+    }
+
+    private async Task<ProvisionFreeEntitlementOutcome> TryProvisionFreeEntitlementAsync(string userId)
+    {
+        if (!Guid.TryParse(userId, out var parsedUserId))
+        {
+            return ProvisionFreeEntitlementOutcome.InvalidRequest;
+        }
+
+        try
+        {
+            var response = await HandlerInvoker.Execute<
+                ProvisionFreeEntitlement.Request,
+                ProvisionFreeEntitlement.Response>(
+                new ProvisionFreeEntitlement.Request(
+                    parsedUserId,
+                    Input.PlanKey,
+                    Input.PlanInterval,
+                    Input.PlanPriceId),
+                CancellationToken.None);
+
+            if (response.Outcome is ProvisionFreeEntitlementOutcome.PlanNotFound or
+                ProvisionFreeEntitlementOutcome.PriceNotFound or
+                ProvisionFreeEntitlementOutcome.InvalidRequest)
+            {
+                Logger.LogWarning(
+                    "Free entitlement provisioning returned {Outcome} for user {UserId} (plan {PlanKey}, price {PlanPriceId}).",
+                    response.Outcome,
+                    parsedUserId,
+                    Input.PlanKey,
+                    Input.PlanPriceId);
+            }
+
+            return response.Outcome;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Free entitlement provisioning failed for user {UserId}.", parsedUserId);
+            return ProvisionFreeEntitlementOutcome.InvalidRequest;
+        }
+    }
+
+    private async Task<Guid?> TryCreateSignupIntentAsync(AppUser user, string provider)
+    {
+        if (string.IsNullOrWhiteSpace(user.Email))
+        {
+            return null;
+        }
+
+        try
+        {
+            var response = await HandlerInvoker.Execute<
+                CreateSignupIntent.Request,
+                CreateSignupIntent.Response>(
+                new CreateSignupIntent.Request(
+                    user.Id,
+                    user.Email,
+                    provider,
+                    NormalizeOptional(Input.PlanKey),
+                    NormalizeOptional(Input.PlanInterval),
+                    Input.PlanPriceId,
+                    GetQueryValue("utm_source"),
+                    GetQueryValue("utm_medium"),
+                    GetQueryValue("utm_campaign"),
+                    GetQueryValue("utm_term"),
+                    GetQueryValue("utm_content"),
+                    GetHeaderValue("Referer"),
+                    GetHeaderValue("User-Agent"),
+                    HttpContext.Connection.RemoteIpAddress?.ToString()),
+                CancellationToken.None);
+
+            return response.SignupIntentId;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Failed to create signup intent for user {UserId}.", user.Id);
+            return null;
+        }
+    }
+
+    private async Task<AccountAccessStatus> TrySetAccountAccessAsync(
+        string userId,
+        ProvisionFreeEntitlementOutcome entitlementOutcome)
+    {
+        if (!Guid.TryParse(userId, out var parsedUserId))
+        {
+            return AccountAccessStatus.Pending;
+        }
+
+        var status = ResolveAccountAccessStatus(entitlementOutcome);
+
+        try
+        {
+            var response = await HandlerInvoker.Execute<
+                SetAccountAccess.Request,
+                SetAccountAccess.Response>(
+                new SetAccountAccess.Request(
+                    parsedUserId,
+                    status,
+                    status == AccountAccessStatus.Pending ? CheckoutRequiredReason : null,
+                    CheckoutSessionId: null),
+                CancellationToken.None);
+
+            return response.Status;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Failed to set account access for user {UserId}.", parsedUserId);
+            return status;
+        }
+    }
+
+    private AccountAccessStatus ResolveAccountAccessStatus(ProvisionFreeEntitlementOutcome entitlementOutcome)
+    {
+        if (!IsFreeSelection(Input.PlanKey, Input.PlanInterval))
+        {
+            return AccountAccessStatus.Pending;
+        }
+
+        return entitlementOutcome is ProvisionFreeEntitlementOutcome.Provisioned
+            or ProvisionFreeEntitlementOutcome.AlreadyProvisioned
+            ? AccountAccessStatus.Active
+            : AccountAccessStatus.Pending;
+    }
+
+    private static bool IsFreeSelection(string? planKey, string? planInterval)
+        => string.Equals(planKey, "free", StringComparison.OrdinalIgnoreCase)
+           || string.Equals(planInterval, "free", StringComparison.OrdinalIgnoreCase);
+
+    private void RedirectToActivation(Guid? signupIntentId)
+    {
+        var query = new Dictionary<string, object?>();
+
+        if (signupIntentId.HasValue)
+        {
+            query["intent"] = signupIntentId.Value;
+        }
+
+        if (!string.IsNullOrWhiteSpace(Input.Email))
+        {
+            query["email"] = Input.Email;
+        }
+
+        if (!string.IsNullOrWhiteSpace(Input.PlanKey))
+        {
+            query["plan"] = Input.PlanKey;
+        }
+
+        if (!string.IsNullOrWhiteSpace(Input.PlanInterval))
+        {
+            query["interval"] = Input.PlanInterval;
+        }
+
+        if (!string.IsNullOrWhiteSpace(ReturnUrl))
+        {
+            query["returnUrl"] = ReturnUrl;
+        }
+
+        RedirectManager.RedirectTo("Account/Activate", query);
+    }
+
+    private string? GetQueryValue(string key)
+    {
+        if (HttpContext.Request.Query.TryGetValue(key, out var value))
+        {
+            var resolved = value.ToString();
+            return string.IsNullOrWhiteSpace(resolved) ? null : resolved;
+        }
+
+        return null;
+    }
+
+    private string? GetHeaderValue(string headerName)
+    {
+        if (!HttpContext.Request.Headers.TryGetValue(headerName, out var value))
+        {
+            return null;
+        }
+
+        var resolved = value.ToString();
+        return string.IsNullOrWhiteSpace(resolved) ? null : resolved;
+    }
+
+    private async Task TryEnqueueUserRegisteredAsync(AppUser user)
+    {
+        if (string.IsNullOrWhiteSpace(user.Email))
+        {
+            return;
+        }
+
+        try
+        {
+            OutboxQueue.Enqueue(new UserRegistered(
+                user.Id,
+                user.Email,
+                "local",
+                user.EmailConfirmed,
+                NormalizeOptional(Input.PlanKey),
+                NormalizeOptional(Input.PlanInterval),
+                Input.PlanPriceId,
+                DateTimeOffset.UtcNow));
+            await Db.SaveChangesAsync(CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Failed to enqueue user registered event for user {UserId}.", user.Id);
+        }
+    }
+
+    private static string? NormalizeOptional(string? value)
+        => string.IsNullOrWhiteSpace(value) ? null : value;
+
+    private async Task<bool> TryStartCheckoutAsync(Guid? signupIntentId)
+    {
+        var command = new CreateSignupCheckoutCommand(
+            signupIntentId,
+            Input.Email,
+            Input.PlanKey,
+            Input.PlanInterval,
+            Input.PlanPriceId,
+            ReturnUrl,
+            NavigationManager.BaseUri);
+
+        var result = await CheckoutService.CreateSessionAsync(command, CancellationToken.None);
+        if (!result.IsSuccess || result.Value is null)
+        {
+            return false;
+        }
+
+        NavigationManager.NavigateTo(result.Value.Url, forceLoad: true);
+        return true;
+    }
+
+}
+

@@ -1,12 +1,16 @@
 using Aspire.Hosting;
-using Kokenz.Migrations;
 using Kokenz.Web.Platform.Core.Data.Seeder;
+using Kokenz.Migrations;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.AspNetCore.Authentication;
+using Npgsql;
+using Kokenz.Web.Modules.Gateway.Data;
+using Microsoft.EntityFrameworkCore;
 
 namespace Kokenz.Test.Helpers;
 
@@ -15,13 +19,24 @@ public class TestFixture : IAsyncLifetime
     private DistributedApplication? _infraApp;
     private KokenzWebApplicationFactory? _factory;
     private string? _previousConnectionString;
-    private string? _previousMediaConnectionString;
+    private string? _previousStorageConnectionString;
+    private string? _previousAuthAuthority;
+    private string? _previousAuthIssuerUri;
+    private string? _previousAuthCertBase64;
+    private string? _previousAuthCertPassword;
 
     public IServiceProvider Services => _factory?.Services
         ?? throw new InvalidOperationException("Test fixture has not been initialized.");
 
     public HttpClient CreateClient() => _factory?.CreateClient()
         ?? throw new InvalidOperationException("Test fixture has not been initialized.");
+
+    public HttpClient CreateAdminClient()
+    {
+        var client = CreateClient();
+        client.DefaultRequestHeaders.Add(TestAuthHandler.RoleHeader, "admin");
+        return client;
+    }
 
     protected virtual IReadOnlyCollection<Type> AdditionalSeeders => Array.Empty<Type>();
 
@@ -35,6 +50,7 @@ public class TestFixture : IAsyncLifetime
 
                 hostSettings ??= new HostApplicationBuilderSettings();
                 hostSettings.Configuration ??= new ConfigurationManager();
+                hostSettings.Configuration["Billing:Stripe:EnableCli"] = "false";
             });
 
         var projectResources = distributedBuilder.Resources.OfType<ProjectResource>().ToList();
@@ -43,27 +59,68 @@ public class TestFixture : IAsyncLifetime
             distributedBuilder.Resources.Remove(project);
         }
 
+        var stripeCliResources = distributedBuilder.Resources
+            .Where(resource => string.Equals(resource.Name, "stripe-cli", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        foreach (var stripeCli in stripeCliResources)
+        {
+            distributedBuilder.Resources.Remove(stripeCli);
+        }
+
         _infraApp = await distributedBuilder.BuildAsync();
         await StartInfraAsync(_infraApp, TimeSpan.FromMinutes(2));
 
-        await WaitForResourceHealthyAsync(_infraApp, distributedBuilder.Resources, "postgres", TimeSpan.FromMinutes(1));
-        await WaitForResourceHealthyAsync(_infraApp, distributedBuilder.Resources, "storage", TimeSpan.FromMinutes(1));
+        var postgresConnectionString = await _infraApp.GetConnectionStringAsync("kokenz-postgres", CancellationToken.None)
+            ?? throw new InvalidOperationException("Connection string for 'kokenz-postgres' is not available.");
 
-        var connectionString = await _infraApp.GetConnectionStringAsync("kokenz", CancellationToken.None)
-            ?? throw new InvalidOperationException("Connection string for 'kokenz' is not available.");
+        await EnsurePostgresDatabaseAsync(postgresConnectionString, "kokenz", TimeSpan.FromSeconds(30), CancellationToken.None);
+
+        var connectionString = new NpgsqlConnectionStringBuilder(postgresConnectionString)
+        {
+            Database = "kokenz"
+        }.ToString();
+
+        await VerifyPostgresConnectionAsync(connectionString, TimeSpan.FromSeconds(30), CancellationToken.None);
 
         _previousConnectionString = Environment.GetEnvironmentVariable("ConnectionStrings__kokenz");
         Environment.SetEnvironmentVariable("ConnectionStrings__kokenz", connectionString);
 
-        var mediaConnectionString = await _infraApp.GetConnectionStringAsync("media", CancellationToken.None)
-            ?? throw new InvalidOperationException("Connection string for 'media' is not available.");
+        var storageConnectionString = await _infraApp.GetConnectionStringAsync("kokenz-storage", CancellationToken.None)
+            ?? throw new InvalidOperationException("Connection string for 'kokenz-storage' is not available.");
 
-        _previousMediaConnectionString = Environment.GetEnvironmentVariable("ConnectionStrings__media");
-        Environment.SetEnvironmentVariable("ConnectionStrings__media", mediaConnectionString);
+        _previousStorageConnectionString = Environment.GetEnvironmentVariable("ConnectionStrings__kokenz-storage");
+        Environment.SetEnvironmentVariable("ConnectionStrings__kokenz-storage", storageConnectionString);
+
+        var certificate = TestAuthCertificate.Create();
+        _previousAuthAuthority = Environment.GetEnvironmentVariable("Auth__Authority");
+        _previousAuthIssuerUri = Environment.GetEnvironmentVariable("Auth__IssuerUri");
+        _previousAuthCertBase64 = Environment.GetEnvironmentVariable("Auth__DataProtection__CertificateBase64");
+        _previousAuthCertPassword = Environment.GetEnvironmentVariable("Auth__DataProtection__CertificatePassword");
+        Environment.SetEnvironmentVariable("Auth__Authority", "https://localhost");
+        Environment.SetEnvironmentVariable("Auth__IssuerUri", "https://localhost");
+        Environment.SetEnvironmentVariable("Auth__DataProtection__CertificateBase64", certificate.Base64);
+        Environment.SetEnvironmentVariable("Auth__DataProtection__CertificatePassword", certificate.Password);
 
         _factory = new KokenzWebApplicationFactory();
 
         _ = _factory.Services;
+
+        var configuredConnectionString = _factory.Services
+            .GetRequiredService<IConfiguration>()
+            .GetConnectionString("kokenz");
+        if (string.IsNullOrWhiteSpace(configuredConnectionString))
+        {
+            throw new InvalidOperationException("Configuration missing ConnectionStrings:kokenz.");
+        }
+
+        if (!string.Equals(configuredConnectionString, connectionString, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                $"ConnectionStrings:kokenz mismatch. Expected {FormatConnectionInfo(connectionString)}, " +
+                $"found {FormatConnectionInfo(configuredConnectionString)}.");
+        }
+
+        await VerifyAppDbConnectionAsync(_factory.Services, connectionString, CancellationToken.None);
 
         var loggerFactory = _factory.Services.GetRequiredService<ILoggerFactory>();
         var logger = loggerFactory.CreateLogger("Kokenz.Migrations");
@@ -80,7 +137,11 @@ public class TestFixture : IAsyncLifetime
     {
         _factory?.Dispose();
         Environment.SetEnvironmentVariable("ConnectionStrings__kokenz", _previousConnectionString);
-        Environment.SetEnvironmentVariable("ConnectionStrings__media", _previousMediaConnectionString);
+        Environment.SetEnvironmentVariable("ConnectionStrings__kokenz-storage", _previousStorageConnectionString);
+        Environment.SetEnvironmentVariable("Auth__Authority", _previousAuthAuthority);
+        Environment.SetEnvironmentVariable("Auth__IssuerUri", _previousAuthIssuerUri);
+        Environment.SetEnvironmentVariable("Auth__DataProtection__CertificateBase64", _previousAuthCertBase64);
+        Environment.SetEnvironmentVariable("Auth__DataProtection__CertificatePassword", _previousAuthCertPassword);
 
         if (_infraApp is not null)
         {
@@ -88,27 +149,137 @@ public class TestFixture : IAsyncLifetime
         }
     }
 
-    private static async Task WaitForResourceHealthyAsync(
-        DistributedApplication app,
-        IEnumerable<IResource> resources,
-        string resourceName,
-        TimeSpan timeout)
-    {
-        var resource = resources.FirstOrDefault(r => string.Equals(r.Name, resourceName, StringComparison.OrdinalIgnoreCase));
-        if (resource is null)
-        {
-            return;
-        }
-
-        using var cts = new CancellationTokenSource(timeout);
-        await app.ResourceNotifications.WaitForResourceHealthyAsync(resource.Name, cts.Token);
-    }
-
     private static async Task StartInfraAsync(DistributedApplication app, TimeSpan timeout)
     {
         using var cts = new CancellationTokenSource(timeout);
         await app.StartAsync(cts.Token);
     }
+
+    private static async Task EnsurePostgresDatabaseAsync(
+        string connectionString,
+        string databaseName,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        var adminBuilder = new NpgsqlConnectionStringBuilder(connectionString)
+        {
+            Database = "postgres"
+        };
+
+        var deadline = DateTimeOffset.UtcNow.Add(timeout);
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                await using var connection = new NpgsqlConnection(adminBuilder.ConnectionString);
+                await connection.OpenAsync(cancellationToken);
+
+                await using var existsCommand = new NpgsqlCommand(
+                    "SELECT 1 FROM pg_database WHERE datname = @name",
+                    connection);
+                existsCommand.Parameters.AddWithValue("name", databaseName);
+                var exists = await existsCommand.ExecuteScalarAsync(cancellationToken) is not null;
+
+                if (!exists)
+                {
+                    await using var createCommand = new NpgsqlCommand(
+                        $"CREATE DATABASE \"{databaseName}\"",
+                        connection);
+                    await createCommand.ExecuteNonQueryAsync(cancellationToken);
+                }
+
+                return;
+            }
+            catch (PostgresException ex) when (ex.SqlState == "42P04")
+            {
+                return;
+            }
+            catch when (DateTimeOffset.UtcNow < deadline && !cancellationToken.IsCancellationRequested)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+            }
+        }
+
+        throw new TimeoutException($"Timed out creating database '{databaseName}'.");
+    }
+
+    private static async Task VerifyPostgresConnectionAsync(
+        string connectionString,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        var builder = new NpgsqlConnectionStringBuilder(connectionString);
+        var deadline = DateTimeOffset.UtcNow.Add(timeout);
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                await using var connection = new NpgsqlConnection(builder.ConnectionString);
+                await connection.OpenAsync(cancellationToken);
+                return;
+            }
+            catch (Exception ex) when (DateTimeOffset.UtcNow < deadline && !cancellationToken.IsCancellationRequested)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+                if (DateTimeOffset.UtcNow >= deadline)
+                {
+                    throw new InvalidOperationException(
+                        $"Failed to connect to Postgres at {builder.Host}:{builder.Port}/{builder.Database} as {builder.Username}.",
+                        ex);
+                }
+            }
+        }
+
+        throw new TimeoutException(
+            $"Timed out connecting to Postgres at {builder.Host}:{builder.Port}/{builder.Database} as {builder.Username}.");
+    }
+
+    private static string FormatConnectionInfo(string connectionString)
+    {
+        var builder = new NpgsqlConnectionStringBuilder(connectionString);
+        return $"{builder.Host}:{builder.Port}/{builder.Database} as {builder.Username}";
+    }
+
+    private static async Task VerifyAppDbConnectionAsync(
+        IServiceProvider services,
+        string expectedConnectionString,
+        CancellationToken cancellationToken)
+    {
+        using var scope = services.CreateScope();
+        var appDb = scope.ServiceProvider.GetRequiredService<AppDb>();
+        var actualConnectionString = appDb.Database.GetDbConnection().ConnectionString;
+
+        var expected = new NpgsqlConnectionStringBuilder(expectedConnectionString);
+        var actual = new NpgsqlConnectionStringBuilder(actualConnectionString);
+        if (!string.Equals(expected.Host, actual.Host, StringComparison.OrdinalIgnoreCase)
+            || expected.Port != actual.Port
+            || !string.Equals(expected.Database, actual.Database, StringComparison.Ordinal)
+            || !string.Equals(expected.Username, actual.Username, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                $"AppDb connection mismatch. Expected {FormatConnectionInfo(expectedConnectionString)}, " +
+                $"found {FormatConnectionInfo(actualConnectionString)}.");
+        }
+
+        try
+        {
+            if (!await appDb.Database.CanConnectAsync(cancellationToken))
+            {
+                throw new InvalidOperationException(
+                    $"AppDb CanConnectAsync returned false for {FormatConnectionInfo(actualConnectionString)}.");
+            }
+
+            await appDb.Database.OpenConnectionAsync(cancellationToken);
+            await appDb.Database.CloseConnectionAsync();
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException(
+                $"AppDb failed to connect using {FormatConnectionInfo(actualConnectionString)}.",
+                ex);
+        }
+    }
+
 
     public Task SeedAsync<TSeeder>(CancellationToken cancellationToken = default)
         where TSeeder : class, ISeeder =>
@@ -153,6 +324,29 @@ public class TestFixture : IAsyncLifetime
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment(Environments.Development);
+            builder.ConfigureAppConfiguration((_, config) =>
+            {
+                var overrides = new Dictionary<string, string?>
+                {
+                    ["Billing:Stripe:WebhookSecret"] = "whsec_test",
+                    ["Billing:Stripe:ToleranceSeconds"] = "0",
+                    ["Billing:Stripe:ReuseInactivePrices"] = "true"
+                };
+                config.AddInMemoryCollection(overrides);
+            });
+
+            builder.ConfigureServices(services =>
+            {
+                services.AddAuthentication(TestAuthHandler.SchemeName)
+                    .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { });
+
+                services.PostConfigure<AuthenticationOptions>(options =>
+                {
+                    options.DefaultAuthenticateScheme = TestAuthHandler.SchemeName;
+                    options.DefaultChallengeScheme = TestAuthHandler.SchemeName;
+                    options.DefaultScheme = TestAuthHandler.SchemeName;
+                });
+            });
         }
     }
 }

@@ -1,5 +1,6 @@
 using Kokenz.Migrations;
 using Kokenz.Web.Platform.Core.Module;
+using Microsoft.Extensions.Logging;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -9,7 +10,10 @@ var app = builder.Build();
 
 if (app.Environment.IsProduction())
 {
-    app.Logger.LogWarning("Kokenz.Migrations seeding is disabled in production.");
+    if (app.Logger.IsEnabled(LogLevel.Warning))
+    {
+        app.Logger.LogWarning("Kokenz.Migrations seeding is disabled in production.");
+    }
     return;
 }
 

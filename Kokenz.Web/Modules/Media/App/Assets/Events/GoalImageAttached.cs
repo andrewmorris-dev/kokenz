@@ -15,7 +15,10 @@ public sealed class GoalImageAttached(IModuleDb db, ILogger<GoalImageAttached> l
 
         if (asset is null)
         {
-            logger.LogDebug("Media asset {AssetId} not found while marking attachment.", @event.AssetId);
+            if (logger.IsEnabled(LogLevel.Debug))
+            {
+                logger.LogDebug("Media asset {AssetId} not found while marking attachment.", @event.AssetId);
+            }
             return;
         }
 

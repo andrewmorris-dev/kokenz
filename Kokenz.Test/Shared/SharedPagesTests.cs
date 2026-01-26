@@ -2,6 +2,7 @@ using Bunit;
 using Kokenz.Shared.Layout;
 using Kokenz.Shared.Pages;
 using Kokenz.Shared.Services;
+using Kokenz.Test.Helpers;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -10,6 +11,11 @@ namespace Kokenz.Test.Shared;
 
 public class SharedPagesTests : BunitContext
 {
+    public SharedPagesTests()
+    {
+        Services.AddSingleton<INotificationService, NoopNotificationService>();
+    }
+
     [Fact]
     public void MainLayoutRendersBodyAndNav()
     {

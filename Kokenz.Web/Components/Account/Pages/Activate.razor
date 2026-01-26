@@ -1,0 +1,406 @@
+@page "/Account/Activate"
+
+@using Kokenz.Web.Client.Models.Pricing
+@using Kokenz.Web.Client.Services
+@using Kokenz.Web.Components.Account.Shared
+@using Kokenz.Web.Modules.Auth.Data
+@using Kokenz.Web.Platform.Core.Handler
+@using Kokenz.Web.Shared.Auth.Signup
+@using Kokenz.Web.Shared.Billing.Entitlements
+@using Microsoft.AspNetCore.Identity
+
+@inject IPricingPageService PricingPageService
+@inject HandlerInvoker HandlerInvoker
+@inject NavigationManager NavigationManager
+@inject UserManager<AppUser> UserManager
+@inject SignInManager<AppUser> SignInManager
+@inject IdentityRedirectManager RedirectManager
+@inject ILogger<Activate> Logger
+
+<PageTitle>Finish account setup</PageTitle>
+
+<section class="account-shell">
+    <div class="container">
+        <div class="row g-4 justify-content-center">
+            <div class="col-lg-6 col-md-10">
+                <div class="bg-white border-radius-6px box-shadow-extra-large p-6" data-anime='{ "translateY": [0, 0], "opacity": [0,1], "duration": 600, "delay":100, "staggervalue": 150, "easing": "easeOutQuad" }'>
+                    <span class="fs-26 xs-fs-24 alt-font fw-600 text-dark-gray mb-15px d-block">Finish account setup</span>
+                    <div class="bg-very-light-gray border-radius-6px p-20px mb-25px">
+                        <p class="mb-0 fs-14 text-medium-gray">
+                            Your account is created. Complete checkout to activate access.
+                        </p>
+                    </div>
+
+                    @if (IsFreeSelection)
+                    {
+                        <button class="btn btn-medium btn-round-edge btn-base-color btn-box-shadow w-100 text-transform-none"
+                                disabled="@_isActivatingFree"
+                                @onclick="ActivateFreePlanAsync">
+                            @( _isActivatingFree ? "Activating..." : "Activate free plan")
+                        </button>
+                    }
+                    else
+                    {
+                        <SignupCheckoutButton SignupIntentId="intentId"
+                                              Email="@Email"
+                                              PlanKey="@planKey"
+                                              PlanInterval="@planInterval"
+                                              PlanPriceId="@planPriceId"
+                                              ReturnUrl="@returnUrl" />
+                    }
+                    @if (!string.IsNullOrWhiteSpace(_activationError))
+                    {
+                        <p class="fs-13 text-red mt-10px mb-0">@_activationError</p>
+                    }
+                    @if (IsFreeSelection)
+                    {
+                        <p class="fs-13 text-medium-gray mt-10px mb-0">
+                            No payment is required for the free plan.
+                        </p>
+                    }
+                    else
+                    {
+                        <p class="fs-13 text-medium-gray mt-10px mb-0">
+                            You'll be redirected to Stripe to complete payment.
+                        </p>
+                    }
+
+                    <div class="mt-20px text-center">
+                        <a href="@PricingUrl" class="text-dark-gray fw-500 text-decoration-line-bottom">
+                            View pricing
+                        </a>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-5 col-md-10">
+                <SignupPlanSelector Plans="pricingPlans"
+                                    SelectedPlanKey="@planKey"
+                                    PreferredInterval="@preferredInterval"
+                                    ShowOnlySelected="@showOnlySelected"
+                                    OnSelectionChanged="HandlePlanSelection"
+                                    FormId="activation" />
+            </div>
+        </div>
+    </div>
+</section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "intent")] private string? IntentQuery { get; set; }
+    [SupplyParameterFromQuery] private string? Email { get; set; }
+    [SupplyParameterFromQuery(Name = "plan")] private string? PlanQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "interval")] private string? IntervalQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "priceId")] private string? PriceIdQuery { get; set; }
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+
+    private IReadOnlyList<PricingPlanViewModel> pricingPlans = PricingPlanPresenter.ForPricing(null);
+    private string preferredInterval = "annual";
+    private string? planKey;
+    private string? planInterval;
+    private Guid? planPriceId;
+    private bool showOnlySelected;
+    private Guid? intentId;
+    private Guid? userId;
+    private string? returnUrl;
+    private bool _isActivatingFree;
+    private string? _activationError;
+    private string PricingUrl => NavigationManager.GetUriWithQueryParameters(
+        "/pricing",
+        new Dictionary<string, object?>
+        {
+            ["intent"] = intentId?.ToString("D"),
+            ["email"] = Email,
+            ["returnUrl"] = returnUrl
+        });
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadIntentAsync();
+        await LoadPlansAsync();
+        InitializePlanSelection();
+    }
+
+    private async Task LoadIntentAsync()
+    {
+        intentId = Guid.TryParse(IntentQuery, out var parsed) ? parsed : (Guid?)null;
+        returnUrl = ReturnUrl;
+
+        if (intentId is null && string.IsNullOrWhiteSpace(Email))
+        {
+            planKey = PlanQuery;
+            planInterval = IntervalQuery;
+            planPriceId = ParsePriceIdQuery();
+            return;
+        }
+
+        var response = await HandlerInvoker.Execute<
+            GetSignupIntent.Request,
+            GetSignupIntent.Response?>(
+            new GetSignupIntent.Request(intentId, Email),
+            CancellationToken.None);
+
+        if (response is null)
+        {
+            planKey = PlanQuery;
+            planInterval = IntervalQuery;
+            planPriceId = ParsePriceIdQuery();
+            return;
+        }
+
+        planKey = response.PlanKey;
+        planInterval = response.PlanInterval;
+        planPriceId = response.PlanPriceId;
+        userId = response.UserId;
+
+        if (!string.IsNullOrWhiteSpace(PlanQuery))
+        {
+            planKey = PlanQuery;
+        }
+
+        if (!string.IsNullOrWhiteSpace(IntervalQuery))
+        {
+            planInterval = IntervalQuery;
+        }
+
+        var parsedPriceId = ParsePriceIdQuery();
+        if (parsedPriceId.HasValue)
+        {
+            planPriceId = parsedPriceId;
+        }
+    }
+
+    private async Task LoadPlansAsync()
+    {
+        try
+        {
+            var result = await PricingPageService.Get(cancellationToken: CancellationToken.None);
+            pricingPlans = result.IsSuccess && result.Value is not null
+                ? PricingPlanPresenter.ForPricing(result.Value)
+                : PricingPlanPresenter.ForPricing(null);
+        }
+        catch
+        {
+            pricingPlans = PricingPlanPresenter.ForPricing(null);
+        }
+    }
+
+    private void InitializePlanSelection()
+    {
+        showOnlySelected = !string.IsNullOrWhiteSpace(planKey) || planPriceId.HasValue;
+        if (pricingPlans.All(plan => !plan.IsVisible))
+        {
+            planKey = null;
+            planInterval = null;
+            planPriceId = null;
+            return;
+        }
+
+        preferredInterval = NormalizePreferredInterval(planInterval);
+        UpdateSelectedPlanDetails();
+    }
+
+    private void UpdateSelectedPlanDetails()
+    {
+        var selection = ResolvePlanSelection();
+        if (selection is null)
+        {
+            planKey = null;
+            planInterval = null;
+            planPriceId = null;
+            return;
+        }
+
+        planKey = selection.PlanKey;
+        planInterval = selection.OptionId;
+        planPriceId = selection.PriceId;
+        preferredInterval = selection.PreferredInterval;
+    }
+
+    private PlanSelection? ResolvePlanSelection()
+    {
+        if (pricingPlans.Count == 0)
+        {
+            return null;
+        }
+
+        var plan = pricingPlans.FirstOrDefault(candidate =>
+                       candidate.IsVisible &&
+                       string.Equals(candidate.Key, planKey, StringComparison.OrdinalIgnoreCase))
+                   ?? pricingPlans.FirstOrDefault(candidate => candidate.IsVisible)
+                   ?? pricingPlans.FirstOrDefault();
+
+        if (plan is null || plan.PricingOptions.Count == 0)
+        {
+            return null;
+        }
+
+        PricingOptionViewModel? option = null;
+        if (planPriceId.HasValue)
+        {
+            option = plan.PricingOptions.FirstOrDefault(candidate => candidate.PriceId == planPriceId.Value);
+        }
+
+        option ??= plan.PricingOptions.FirstOrDefault(candidate =>
+                      string.Equals(candidate.Id, NormalizePreferredInterval(preferredInterval), StringComparison.OrdinalIgnoreCase))
+                  ?? plan.PricingOptions.FirstOrDefault();
+
+        if (option is null)
+        {
+            return null;
+        }
+
+        var normalizedPreferred = NormalizePreferredInterval(option.Id);
+        return new PlanSelection(plan.Key, option.Id, option.PriceId, normalizedPreferred);
+    }
+
+    private Task HandlePlanSelection(PlanSelection selection)
+    {
+        planKey = selection.PlanKey;
+        planInterval = selection.OptionId;
+        planPriceId = selection.PriceId;
+        preferredInterval = selection.PreferredInterval;
+        return Task.CompletedTask;
+    }
+
+    private bool IsFreeSelection
+        => string.Equals(planKey, "free", StringComparison.OrdinalIgnoreCase)
+           || string.Equals(planInterval, "free", StringComparison.OrdinalIgnoreCase);
+
+    private static string NormalizePreferredInterval(string? interval)
+        => string.Equals(interval, "monthly", StringComparison.OrdinalIgnoreCase)
+            ? "monthly"
+            : "annual";
+
+    private Guid? ParsePriceIdQuery()
+        => Guid.TryParse(PriceIdQuery, out var parsed) ? parsed : null;
+
+    private async Task ActivateFreePlanAsync()
+    {
+        if (_isActivatingFree)
+        {
+            return;
+        }
+
+        _isActivatingFree = true;
+        _activationError = null;
+        StateHasChanged();
+
+        var resolvedUserId = await ResolveUserIdAsync();
+        if (!resolvedUserId.HasValue)
+        {
+            _activationError = "We couldn't locate your account for activation.";
+            _isActivatingFree = false;
+            StateHasChanged();
+            return;
+        }
+
+        var entitlementOutcome = await TryProvisionFreeEntitlementAsync(resolvedUserId.Value);
+        if (entitlementOutcome is not (ProvisionFreeEntitlementOutcome.Provisioned or ProvisionFreeEntitlementOutcome.AlreadyProvisioned))
+        {
+            _activationError = "We couldn't activate the free plan yet. Please try again.";
+            _isActivatingFree = false;
+            StateHasChanged();
+            return;
+        }
+
+        var accessStatus = await TrySetAccountAccessAsync(resolvedUserId.Value);
+        if (accessStatus != AccountAccessStatus.Active)
+        {
+            _activationError = "We couldn't activate your account yet. Please try again.";
+            _isActivatingFree = false;
+            StateHasChanged();
+            return;
+        }
+
+        var user = await UserManager.FindByIdAsync(resolvedUserId.Value.ToString("D"));
+        if (user is null)
+        {
+            _activationError = "We couldn't load your account after activation.";
+            _isActivatingFree = false;
+            StateHasChanged();
+            return;
+        }
+
+        await SignInManager.SignInAsync(user, isPersistent: false);
+        RedirectManager.RedirectToReturnUrl(returnUrl, "Account/Manage", forceLoad: true);
+    }
+
+    private async Task<Guid?> ResolveUserIdAsync()
+    {
+        if (userId.HasValue)
+        {
+            return userId;
+        }
+
+        if (string.IsNullOrWhiteSpace(Email))
+        {
+            return null;
+        }
+
+        var user = await UserManager.FindByEmailAsync(Email);
+        if (user is null)
+        {
+            return null;
+        }
+
+        userId = user.Id;
+        return userId;
+    }
+
+    private async Task<ProvisionFreeEntitlementOutcome> TryProvisionFreeEntitlementAsync(Guid resolvedUserId)
+    {
+        try
+        {
+            var response = await HandlerInvoker.Execute<
+                ProvisionFreeEntitlement.Request,
+                ProvisionFreeEntitlement.Response>(
+                new ProvisionFreeEntitlement.Request(
+                    resolvedUserId,
+                    planKey,
+                    planInterval,
+                    planPriceId),
+                CancellationToken.None);
+
+            if (response.Outcome is ProvisionFreeEntitlementOutcome.PlanNotFound or
+                ProvisionFreeEntitlementOutcome.PriceNotFound or
+                ProvisionFreeEntitlementOutcome.InvalidRequest)
+            {
+                Logger.LogWarning(
+                    "Free entitlement provisioning returned {Outcome} for user {UserId} (plan {PlanKey}, price {PlanPriceId}).",
+                    response.Outcome,
+                    resolvedUserId,
+                    planKey,
+                    planPriceId);
+            }
+
+            return response.Outcome;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Free entitlement provisioning failed for user {UserId}.", resolvedUserId);
+            return ProvisionFreeEntitlementOutcome.InvalidRequest;
+        }
+    }
+
+    private async Task<AccountAccessStatus> TrySetAccountAccessAsync(Guid resolvedUserId)
+    {
+        try
+        {
+            var response = await HandlerInvoker.Execute<
+                SetAccountAccess.Request,
+                SetAccountAccess.Response>(
+                new SetAccountAccess.Request(
+                    resolvedUserId,
+                    AccountAccessStatus.Active,
+                    "free-activation",
+                    CheckoutSessionId: null),
+                CancellationToken.None);
+
+            return response.Status;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Failed to set account access for user {UserId}.", resolvedUserId);
+            return AccountAccessStatus.Pending;
+        }
+    }
+}

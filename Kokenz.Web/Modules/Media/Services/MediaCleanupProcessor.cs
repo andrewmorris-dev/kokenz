@@ -30,13 +30,19 @@ public sealed class MediaCleanupProcessor
     {
         if (!_options.Enabled)
         {
-            _logger.LogDebug("Media cleanup is disabled.");
+            if (_logger.IsEnabled(LogLevel.Debug))
+            {
+                _logger.LogDebug("Media cleanup is disabled.");
+            }
             return new MediaCleanupResult(0, 0);
         }
 
         if (_options.UnattachedRetentionDays <= 0 || _options.BatchSize <= 0 || _options.MaxBatchesPerRun <= 0)
         {
-            _logger.LogWarning("Media cleanup skipped because configuration is invalid.");
+            if (_logger.IsEnabled(LogLevel.Warning))
+            {
+                _logger.LogWarning("Media cleanup skipped because configuration is invalid.");
+            }
             return new MediaCleanupResult(0, 0);
         }
 
@@ -70,7 +76,10 @@ public sealed class MediaCleanupProcessor
                 catch (Exception ex)
                 {
                     skipped++;
-                    _logger.LogWarning(ex, "Failed to clean media asset {AssetId} ({BlobName}).", asset.Id, asset.BlobName);
+                    if (_logger.IsEnabled(LogLevel.Warning))
+                    {
+                        _logger.LogWarning(ex, "Failed to clean media asset {AssetId} ({BlobName}).", asset.Id, asset.BlobName);
+                    }
                 }
             }
 

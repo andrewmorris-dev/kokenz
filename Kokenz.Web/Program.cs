@@ -1,10 +1,19 @@
+using System.Security.Claims;
 using System.Text;
 using Kokenz.Shared.Services;
+using Kokenz.Web.Components.Account;
 using Kokenz.Web.Components;
 using Kokenz.Web.Options;
 using Kokenz.Web.Platform.Core.Endpoints;
+using Kokenz.Web.Platform.Core.Domain.Exceptions;
 using Kokenz.Web.Platform.Core.Module;
 using Kokenz.Web.Services;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.WebUtilities;
+using Kokenz.Web.Modules.Auth.Data;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -14,11 +23,18 @@ builder.AddKokenz();
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents()
-    .AddInteractiveWebAssemblyComponents();
+    .AddInteractiveWebAssemblyComponents()
+    .AddAuthenticationStateSerialization();
 builder.Services.AddHttpClient();
+builder.Services.AddTelerikBlazor();
+builder.Services.AddCascadingAuthenticationState();
+builder.Services.AddScoped<IdentityRedirectManager>();
+builder.Services.AddScoped<AuthenticationStateProvider, IdentityRevalidatingAuthenticationStateProvider>();
 
 // Add device-specific services used by the Kokenz.Shared project
 builder.Services.AddSingleton<IFormFactor, FormFactor>();
+builder.Services.AddSingleton<IUiLayoutResolver, UiLayoutResolver>();
+builder.Services.AddScoped<INotificationService, NotificationService>();
 
 var app = builder.Build();
 
@@ -28,8 +44,11 @@ app.MapDefaultEndpoints();
 ConfigureRequestPipeline(app);
 app.UseMiddleware<ApiExceptionHandlingMiddleware>();
 ConfigureRobotsTagHeader(app);
-app.UseAntiforgery();
 ConfigureAiCrawlerLogging(app);
+app.UseAuthentication();
+app.UseIdentityServer();
+app.UseAuthorization();
+app.UseAntiforgery();
 app.UseKokenz();
 
 var sitemapRoutes = BuildSitemapRoutes();
@@ -48,6 +67,9 @@ app.MapRazorComponents<App>()
         typeof(Kokenz.Shared._Imports).Assembly,
         typeof(Kokenz.Web.Client._Imports).Assembly);
 
+app.MapAdditionalIdentityEndpoints();
+MapTestSupportEndpoints(app);
+
 await app.RunAsync();
 
 static void ConfigureRequestPipeline(WebApplication app)
@@ -58,12 +80,21 @@ static void ConfigureRequestPipeline(WebApplication app)
     }
     else
     {
-        app.UseExceptionHandler("/Error", createScopeForErrors: true);
+        app.UseExceptionHandler(new ExceptionHandlerOptions
+        {
+            ExceptionHandlingPath = "/Error",
+            CreateScopeForErrors = true,
+            StatusCodeSelector = exception => exception is ConcurrencyException
+                ? StatusCodes.Status409Conflict
+                : StatusCodes.Status500InternalServerError
+        });
         // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
         app.UseHsts();
     }
 
-    app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+    app.UseWhen(
+        context => !context.Request.Path.StartsWithSegments("/api"),
+        appBuilder => appBuilder.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true));
     app.UseHttpsRedirection();
 }
 
@@ -310,6 +341,187 @@ static void MapSitemapEndpoint(WebApplication app, string[] sitemapRoutes)
 {
     app.MapGet("/sitemap.xml", (HttpContext context) =>
         Results.Text(BuildSitemapXml(context, sitemapRoutes), "application/xml"));
+}
+
+static void MapTestSupportEndpoints(WebApplication app)
+{
+    if (!app.Environment.IsDevelopment())
+    {
+        return;
+    }
+
+    app.MapGet("/__tests/confirm-email", async (UserManager<AppUser> userManager, string email) =>
+        {
+            var user = await userManager.FindByEmailAsync(email);
+            if (user is null)
+            {
+                return Results.NotFound();
+            }
+
+            if (user.EmailConfirmed)
+            {
+                return Results.Ok();
+            }
+
+            var token = await userManager.GenerateEmailConfirmationTokenAsync(user);
+            var result = await userManager.ConfirmEmailAsync(user, token);
+            return result.Succeeded
+                ? Results.Ok()
+                : Results.BadRequest(result.Errors.Select(error => error.Description));
+        });
+
+    app.MapGet("/__tests/password-reset-token", async (UserManager<AppUser> userManager, string email) =>
+        {
+            var user = await userManager.FindByEmailAsync(email);
+            if (user is null)
+            {
+                return Results.NotFound();
+            }
+
+            var token = await userManager.GeneratePasswordResetTokenAsync(user);
+            var encodedToken = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(token));
+            return Results.Text(encodedToken, "text/plain");
+        });
+
+    app.MapGet("/__tests/change-email-token", async (
+            UserManager<AppUser> userManager,
+            string email,
+            string newEmail) =>
+        {
+            if (string.IsNullOrWhiteSpace(newEmail))
+            {
+                return Results.BadRequest("New email is required.");
+            }
+
+            var user = await userManager.FindByEmailAsync(email);
+            if (user is null)
+            {
+                return Results.NotFound();
+            }
+
+            var token = await userManager.GenerateChangeEmailTokenAsync(user, newEmail);
+            var encodedToken = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(token));
+            var userId = await userManager.GetUserIdAsync(user);
+
+            return Results.Json(new { userId, code = encodedToken });
+        });
+
+    app.MapGet("/__tests/external-login", async (
+            HttpContext context,
+            string provider,
+            string? email,
+            string? returnUrl,
+            string? providerKey,
+            bool? includeEmail,
+            string? plan,
+            string? interval,
+            string? priceId) =>
+    {
+        if (string.IsNullOrWhiteSpace(provider))
+        {
+            return Results.BadRequest("Provider is required.");
+        }
+
+            var key = providerKey ?? email ?? Guid.NewGuid().ToString("N");
+            var claims = new List<Claim>
+            {
+                new(ClaimTypes.NameIdentifier, key)
+            };
+
+            var includeEmailClaim = includeEmail ?? true;
+            if (includeEmailClaim && !string.IsNullOrWhiteSpace(email))
+            {
+                claims.Add(new Claim(ClaimTypes.Email, email));
+                claims.Add(new Claim(ClaimTypes.Name, email));
+            }
+
+            var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, provider));
+            var properties = new AuthenticationProperties();
+            properties.Items["LoginProvider"] = provider;
+
+        var targetReturnUrl = string.IsNullOrWhiteSpace(returnUrl) ? "/Account/Manage" : returnUrl;
+        var redirectQuery = new Dictionary<string, string?>
+        {
+            ["ReturnUrl"] = targetReturnUrl,
+            ["Action"] = "LoginCallback"
+        };
+
+        if (!string.IsNullOrWhiteSpace(plan))
+        {
+            redirectQuery["plan"] = plan;
+        }
+
+        if (!string.IsNullOrWhiteSpace(interval))
+        {
+            redirectQuery["interval"] = interval;
+        }
+
+        if (!string.IsNullOrWhiteSpace(priceId))
+        {
+            redirectQuery["priceId"] = priceId;
+        }
+
+        var redirectUrl = QueryHelpers.AddQueryString("/Account/ExternalLogin", redirectQuery);
+            properties.RedirectUri = redirectUrl;
+
+            await context.SignInAsync(IdentityConstants.ExternalScheme, principal, properties);
+            return Results.Redirect(redirectUrl);
+        });
+
+    app.MapGet("/__tests/link-external-login", async (
+            HttpContext context,
+            UserManager<AppUser> userManager,
+            string provider,
+            string? email,
+            string? providerKey,
+            bool? includeEmail) =>
+        {
+            if (string.IsNullOrWhiteSpace(provider))
+            {
+                return Results.BadRequest("Provider is required.");
+            }
+
+            if (context.User.Identity?.IsAuthenticated != true)
+            {
+                return Results.Unauthorized();
+            }
+
+            var userId = userManager.GetUserId(context.User);
+            if (string.IsNullOrWhiteSpace(userId))
+            {
+                return Results.Unauthorized();
+            }
+
+            var key = providerKey ?? email ?? Guid.NewGuid().ToString("N");
+            var claims = new List<Claim>
+            {
+                new(ClaimTypes.NameIdentifier, key)
+            };
+
+            var includeEmailClaim = includeEmail ?? true;
+            if (includeEmailClaim && !string.IsNullOrWhiteSpace(email))
+            {
+                claims.Add(new Claim(ClaimTypes.Email, email));
+                claims.Add(new Claim(ClaimTypes.Name, email));
+            }
+
+            var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, provider));
+            var properties = new AuthenticationProperties();
+            properties.Items["LoginProvider"] = provider;
+            const string externalXsrfKey = "XsrfId";
+            properties.Items[externalXsrfKey] = userId;
+
+            var redirectUrl = QueryHelpers.AddQueryString(
+                "/Account/Manage/ExternalLogins",
+                new Dictionary<string, string?>
+                {
+                    ["Action"] = "LinkLoginCallback"
+                });
+            properties.RedirectUri = redirectUrl;
+
+            await context.SignInAsync(IdentityConstants.ExternalScheme, principal, properties);
+            return Results.Redirect(redirectUrl);
+        });
 }
 
 static string BuildSitemapXml(HttpContext context, string[] sitemapRoutes)

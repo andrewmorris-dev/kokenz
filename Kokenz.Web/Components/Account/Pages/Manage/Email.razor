@@ -1,0 +1,140 @@
+@page "/Account/Manage/Email"
+
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Identity
+@using Kokenz.Web.Client.Services
+@using Kokenz.Web.Modules.Auth.Data
+
+@inject UserManager<AppUser> UserManager
+@inject IManageEmailPageService ManageEmailPageService
+@inject NavigationManager NavigationManager
+@inject IdentityRedirectManager RedirectManager
+
+<PageTitle>Manage email</PageTitle>
+
+<div class="bg-white border-radius-6px box-shadow-extra-large p-6">
+    <h3 class="mb-20px fs-24 text-dark-gray fw-600">Manage email</h3>
+    <StatusMessage Message="@message"/>
+    <form @onsubmit="OnSendEmailVerificationAsync" @formname="send-verification" id="send-verification-form" method="post">
+        <AntiforgeryToken/>
+    </form>
+    <EditForm Model="Input" FormName="change-email" OnValidSubmit="OnValidSubmitAsync" method="post">
+        <AntiforgeryToken/>
+        <DataAnnotationsValidator/>
+        <ValidationSummary class="text-red fs-13 mb-20px" role="alert"/>
+        <div class="row">
+            <div class="col-xl-7">
+                @if (isEmailConfirmed)
+                {
+                    <div class="mb-20px">
+                        <label for="email" class="d-block fs-14 text-dark-gray fw-600 mb-10px">Email</label>
+                        <div class="d-flex flex-column flex-sm-row align-items-sm-center gap-10px">
+                            <input type="text" value="@email" id="email" class="form-control input-medium border-color-extra-medium-gray bg-transparent" placeholder="Enter your email" disabled/>
+                            <span class="text-green fs-13 fw-600">Verified</span>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="mb-20px">
+                        <label for="email" class="d-block fs-14 text-dark-gray fw-600 mb-10px">Email</label>
+                        <input type="text" value="@email" id="email" class="form-control input-medium border-color-extra-medium-gray bg-transparent" placeholder="Enter your email" disabled/>
+                        <button type="submit" class="btn btn-link text-dark-gray text-decoration-line-bottom mt-10px p-0" form="send-verification-form">Send verification email</button>
+                    </div>
+                }
+                <div class="mb-25px">
+                    <label for="Input.NewEmail" class="d-block fs-14 text-dark-gray fw-600 mb-10px">New email</label>
+                    <InputText @bind-Value="Input.NewEmail" id="Input.NewEmail" class="form-control input-medium border-color-extra-medium-gray bg-transparent" autocomplete="email" aria-required="true" placeholder="Enter a new email"/>
+                    <ValidationMessage For="() => Input.NewEmail" class="text-red fs-13 mt-5px d-block"/>
+                </div>
+                <button type="submit" class="btn btn-medium btn-base-color btn-box-shadow btn-round-edge">Change email</button>
+            </div>
+        </div>
+    </EditForm>
+</div>
+
+@code {
+    private string? message;
+    private AppUser? user;
+    private string? email;
+    private bool isEmailConfirmed;
+
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm(FormName = "change-email")]
+    private InputModel Input { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+
+        user = await UserManager.GetUserAsync(HttpContext.User);
+        if (user is null)
+        {
+            RedirectManager.RedirectToInvalidUser(UserManager, HttpContext);
+            return;
+        }
+
+        email = await UserManager.GetEmailAsync(user);
+        isEmailConfirmed = await UserManager.IsEmailConfirmedAsync(user);
+
+        Input.NewEmail ??= email;
+    }
+
+    private async Task OnValidSubmitAsync()
+    {
+        if (Input.NewEmail is null || Input.NewEmail == email)
+        {
+            message = "Your email is unchanged.";
+            return;
+        }
+
+        if (user is null)
+        {
+            RedirectManager.RedirectToInvalidUser(UserManager, HttpContext);
+            return;
+        }
+
+        var result = await ManageEmailPageService.SendChangeAsync(
+            Input.NewEmail,
+            NavigationManager.BaseUri,
+            CancellationToken.None);
+
+        message = result.IsSuccess
+            ? result.Value?.Message
+            : result.Problem?.Detail ?? result.Problem?.Title ?? "Unable to send change email confirmation.";
+    }
+
+    private async Task OnSendEmailVerificationAsync()
+    {
+        if (email is null)
+        {
+            return;
+        }
+
+        if (user is null)
+        {
+            RedirectManager.RedirectToInvalidUser(UserManager, HttpContext);
+            return;
+        }
+
+        var result = await ManageEmailPageService.SendVerificationAsync(
+            email,
+            NavigationManager.BaseUri,
+            CancellationToken.None);
+
+        message = result.IsSuccess
+            ? result.Value?.Message
+            : result.Problem?.Detail ?? result.Problem?.Title ?? "Unable to send verification email.";
+    }
+
+    private sealed class InputModel
+    {
+        [Required]
+        [EmailAddress]
+        [Display(Name = "New email")]
+        public string? NewEmail { get; set; }
+    }
+
+}
+

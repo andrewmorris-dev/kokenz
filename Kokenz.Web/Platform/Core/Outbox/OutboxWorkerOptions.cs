@@ -11,4 +11,7 @@ public sealed class OutboxWorkerOptions
     public int PollSeconds { get; init; } = 5;
     public int LockSeconds { get; init; } = 30;
     public int MaxAttempts { get; init; } = 5;
+    public int RetryBaseSeconds { get; init; } = 5;
+    public int RetryMaxSeconds { get; init; } = 3600;
+    public int RetryJitterSeconds { get; init; } = 2;
 }

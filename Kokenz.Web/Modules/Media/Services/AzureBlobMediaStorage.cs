@@ -137,9 +137,11 @@ public sealed class AzureBlobMediaStorage : IMediaStorage
     private static string BuildBlobName(Guid id, string fileName)
     {
         var extension = Path.GetExtension(fileName);
-        return IsSafeExtension(extension)
+        var blobName = IsSafeExtension(extension)
             ? string.Concat(id.ToString("N"), extension.ToLowerInvariant())
             : id.ToString("N");
+
+        return $"{MediaOptions.BlobPrefix}/{blobName}";
     }
 
     private static bool IsSafeExtension(string? extension)

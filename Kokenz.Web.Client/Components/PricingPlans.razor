@@ -1,3 +1,5 @@
+@using Kokenz.Web.Client.Models.Pricing
+
 @{
     var visiblePlans = _visiblePlans;
 }
@@ -35,7 +37,10 @@
                                     <div class="offer d-inline-block border border-color-light-medium-gray fw-600 text-dark-gray text-uppercase border-radius-30px ps-20px pe-20px fs-12 lh-26 xs-mb-20px">@plan.OfferLabel</div>
                                     <div class="col ms-auto text-end mx-auto">
                                         <h5 class="fw-700 text-dark-gray d-inline-block align-middle mb-0">@GetPlanPrice(plan)</h5>
-                                        <span class="d-inline-block align-middle ms-10px opacity-7">@GetPlanPriceSuffix(plan)</span>
+                                        @if (ShouldShowNavPriceSuffix(plan))
+                                        {
+                                            <span class="d-inline-block align-middle ms-10px opacity-7">Per month</span>
+                                        }
                                     </div>
                                 </div>
                             </a>
@@ -84,8 +89,15 @@
                                     }
                                 </ul>
                                 <div class="d-block bg-gradient-very-light-gray pt-25px pb-25px ps-45px pe-45px sm-ps-25px sm-pe-25px border-radius-8px">
-                                    <a href="/pricing#newsletter" class="btn btn-medium btn-rounded btn-dark-gray btn-box-shadow fw-700 sm-mb-10px">Get updates</a>
-                                    <span class="fs-15 ms-15px d-inline-block">@plan.OfferNote</span>
+                                    <div class="d-flex flex-wrap align-items-center mb-10px">
+                                        <NavLink href="@GetSignupHref(plan)"
+                                                 class="btn btn-medium btn-rounded btn-base-color btn-box-shadow fw-700 me-10px mb-10px"
+                                                 data-blazor-navigate="false">
+                                            @GetPlanCtaLabel(plan)
+                                        </NavLink>
+                                        <a href="/pricing#newsletter" class="btn btn-medium btn-rounded btn-dark-gray btn-box-shadow fw-700 mb-10px">Get updates</a>
+                                    </div>
+                                    <span class="fs-15 d-inline-block">@plan.OfferNote</span>
                                 </div>
                             </div>
                             <span class="position-absolute top-25px right-25px bg-white border border-1 border-color-extra-medium-gray box-shadow-large fw-800 text-dark-gray text-uppercase border-radius-3px ps-15px pe-15px fs-12 xs-right-10px xs-top-10px">@plan.Badge</span>
@@ -104,105 +116,75 @@
 </section>
 
 @code {
-    private int _selectedIndex;
-    private IReadOnlyList<PricingPlan> _visiblePlans = [];
+    [Parameter] public IReadOnlyList<PricingPlanViewModel> Plans { get; set; } = [];
+    [Parameter] public bool UseActivationFlow { get; set; }
+    [Parameter] public Guid? ActivationIntentId { get; set; }
+    [Parameter] public string? ActivationEmail { get; set; }
+    [Parameter] public string? ActivationReturnUrl { get; set; }
+
+    private int _selectedIndex = -1;
+    private IReadOnlyList<PricingPlanViewModel> _visiblePlans = [];
     private readonly Dictionary<string, string> _billingSelections = new();
-    private static readonly PricingOption MissingPricingOption = new("unavailable", "Unavailable", "TBD", string.Empty);
+    private string? _sharedBillingOption = "annual";
+    private static readonly PricingOptionViewModel MissingPricingOption = new(
+        "unavailable",
+        "Unavailable",
+        "TBD",
+        string.Empty,
+        null);
 
-    private IReadOnlyList<PricingPlan> Plans { get; } = new List<PricingPlan>
+    protected override void OnParametersSet()
     {
-        new(
-            "tab_free",
-            "Free",
-            "Start here",
-            "Free for one-child households",
-            "Free",
-            "No credit card. Upgrade later if you need more.",
-            true,
-            [
-                new PricingOption("free", "Free", "$0", "Free")
-            ],
-            [
-                new PlanFeature("1 household + 1 child profile", true),
-                new PlanFeature("Create chores with token values", true),
-                new PlanFeature("Create goals + request redemptions", true),
-                new PlanFeature("Parent approve/reject redemptions", true),
-                new PlanFeature("Ledger-based balance (audit trail)", true),
-                new PlanFeature("Premium templates (not included)", false)
-            ]),
-        new(
-            "tab_family",
-            "Family",
-            "Planned",
-            "Family plan (in development)",
-            "Family",
-            "Subscribe for launch and pricing updates.",
-            true,
-            [
-                new PricingOption("monthly", "Monthly", "TBD", "Per month"),
-                new PricingOption("annual", "Annual", "TBD", "Billed annually")
-            ],
-            [
-                new PlanFeature("Everything in Free", true),
-                new PlanFeature("Multiple child profiles (planned)", true),
-                new PlanFeature("Recurring chores / routines (planned)", true),
-                new PlanFeature("Co-parenting / multiple adults (planned)", true),
-                new PlanFeature("Longer history (planned)", true),
-                new PlanFeature("Premium templates (5 included, add-ons planned)", true),
-                new PlanFeature("AI Assistant (planned)", false)
-            ]),
-        new(
-            "tab_family_plus",
-            "Family Plus",
-            "Planned",
-            "Family Plus (planned)",
-            "Family Plus",
-            "Subscribe for launch, pricing, and AI Assistant updates.",
-            true,
-            [
-                new PricingOption("monthly", "Monthly", "TBD", "Per month"),
-                new PricingOption("annual", "Annual", "TBD", "Billed annually")
-            ],
-            [
-                new PlanFeature("Everything in Family (as delivered)", true),
-                new PlanFeature("AI Assistant (planned, fair-use limits apply)", true),
-                new PlanFeature("Advanced routines (planned)", true),
-                new PlanFeature("Extended history + monthly summaries (planned)", true),
-                new PlanFeature("Premium templates (10 included, add-ons planned)", true),
-                new PlanFeature("Expanded caregiver roles + permissions (planned)", true)
-            ]),
-        new(
-            "tab_founders",
-            "Founders",
-            "Limited",
-            "Founders Lifetime (limited)",
-            "Founders",
-            "Limited-time lifetime upgrade. Details will be shared with subscribers.",
-            true,
-            [
-                new PricingOption("one_time", "One-time", "TBD", "One-time")
-            ],
-            [
-                new PlanFeature("Everything in Family Plus (as delivered)", true),
-                new PlanFeature("Lifetime access to core premium features", true),
-                new PlanFeature("Priority updates", true),
-                new PlanFeature("Founders badge + perks", true),
-                new PlanFeature("Direct feedback channel", true),
-                new PlanFeature("No kid-facing commercialization", true)
-            ])
-    };
+        var resolvedPlans = Plans is { Count: > 0 } ? Plans : PricingPlanPresenter.ForPricing(null);
+        _visiblePlans = resolvedPlans.Where(plan => plan.IsVisible).ToList();
 
-    protected override void OnInitialized()
-    {
-        _visiblePlans = Plans.Where(plan => plan.IsVisible).ToList();
-        _selectedIndex = _visiblePlans.Count > 0 ? 0 : -1;
-
-        foreach (var plan in Plans)
+        if (_visiblePlans.Count == 0)
         {
-            if (plan.PricingOptions.Count > 0)
+            _selectedIndex = -1;
+            _billingSelections.Clear();
+            return;
+        }
+
+        if (_selectedIndex < 0 || _selectedIndex >= _visiblePlans.Count)
+        {
+            _selectedIndex = 0;
+        }
+
+        var validPlanIds = new HashSet<string>(_visiblePlans.Select(plan => plan.Id));
+        var keysToRemove = _billingSelections.Keys.Where(key => !validPlanIds.Contains(key)).ToArray();
+        foreach (var key in keysToRemove)
+        {
+            _billingSelections.Remove(key);
+        }
+
+        foreach (var plan in _visiblePlans)
+        {
+            if (plan.PricingOptions.Count == 0)
             {
-                _billingSelections[plan.Id] = plan.PricingOptions[0].Id;
+                continue;
             }
+
+            if (!string.IsNullOrWhiteSpace(_sharedBillingOption))
+            {
+                var sharedOption = plan.PricingOptions.FirstOrDefault(option =>
+                    string.Equals(option.Id, _sharedBillingOption, StringComparison.OrdinalIgnoreCase));
+                if (sharedOption is not null)
+                {
+                    _billingSelections[plan.Id] = sharedOption.Id;
+                    continue;
+                }
+            }
+
+            if (_billingSelections.TryGetValue(plan.Id, out var selectedId))
+            {
+                var stillExists = plan.PricingOptions.Any(option => option.Id == selectedId);
+                if (stillExists)
+                {
+                    continue;
+                }
+            }
+
+            _billingSelections[plan.Id] = plan.PricingOptions[0].Id;
         }
     }
 
@@ -243,7 +225,7 @@
             ? "feather icon-feather-check fs-20 text-green me-10px"
             : "feather icon-feather-x fs-20 text-red me-10px";
 
-    private PricingOption GetSelectedPricingOption(PricingPlan plan)
+    private PricingOptionViewModel GetSelectedPricingOption(PricingPlanViewModel plan)
     {
         if (plan.PricingOptions.Count == 0)
         {
@@ -262,39 +244,87 @@
         return plan.PricingOptions[0];
     }
 
-    private string GetPlanPrice(PricingPlan plan) => GetSelectedPricingOption(plan).Price;
+    private string GetPlanPrice(PricingPlanViewModel plan) => GetSelectedPricingOption(plan).Price;
 
-    private string GetPlanPriceSuffix(PricingPlan plan) => GetSelectedPricingOption(plan).PriceSuffix;
+    private string GetPlanPriceSuffix(PricingPlanViewModel plan) => GetSelectedPricingOption(plan).PriceSuffix;
 
-    private bool IsBillingSelected(PricingPlan plan, string optionId)
+    private static bool ShouldShowNavPriceSuffix(PricingPlanViewModel plan)
+        => plan.PricingOptions.Any(option => string.Equals(option.Id, "monthly", StringComparison.OrdinalIgnoreCase));
+
+    private string GetSignupHref(PricingPlanViewModel plan)
+    {
+        var option = GetSelectedPricingOption(plan);
+        var planKey = Uri.EscapeDataString(plan.Key);
+        var interval = Uri.EscapeDataString(option.Id);
+        if (!UseActivationFlow)
+        {
+            return $"/Account/Register?plan={planKey}&interval={interval}";
+        }
+
+        var query = new List<string>
+        {
+            $"plan={planKey}",
+            $"interval={interval}"
+        };
+
+        if (option.PriceId.HasValue)
+        {
+            query.Add($"priceId={Uri.EscapeDataString(option.PriceId.Value.ToString("D"))}");
+        }
+
+        if (ActivationIntentId.HasValue)
+        {
+            query.Add($"intent={Uri.EscapeDataString(ActivationIntentId.Value.ToString("D"))}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(ActivationEmail))
+        {
+            query.Add($"email={Uri.EscapeDataString(ActivationEmail)}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(ActivationReturnUrl))
+        {
+            query.Add($"returnUrl={Uri.EscapeDataString(ActivationReturnUrl)}");
+        }
+
+        return $"/Account/Activate?{string.Join("&", query)}";
+    }
+
+    private static string GetPlanCtaLabel(PricingPlanViewModel plan)
+        => plan.Key.ToLowerInvariant() switch
+        {
+            "free" => "Start free",
+            "lifetime" => "Get lifetime",
+            _ => "Choose plan"
+        };
+
+    private bool IsBillingSelected(PricingPlanViewModel plan, string optionId)
         => _billingSelections.TryGetValue(plan.Id, out var selectedId) && selectedId == optionId;
 
-    private string GetBillingButtonClass(PricingPlan plan, string optionId)
+    private string GetBillingButtonClass(PricingPlanViewModel plan, string optionId)
         => IsBillingSelected(plan, optionId)
             ? "btn btn-very-small btn-dark-gray fw-600 border-0"
             : "btn btn-very-small btn-transparent-dark-gray fw-600 border-0";
 
     private void SelectBillingOption(string planId, string optionId)
     {
-        _billingSelections[planId] = optionId;
+        if (string.IsNullOrWhiteSpace(optionId))
+        {
+            return;
+        }
+
+        _sharedBillingOption = optionId;
+
+        foreach (var plan in _visiblePlans)
+        {
+            var matchingOption = plan.PricingOptions.FirstOrDefault(option =>
+                string.Equals(option.Id, optionId, StringComparison.OrdinalIgnoreCase));
+            if (matchingOption is null)
+            {
+                continue;
+            }
+
+            _billingSelections[plan.Id] = matchingOption.Id;
+        }
     }
-
-    private sealed record PlanFeature(string Text, bool Included);
-
-    private sealed record PricingOption(
-        string Id,
-        string Label,
-        string Price,
-        string PriceSuffix);
-
-    private sealed record PricingPlan(
-        string Id,
-        string Name,
-        string OfferLabel,
-        string Heading,
-        string Badge,
-        string OfferNote,
-        bool IsVisible,
-        IReadOnlyList<PricingOption> PricingOptions,
-        IReadOnlyList<PlanFeature> Features);
 }

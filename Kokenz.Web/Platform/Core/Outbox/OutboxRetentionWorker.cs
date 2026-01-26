@@ -19,7 +19,10 @@ public sealed class OutboxRetentionWorker(
     {
         if (!_options.Enabled)
         {
-            logger.LogInformation("Outbox retention worker is disabled.");
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation("Outbox retention worker is disabled.");
+            }
             return;
         }
 
@@ -47,7 +50,10 @@ public sealed class OutboxRetentionWorker(
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "Outbox retention worker encountered an error.");
+                if (logger.IsEnabled(LogLevel.Error))
+                {
+                    logger.LogError(OutboxLogEvents.RetentionError, ex, "Outbox retention worker encountered an error.");
+                }
             }
 
             await Task.Delay(pollDelay, stoppingToken).ConfigureAwait(false);

@@ -1,3 +1,4 @@
+using Duende.IdentityServer.EntityFramework.DbContexts;
 using Kokenz.Web.Modules.Gateway.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,22 +9,34 @@ internal static class DatabaseInitializer
     public static async Task EnsureReadyAsync(IServiceProvider serviceProvider, ILogger logger, CancellationToken stoppingToken)
     {
         using var scope = serviceProvider.CreateScope();
-        await using var db = scope.ServiceProvider.GetRequiredService<AppDb>();
+        await using var appDb = scope.ServiceProvider.GetRequiredService<AppDb>();
+        var contexts = new List<(DbContext Context, string Name)>
+        {
+            (appDb, nameof(AppDb))
+        };
 
-        const string contextName = nameof(AppDb);
+        var persistedGrantDb = scope.ServiceProvider.GetService<PersistedGrantDbContext>();
+        if (persistedGrantDb is not null)
+        {
+            contexts.Add((persistedGrantDb, nameof(PersistedGrantDbContext)));
+        }
 
+        var contextNames = string.Join(", ", contexts.Select(context => context.Name));
         if (logger.IsEnabled(LogLevel.Information))
         {
-            logger.LogInformation("Ensuring database availability for {Context}...", contextName);
+            logger.LogInformation("Ensuring database availability for {Context}...", contextNames);
         }
 
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                if (await db.Database.CanConnectAsync(stoppingToken))
+                if (await appDb.Database.CanConnectAsync(stoppingToken))
                 {
-                    await ApplySchemaAsync(db, logger, stoppingToken);
+                    foreach (var (context, name) in contexts)
+                    {
+                        await ApplySchemaAsync(context, name, logger, stoppingToken);
+                    }
                     return;
                 }
             }
@@ -31,7 +44,7 @@ internal static class DatabaseInitializer
             {
                 if (logger.IsEnabled(LogLevel.Debug))
                 {
-                    logger.LogDebug(ex, "Database connectivity probe failed for {Context}.", contextName);
+                    logger.LogDebug(ex, "Database connectivity probe failed for {Context}.", contextNames);
                 }
             }
 
@@ -39,9 +52,8 @@ internal static class DatabaseInitializer
         }
     }
 
-    private static async Task ApplySchemaAsync(AppDb db, ILogger logger, CancellationToken stoppingToken)
+    private static async Task ApplySchemaAsync(DbContext db, string contextName, ILogger logger, CancellationToken stoppingToken)
     {
-        const string contextName = nameof(AppDb);
         var migrations = db.Database.GetMigrations();
 
         if (migrations.Any())

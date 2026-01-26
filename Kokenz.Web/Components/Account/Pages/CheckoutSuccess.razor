@@ -1,0 +1,141 @@
+@page "/account/checkout/success"
+@rendermode InteractiveAuto
+
+@using Kokenz.Web.Client.Services
+
+@inject ISignupCheckoutService CheckoutService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Checkout complete</PageTitle>
+
+<section class="account-shell">
+    <div class="container">
+        <div class="row g-4 justify-content-center">
+            <div class="col-lg-7 col-md-10">
+                <div class="bg-white border-radius-6px box-shadow-extra-large p-6" data-anime='{ "translateY": [0, 0], "opacity": [0,1], "duration": 600, "delay":100, "staggervalue": 150, "easing": "easeOutQuad" }'>
+                    @if (ShowProcessing)
+                    {
+                        <span class="fs-26 xs-fs-24 alt-font fw-600 text-dark-gray mb-15px d-block">Processing payment</span>
+                        <div class="bg-very-light-gray border-radius-6px p-20px mb-20px">
+                            <p class="mb-0 fs-14 text-medium-gray">Hold tight while we confirm your Stripe checkout.</p>
+                        </div>
+                    }
+                    else if (_hasError)
+                    {
+                        <span class="fs-26 xs-fs-24 alt-font fw-600 text-dark-gray mb-15px d-block">We couldn’t verify checkout</span>
+                        <div class="bg-very-light-gray border-radius-6px p-20px mb-20px">
+                            <p class="mb-0 fs-14 text-medium-gray">@_errorMessage</p>
+                        </div>
+                        <a class="btn btn-medium btn-round-edge btn-base-color btn-box-shadow w-100 text-transform-none"
+                           href="@ActivationUrl">
+                            Return to activation
+                        </a>
+                    }
+                    else
+                    {
+                        <span class="fs-26 xs-fs-24 alt-font fw-600 text-dark-gray mb-15px d-block">Payment confirmed</span>
+                        <div class="bg-very-light-gray border-radius-6px p-20px mb-20px">
+                            <p class="mb-0 fs-14 text-medium-gray">
+                                Your subscription is active. We are signing you in now.
+                            </p>
+                        </div>
+                        <a class="btn btn-medium btn-round-edge btn-base-color btn-box-shadow w-100 text-transform-none"
+                           href="@CheckoutCompleteUrl"
+                           @onclick="NavigateToCheckoutComplete"
+                           @onclick:preventDefault="true">
+                            Continue to sign in
+                        </a>
+                        <p class="fs-13 text-medium-gray mt-10px mb-0">
+                            If you are not redirected automatically, use the button above.
+                        </p>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "session_id")] private string? SessionId { get; set; }
+    [SupplyParameterFromQuery(Name = "intent")] private string? IntentQuery { get; set; }
+    [SupplyParameterFromQuery] private string? Email { get; set; }
+    [SupplyParameterFromQuery(Name = "plan")] private string? PlanQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "interval")] private string? IntervalQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "returnUrl")] private string? ReturnUrl { get; set; }
+
+    private bool _isLoading = true;
+    private bool _hasError;
+    private string? _errorMessage;
+    private bool _sessionRequested;
+    private bool _autoRedirectStarted;
+
+    private string ActivationUrl => NavigationManager.GetUriWithQueryParameters(
+        "/Account/Activate",
+        new Dictionary<string, object?>
+        {
+            ["intent"] = IntentQuery,
+            ["email"] = Email,
+            ["plan"] = PlanQuery,
+            ["interval"] = IntervalQuery,
+            ["returnUrl"] = ReturnUrl
+        });
+
+    private string CheckoutCompleteUrl => NavigationManager.GetUriWithQueryParameters(
+        "/Account/CheckoutComplete",
+        new Dictionary<string, object?>
+        {
+            ["session_id"] = SessionId,
+            ["returnUrl"] = ReturnUrl
+        });
+
+    private bool ShowProcessing => _isLoading || RendererInfo?.IsInteractive != true;
+
+    private void NavigateToCheckoutComplete()
+        => NavigationManager.NavigateTo(CheckoutCompleteUrl, forceLoad: true);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!RendererInfo.IsInteractive || _sessionRequested)
+        {
+            return;
+        }
+
+        _sessionRequested = true;
+
+        if (string.IsNullOrWhiteSpace(SessionId))
+        {
+            _hasError = true;
+            _errorMessage = "Stripe did not return a valid checkout session id.";
+            _isLoading = false;
+            StateHasChanged();
+            return;
+        }
+
+        var result = await CheckoutService.GetSessionAsync(SessionId, CancellationToken.None);
+        if (!result.IsSuccess || result.Value is null)
+        {
+            _hasError = true;
+            _errorMessage = result.Problem?.Detail ?? "We couldn't confirm your payment yet.";
+        }
+
+        _isLoading = false;
+        StateHasChanged();
+
+        if (!_hasError)
+        {
+            await StartAutoRedirectAsync();
+        }
+    }
+
+    private async Task StartAutoRedirectAsync()
+    {
+        if (_autoRedirectStarted)
+        {
+            return;
+        }
+
+        _autoRedirectStarted = true;
+        await Task.Delay(800);
+        NavigationManager.NavigateTo(CheckoutCompleteUrl, forceLoad: true);
+    }
+}

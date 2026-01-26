@@ -1,0 +1,20 @@
+using Kokenz.Web.Platform.Core.Eventing;
+using Kokenz.Web.Platform.Core.Outbox;
+using DomainDefaultPlanChanged = Kokenz.Web.Modules.Billing.Domain.Events.DefaultPlanChanged;
+using SharedDefaultPlanChanged = Kokenz.Web.Shared.Billing.Plans.Events.DefaultPlanChanged;
+
+namespace Kokenz.Web.Modules.Billing.App.Plans.Events;
+
+public sealed class DefaultPlanChanged(IOutboxQueue outbox) : IEventHandler<DomainDefaultPlanChanged>
+{
+    public Task Handle(DomainDefaultPlanChanged domainEvent, CancellationToken cancellationToken)
+    {
+        var integrationEvent = new SharedDefaultPlanChanged(
+            domainEvent.PreviousPlanId,
+            domainEvent.NewPlanId,
+            domainEvent.DateOccurred);
+
+        outbox.Enqueue(integrationEvent, domainEvent.EventId.ToString("N"));
+        return Task.CompletedTask;
+    }
+}

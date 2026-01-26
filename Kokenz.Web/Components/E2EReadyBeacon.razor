@@ -1,0 +1,38 @@
+@implements IDisposable
+
+<div id="e2e-ready"
+     data-e2e-ready="true"
+     data-mode="server"
+     data-path="@path"
+     data-ts="@timestamp"
+     hidden></div>
+
+@code {
+    [Inject] private NavigationManager Navigation { get; set; } = default!;
+
+    private string path = string.Empty;
+    private long timestamp;
+
+    protected override void OnInitialized()
+    {
+        UpdateBeacon(Navigation.Uri);
+        Navigation.LocationChanged += OnLocationChanged;
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs args)
+    {
+        UpdateBeacon(args.Location);
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void UpdateBeacon(string location)
+    {
+        path = Navigation.ToBaseRelativePath(location);
+        timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+    }
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= OnLocationChanged;
+    }
+}

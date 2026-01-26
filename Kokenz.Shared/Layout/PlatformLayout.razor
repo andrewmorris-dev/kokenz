@@ -1,0 +1,14 @@
+@inherits LayoutComponentBase
+@using Kokenz.Shared.Services
+@inject IFormFactor FormFactor
+@inject IUiLayoutResolver LayoutResolver
+
+<LayoutView Layout="ResolvedLayout">
+    @Body
+</LayoutView>
+
+@code {
+    private Type ResolvedLayout => FormFactor.IsWebHost()
+        ? LayoutResolver.WebLayout
+        : LayoutResolver.AppLayout;
+}

@@ -6,35 +6,85 @@
         <div class="container-fluid">
             <div class="col-auto me-auto">
                 <NavLink class="navbar-brand" href="/" Match="NavLinkMatch.All" @onclick="CloseMenu">
-                    <img src="crafto/images/demo-application-logo-white.png" data-at2x="crafto/images/demo-application-logo-white@@2x.png" alt="Kokenz" class="default-logo">
-                    <img src="crafto/images/demo-application-logo-black.png" data-at2x="crafto/images/demo-application-logo-black@@2x.png" alt="Kokenz" class="alt-logo">
-                    <img src="crafto/images/demo-application-logo-black.png" data-at2x="crafto/images/demo-application-logo-black@@2x.png" alt="Kokenz" class="mobile-logo">
+                    <img src="@DefaultLogo" data-at2x="@DefaultLogo2x" alt="Kokenz" class="default-logo">
+                    <img src="@AltLogo" data-at2x="@AltLogo2x" alt="Kokenz" class="alt-logo">
+                    <img src="@MobileLogo" data-at2x="@MobileLogo2x" alt="Kokenz" class="mobile-logo">
                 </NavLink>
             </div>
-            <div class="col-auto menu-order position-static">
-                <button class="navbar-toggler float-start" type="button" @onclick="ToggleMenu" aria-controls="navbarNav" aria-expanded="@isMenuOpen" aria-label="Toggle navigation">
-                    <span class="navbar-toggler-line"></span>
-                    <span class="navbar-toggler-line"></span>
-                    <span class="navbar-toggler-line"></span>
-                    <span class="navbar-toggler-line"></span>
-                </button>
-                <div class="@NavClass" id="navbarNav">
-                    <ul class="navbar-nav">
-                        <li class="nav-item"><NavLink class="nav-link" href="/" Match="NavLinkMatch.All" @onclick="CloseMenu">Home</NavLink></li>
-                        <li class="nav-item"><NavLink class="nav-link" href="/about" @onclick="CloseMenu">About</NavLink></li>
-                        <li class="nav-item"><NavLink class="nav-link" href="/features" @onclick="CloseMenu">Features</NavLink></li>
-                        <li class="nav-item"><NavLink class="nav-link" href="/how-it-works" @onclick="CloseMenu">How it works</NavLink></li>
-                        <li class="nav-item"><NavLink class="nav-link" href="/reviews" @onclick="CloseMenu">Reviews</NavLink></li>
-                        <li class="nav-item"><NavLink class="nav-link" href="/pricing" @onclick="CloseMenu">Pricing</NavLink></li>
-                    </ul>
-                </div>
-            </div>
+            @if (!IsAccountRoute)
+            {
+                @PromoNav
+            }
+            else
+            {
+                <AuthorizeView>
+                    <Authorized>
+                        <div class="col-auto menu-order position-static d-lg-none">
+                            <button class="navbar-toggler float-start"
+                                    type="button"
+                                    data-menu-toggle="account"
+                                    data-menu-target="#navbarNav"
+                                    @onclick="ToggleMenu"
+                                    aria-controls="navbarNav"
+                                    aria-expanded="@isMenuOpen"
+                                    aria-label="Toggle navigation">
+                                <span class="navbar-toggler-line"></span>
+                                <span class="navbar-toggler-line"></span>
+                                <span class="navbar-toggler-line"></span>
+                                <span class="navbar-toggler-line"></span>
+                            </button>
+                            <div class="@NavClass" id="navbarNav">
+                                <ul class="navbar-nav">
+                                    <li class="nav-item">
+                                    <NavLink class="nav-link" href="/Account/Manage" Match="NavLinkMatch.All" @onclick="CloseMenu" data-blazor-navigate="false">Profile</NavLink>
+                                    </li>
+                                    <li class="nav-item">
+                                    <NavLink class="nav-link" href="/Account/Manage/Email" @onclick="CloseMenu" data-blazor-navigate="false">Email</NavLink>
+                                    </li>
+                                    <li class="nav-item">
+                                    <NavLink class="nav-link" href="/Account/Manage/ChangePassword" @onclick="CloseMenu" data-blazor-navigate="false">Password</NavLink>
+                                    </li>
+                                    <li class="nav-item">
+                                    <NavLink class="nav-link" href="/Account/Manage/ExternalLogins" @onclick="CloseMenu" data-blazor-navigate="false">External logins</NavLink>
+                                    </li>
+                                    <li class="nav-item">
+                                    <NavLink class="nav-link" href="/Account/Manage/TwoFactorAuthentication" @onclick="CloseMenu" data-blazor-navigate="false">Two-factor authentication</NavLink>
+                                    </li>
+                                    <li class="nav-item">
+                                    <NavLink class="nav-link" href="/Account/Manage/Passkeys" @onclick="CloseMenu" data-blazor-navigate="false">Passkeys</NavLink>
+                                    </li>
+                                    <li class="nav-item">
+                                    <NavLink class="nav-link" href="/Account/Manage/PersonalData" @onclick="CloseMenu" data-blazor-navigate="false">Personal data</NavLink>
+                                    </li>
+                                </ul>
+                            </div>
+                        </div>
+                    </Authorized>
+                    <NotAuthorized>
+                        @PromoNav
+                    </NotAuthorized>
+                </AuthorizeView>
+            }
             <div class="col-auto col-auto xs-ps-0">
                 <div class="header-icon">
-                    <div class="header-button">
-                        <NavLink href="/download" class="btn btn-small btn-rounded with-rounded btn-box-shadow btn-dark-gray text-uppercase-inherit" @onclick="CloseMenu">Get Kokenz<span class="bg-licorice-blue text-white"><i class="feather icon-feather-arrow-right"></i></span></NavLink>
+                    <div class="header-button d-flex align-items-center gap-3">
+                        <AuthorizeView>
+                            <Authorized>
+                                <NavLink href="/Account/Manage" class="btn btn-small btn-rounded btn-dark-gray btn-box-shadow text-uppercase-inherit" @onclick="CloseMenu" data-blazor-navigate="false">
+                                    Account
+                                </NavLink>
+                                <form action="Account/Logout" method="post" class="d-inline" @key="context.User.Identity?.Name">
+                                    <AntiforgeryToken/>
+                                    <input type="hidden" name="ReturnUrl" value="Account/Login"/>
+                                    <button type="submit" class="btn btn-small btn-rounded btn-dark-gray btn-box-shadow text-uppercase-inherit" @onclick="CloseMenu">Logout</button>
+                                </form>
+                            </Authorized>
+                            <NotAuthorized>
+                                <NavLink href="/Account/Register" class="btn btn-small btn-rounded with-rounded btn-box-shadow btn-dark-gray text-uppercase-inherit" @onclick="CloseMenu" data-blazor-navigate="false">Get Kokenz<span class="bg-licorice-blue text-white"><i class="feather icon-feather-arrow-right"></i></span></NavLink>
+                            </NotAuthorized>
+                        </AuthorizeView>
                     </div>
-                </div>
+</div>
             </div>
         </div>
     </nav>
@@ -42,11 +92,57 @@
 
 @code {
     private bool isMenuOpen;
+    private string? currentUrl;
 
     private string NavClass => isMenuOpen ? "collapse navbar-collapse show" : "collapse navbar-collapse";
+    private bool IsAccountRoute => !string.IsNullOrWhiteSpace(currentUrl)
+        && currentUrl.StartsWith("Account", StringComparison.OrdinalIgnoreCase);
+    private string DefaultLogo => IsAccountRoute
+        ? "img/logo-dark.png"
+        : "img/logo-white.png";
+    private string DefaultLogo2x => IsAccountRoute
+        ? "img/logo-dark@2x.png"
+        : "img/logo-white@2x.png";
+    private string AltLogo => "img/logo-dark.png";
+    private string AltLogo2x => "img/logo-dark@2x.png";
+    private string MobileLogo => "img/logo-dark.png";
+    private string MobileLogo2x => "img/logo-dark@2x.png";
+    private RenderFragment PromoNav => @<div class="col-auto menu-order position-static">
+        <button class="navbar-toggler float-start"
+                type="button"
+                data-menu-toggle="main"
+                data-menu-target="#navbarNav"
+                @onclick="ToggleMenu"
+                aria-controls="navbarNav"
+                aria-expanded="@isMenuOpen"
+                aria-label="Toggle navigation">
+            <span class="navbar-toggler-line"></span>
+            <span class="navbar-toggler-line"></span>
+            <span class="navbar-toggler-line"></span>
+            <span class="navbar-toggler-line"></span>
+        </button>
+        <div class="@NavClass" id="navbarNav">
+            <ul class="navbar-nav">
+                <li class="nav-item"><NavLink class="nav-link" href="/" Match="NavLinkMatch.All" @onclick="CloseMenu">Home</NavLink></li>
+                <li class="nav-item"><NavLink class="nav-link" href="/about" @onclick="CloseMenu">About</NavLink></li>
+                <li class="nav-item"><NavLink class="nav-link" href="/features" @onclick="CloseMenu">Features</NavLink></li>
+                <li class="nav-item"><NavLink class="nav-link" href="/how-it-works" @onclick="CloseMenu">How it works</NavLink></li>
+                <li class="nav-item"><NavLink class="nav-link" href="/reviews" @onclick="CloseMenu">Reviews</NavLink></li>
+                <li class="nav-item"><NavLink class="nav-link" href="/pricing" @onclick="CloseMenu">Pricing</NavLink></li>
+                <AuthorizeView>
+                    <NotAuthorized>
+                        <li class="nav-item">
+                            <NavLink class="nav-link" href="/Account/Login" @onclick="CloseMenu" data-blazor-navigate="false">Sign in</NavLink>
+                        </li>
+                    </NotAuthorized>
+                </AuthorizeView>
+            </ul>
+        </div>
+    </div>;
 
     protected override void OnInitialized()
     {
+        currentUrl = Navigation.ToBaseRelativePath(Navigation.Uri);
         Navigation.LocationChanged += OnLocationChanged;
     }
 
@@ -57,6 +153,7 @@
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs args)
     {
+        currentUrl = Navigation.ToBaseRelativePath(args.Location);
         CloseMenu();
         _ = InvokeAsync(StateHasChanged);
     }

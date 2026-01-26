@@ -1,0 +1,12 @@
+@inject NavigationManager NavigationManager
+
+@code {
+    [Parameter] public string? ReturnUrl { get; set; }
+
+    protected override void OnInitialized()
+    {
+        var returnUrl = ReturnUrl ?? NavigationManager.Uri;
+        var encodedReturnUrl = Uri.EscapeDataString(returnUrl);
+        NavigationManager.NavigateTo($"/Account/Login?returnUrl={encodedReturnUrl}", forceLoad: true);
+    }
+}

@@ -1,5 +1,7 @@
 @page "/pricing"
 
+@inherits PricingPageComponent
+
 <SeoHead Title="Pricing | Kokenz plans"
          Description="See Kokenz pricing plans and get updates on the Family plan and Founders Lifetime offer." />
 
@@ -15,7 +17,22 @@
     </div>
 </section>
 
-<PricingPlans />
+@if (LoadProblem is not null)
+{
+    <section class="pt-0 pb-0">
+        <div class="container">
+            <div class="alert alert-warning border-radius-6px mb-35px" role="alert">
+                <strong>@LoadProblem.Title</strong> Showing default pricing for now. Please refresh or try again later.
+            </div>
+        </div>
+    </section>
+}
+
+<PricingPlans Plans="Plans"
+              UseActivationFlow="@UseActivationFlow"
+              ActivationIntentId="@ActivationIntentId"
+              ActivationEmail="@ActivationEmail"
+              ActivationReturnUrl="@ActivationReturnUrl" />
 
 <section id="newsletter" class="pt-0">
     <div class="container">
@@ -50,3 +67,14 @@
         </div>
     </div>
 </section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "intent")] private string? IntentQuery { get; set; }
+    [SupplyParameterFromQuery] private string? Email { get; set; }
+    [SupplyParameterFromQuery(Name = "returnUrl")] private string? ReturnUrl { get; set; }
+
+    private Guid? ActivationIntentId => Guid.TryParse(IntentQuery, out var parsed) ? parsed : (Guid?)null;
+    private string? ActivationEmail => Email;
+    private string? ActivationReturnUrl => ReturnUrl;
+    private bool UseActivationFlow => ActivationIntentId.HasValue || !string.IsNullOrWhiteSpace(ActivationEmail);
+}

@@ -19,9 +19,23 @@ public interface IOutboxQueue
     Task<IReadOnlyList<OutboxMessage>> ClaimBatchAsync(int batchSize, TimeSpan lockDuration, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Claims a batch of outbox messages for processing, filtered by message type.
+    /// </summary>
+    Task<IReadOnlyList<OutboxMessage>> ClaimBatchAsync(
+        int batchSize,
+        TimeSpan lockDuration,
+        IReadOnlyCollection<string>? messageTypes,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// Marks a message as processed.
     /// </summary>
     Task MarkProcessedAsync(OutboxMessage message, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Extends the lock for a message currently being processed.
+    /// </summary>
+    Task<bool> ExtendLockAsync(OutboxMessage message, DateTimeOffset unlockedOn, CancellationToken cancellationToken);
 
     /// <summary>
     /// Marks a message as failed and schedules a retry.

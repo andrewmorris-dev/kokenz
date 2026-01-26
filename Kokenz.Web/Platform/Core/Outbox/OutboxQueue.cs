@@ -60,8 +60,18 @@ public sealed class OutboxQueue(
         db.OutboxMessages.Add(message);
     }
 
+    public Task<IReadOnlyList<OutboxMessage>> ClaimBatchAsync(
+        int batchSize,
+        TimeSpan lockDuration,
+        CancellationToken cancellationToken) =>
+        ClaimBatchAsync(batchSize, lockDuration, messageTypes: null, cancellationToken);
+
     [SuppressMessage("SonarAnalyzer", "S2077", Justification = "SQL identifiers are validated against a safe allowlist.")]
-    public async Task<IReadOnlyList<OutboxMessage>> ClaimBatchAsync(int batchSize, TimeSpan lockDuration, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<OutboxMessage>> ClaimBatchAsync(
+        int batchSize,
+        TimeSpan lockDuration,
+        IReadOnlyCollection<string>? messageTypes,
+        CancellationToken cancellationToken)
     {
         if (batchSize <= 0)
         {
@@ -73,23 +83,43 @@ public sealed class OutboxQueue(
         var now = DateTimeOffset.UtcNow;
         var lockId = Guid.NewGuid().ToString("N");
         var unlockedOn = now.Add(lockDuration);
+        var normalizedTypes = NormalizeMessageTypes(messageTypes);
 
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+        var parameters = new List<object>
+        {
+            (int)OutboxStatus.Pending,
+            now,
+            (int)OutboxStatus.Processing,
+            batchSize
+        };
+
+        var filterClause = string.Empty;
+        if (normalizedTypes is { Length: > 0 })
+        {
+            var placeholders = new string[normalizedTypes.Length];
+            for (var i = 0; i < normalizedTypes.Length; i++)
+            {
+                placeholders[i] = $"@p{parameters.Count}";
+                parameters.Add(normalizedTypes[i]);
+            }
+            filterClause = $" AND \"MessageType\" IN ({string.Join(", ", placeholders)})";
+        }
 
         var sql = $"""
 SELECT * FROM {qualifiedTable}
 WHERE (
-    "Status" = @p0 AND "NextAttemptOn" <= @p1 AND ("UnlockedOn" IS NULL OR "UnlockedOn" < @p1)
-) OR (
-    "Status" = @p2 AND "UnlockedOn" < @p1
-)
+    ("Status" = @p0 AND "NextAttemptOn" <= @p1 AND ("UnlockedOn" IS NULL OR "UnlockedOn" < @p1))
+    OR ("Status" = @p2 AND "UnlockedOn" < @p1)
+){filterClause}
 ORDER BY "Id"
 LIMIT @p3
 FOR UPDATE SKIP LOCKED
 """;
 
         var batch = await context.Set<OutboxMessage>()
-            .FromSqlRaw(sql, (int)OutboxStatus.Pending, now, (int)OutboxStatus.Processing, batchSize)
+            .FromSqlRaw(sql, parameters.ToArray())
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
@@ -125,8 +155,34 @@ FOR UPDATE SKIP LOCKED
 
         if (rows == 0 && logger.IsEnabled(LogLevel.Warning))
         {
-            logger.LogWarning("Outbox message {MessageId} was not updated because the lock expired.", message.Id);
+            logger.LogWarning(
+                OutboxLogEvents.LockExpired,
+                "Outbox message {MessageId} was not updated because the lock expired.",
+                message.Id);
         }
+    }
+
+    public async Task<bool> ExtendLockAsync(OutboxMessage message, DateTimeOffset unlockedOn, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+
+        var context = (DbContext)db;
+        var rows = await context.Set<OutboxMessage>()
+            .Where(x => x.Id == message.Id && x.LockId == message.LockId && x.Status == OutboxStatus.Processing)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(x => x.UnlockedOn, unlockedOn)
+                .SetProperty(x => x.LastModifiedOn, DateTimeOffset.UtcNow), cancellationToken)
+            .ConfigureAwait(false);
+
+        if (rows == 0 && logger.IsEnabled(LogLevel.Warning))
+        {
+            logger.LogWarning(
+                OutboxLogEvents.LockExtendFailed,
+                "Outbox message {MessageId} lock was not extended because the lock expired.",
+                message.Id);
+        }
+
+        return rows > 0;
     }
 
     public async Task MarkFailedAsync(OutboxMessage message, Exception exception, DateTimeOffset nextAttemptOn, CancellationToken cancellationToken)
@@ -148,7 +204,10 @@ FOR UPDATE SKIP LOCKED
 
         if (rows == 0 && logger.IsEnabled(LogLevel.Warning))
         {
-            logger.LogWarning("Outbox message {MessageId} failure was not recorded because the lock expired.", message.Id);
+            logger.LogWarning(
+                OutboxLogEvents.LockExpired,
+                "Outbox message {MessageId} failure was not recorded because the lock expired.",
+                message.Id);
         }
     }
 
@@ -170,7 +229,10 @@ FOR UPDATE SKIP LOCKED
 
         if (rows == 0 && logger.IsEnabled(LogLevel.Warning))
         {
-            logger.LogWarning("Outbox message {MessageId} dead-letter was not recorded because the lock expired.", message.Id);
+            logger.LogWarning(
+                OutboxLogEvents.LockExpired,
+                "Outbox message {MessageId} dead-letter was not recorded because the lock expired.",
+                message.Id);
         }
     }
 
@@ -231,4 +293,31 @@ FOR UPDATE SKIP LOCKED
 
     private static bool IsIdentifierPart(char value) =>
         IsIdentifierStart(value) || (value >= '0' && value <= '9');
+
+    private static string[]? NormalizeMessageTypes(IReadOnlyCollection<string>? messageTypes)
+    {
+        if (messageTypes is null || messageTypes.Count == 0)
+        {
+            return null;
+        }
+
+        var unique = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var messageType in messageTypes)
+        {
+            if (string.IsNullOrWhiteSpace(messageType))
+            {
+                continue;
+            }
+
+            var trimmed = messageType.Trim();
+            if (trimmed.Length == 0)
+            {
+                continue;
+            }
+
+            unique.Add(trimmed);
+        }
+
+        return unique.Count == 0 ? null : unique.ToArray();
+    }
 }

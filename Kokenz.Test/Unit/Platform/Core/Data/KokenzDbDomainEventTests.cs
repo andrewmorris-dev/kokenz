@@ -2,6 +2,7 @@ using Kokenz.Web.Platform.Core.Data;
 using Kokenz.Web.Platform.Core.Domain.Common;
 using Kokenz.Web.Platform.Core.Eventing;
 using Kokenz.Web.Platform.Core.Handler;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -76,7 +77,7 @@ public sealed class KokenzDbDomainEventTests
     }
 
     private sealed class TestDbContext(DbContextOptions<TestDbContext> options, IHandlerContextAccessor accessor)
-        : KokenzDb(options, accessor)
+        : KokenzDb<IdentityUser<Guid>, IdentityRole<Guid>>(options, accessor)
     {
         public DbSet<TestAggregate> Aggregates => Set<TestAggregate>();
 

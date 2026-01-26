@@ -38,6 +38,11 @@
             {
                 _isInteractive = false;
             }
+            catch (JSException)
+            {
+                _isInteractive = false;
+                _module = null;
+            }
         }
     }
 
@@ -83,6 +88,11 @@
         {
             _observerId = -1;
         }
+        catch (JSException)
+        {
+            _observerId = -1;
+            _module = null;
+        }
         catch (ObjectDisposedException)
         {
             _observerId = -1;
@@ -101,6 +111,11 @@
         catch (JSDisconnectedException)
         {
             _observerId = -1;
+        }
+        catch (JSException)
+        {
+            _observerId = -1;
+            _module = null;
         }
         catch (ObjectDisposedException)
         {

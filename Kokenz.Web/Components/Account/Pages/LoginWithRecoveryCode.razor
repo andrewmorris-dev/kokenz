@@ -1,0 +1,99 @@
+@page "/Account/LoginWithRecoveryCode"
+
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Identity
+@using Kokenz.Web.Modules.Auth.Data
+
+@inject SignInManager<AppUser> SignInManager
+@inject UserManager<AppUser> UserManager
+@inject IdentityRedirectManager RedirectManager
+@inject ILogger<LoginWithRecoveryCode> Logger
+
+<PageTitle>Recovery code verification</PageTitle>
+
+<section class="account-shell">
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-lg-6 col-md-10">
+                <div class="bg-white border-radius-6px box-shadow-extra-large p-6" data-anime='{ "translateY": [0, 0], "opacity": [0,1], "duration": 600, "delay":100, "staggervalue": 150, "easing": "easeOutQuad" }'>
+                    <span class="fs-26 xs-fs-24 alt-font fw-600 text-dark-gray mb-10px d-block">Recovery code verification</span>
+                    <StatusMessage Message="@message"/>
+                    <p class="fs-14 text-medium-gray mb-25px">
+                        This login will not be remembered until you provide an authenticator code at sign in
+                        or disable two-factor authentication and log in again.
+                    </p>
+                    <EditForm Model="Input" FormName="login-with-recovery-code" OnValidSubmit="OnValidSubmitAsync" method="post">
+                        <DataAnnotationsValidator/>
+                        <ValidationSummary class="text-red fs-14 mb-20px" role="alert"/>
+                        <label for="Input.RecoveryCode" class="text-dark-gray mb-10px fw-500">Recovery code<span class="text-red">*</span></label>
+                        <InputText @bind-Value="Input.RecoveryCode"
+                                   id="Input.RecoveryCode"
+                                   class="mb-10px bg-very-light-gray form-control"
+                                   autocomplete="off"
+                                   aria-required="true"
+                                   type="text"
+                                   placeholder="Enter your recovery code"/>
+                        <ValidationMessage For="() => Input.RecoveryCode" class="text-red fs-13 mb-20px d-block"/>
+                        <button type="submit" class="btn btn-medium btn-round-edge btn-base-color btn-box-shadow w-100 text-transform-none">Sign in</button>
+                        <div class="mt-20px text-center">
+                            <a href="Account/Login" class="text-dark-gray fw-500 text-decoration-line-bottom fs-14">Back to sign in</a>
+                        </div>
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+@code {
+    private string? message;
+    private AppUser user = default!;
+
+    [SupplyParameterFromForm] private InputModel Input { get; set; } = default!;
+
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+
+        // Ensure the user has gone through the username & password screen first
+        user = await SignInManager.GetTwoFactorAuthenticationUserAsync() ??
+               throw new InvalidOperationException("Unable to load two-factor authentication user.");
+    }
+
+    private async Task OnValidSubmitAsync()
+    {
+        var recoveryCode = Input.RecoveryCode.Replace(" ", string.Empty);
+
+        var result = await SignInManager.TwoFactorRecoveryCodeSignInAsync(recoveryCode);
+
+        var userId = await UserManager.GetUserIdAsync(user);
+
+        if (result.Succeeded)
+        {
+            Logger.LogInformation("User with ID '{UserId}' logged in with a recovery code.", userId);
+            RedirectManager.RedirectToReturnUrl(ReturnUrl, "Account/Manage", forceLoad: true);
+        }
+        else if (result.IsLockedOut)
+        {
+            Logger.LogWarning("User account locked out.");
+            RedirectManager.RedirectTo("Account/Lockout");
+        }
+        else
+        {
+            Logger.LogWarning("Invalid recovery code entered for user with ID '{UserId}' ", userId);
+            message = "Error: Invalid recovery code entered.";
+        }
+    }
+
+    private sealed class InputModel
+    {
+        [Required]
+        [DataType(DataType.Text)]
+        [Display(Name = "Recovery Code")]
+        public string RecoveryCode { get; set; } = "";
+    }
+
+}
+

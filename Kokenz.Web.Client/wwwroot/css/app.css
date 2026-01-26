@@ -12,3 +12,92 @@ body.app-hydrating [data-top-bottom],
 body.app-hydrating [data-anime] {
   transition: none !important;
 }
+
+.stack-box--static {
+  height: auto;
+}
+
+.stack-box--static .stack-box-contain {
+  height: auto;
+  position: relative;
+}
+
+.stack-box--static .stack-item {
+  height: auto;
+  position: relative;
+  display: block;
+}
+
+.stack-box--static .stack-item .stack-item-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: auto;
+}
+
+.account-shell {
+  padding-top: 120px;
+  padding-bottom: 80px;
+}
+
+@media (max-width: 991.98px) {
+  .account-shell {
+    padding-top: 140px;
+    padding-bottom: 60px;
+  }
+}
+
+.account-shell .alert {
+  border: 0;
+  border-radius: 6px;
+  padding: 20px 25px;
+  margin-bottom: 20px;
+  color: var(--dark-gray);
+  background-color: var(--very-light-gray);
+}
+
+.account-shell .alert-danger,
+.account-shell .alert-warning {
+  background-color: var(--light-red);
+}
+
+/* Header logo sizing overrides. */
+header .navbar-brand,
+header .navbar.mini-header .navbar-brand {
+  padding: 24px 0;
+}
+
+header .navbar-brand img,
+header .navbar.mini-header .navbar-brand img {
+  max-height: 48px;
+}
+
+header.sticky .navbar-brand,
+header.sticky .fixed-header .navbar-brand,
+header.sticky .disable-fixed .navbar-brand {
+  padding: 24px 0;
+}
+
+@media (max-width: 991.98px) {
+  header .navbar-brand,
+  header .navbar.mini-header .navbar-brand {
+    padding: 18px 0;
+  }
+
+  header .navbar-brand img,
+  header .navbar.mini-header .navbar-brand img {
+    max-height: 40px;
+  }
+
+  header.sticky .navbar-brand,
+  header.sticky .fixed-header .navbar-brand,
+  header.sticky .disable-fixed .navbar-brand {
+    padding: 18px 0;
+  }
+}
+
+.home-chores-small {
+  border-radius: 16px;
+  border: 2px solid rgba(120, 72, 220, 0.25);
+  box-shadow: 0 10px 24px rgba(20, 10, 40, 0.15);
+}

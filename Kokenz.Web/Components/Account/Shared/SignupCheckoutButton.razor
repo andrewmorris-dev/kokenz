@@ -1,0 +1,84 @@
+@using Kokenz.Web.Client.Services
+@rendermode InteractiveAuto
+
+@inject ISignupCheckoutService CheckoutService
+@inject NavigationManager NavigationManager
+
+<button class="btn btn-medium btn-round-edge btn-base-color btn-box-shadow w-100 text-transform-none"
+        disabled="@(!_isInteractive || _isLoading || !CanCheckout)"
+        @onclick="StartCheckout">
+    @if (_isLoading)
+    {
+        <span>Starting checkout...</span>
+    }
+    else
+    {
+        <span>Continue to payment</span>
+    }
+</button>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <p class="fs-13 text-red mt-10px mb-0">@_error</p>
+}
+
+@code {
+    [Parameter] public Guid? SignupIntentId { get; set; }
+    [Parameter] public string? Email { get; set; }
+    [Parameter] public string? PlanKey { get; set; }
+    [Parameter] public string? PlanInterval { get; set; }
+    [Parameter] public Guid? PlanPriceId { get; set; }
+    [Parameter] public string? ReturnUrl { get; set; }
+
+    private bool _isInteractive;
+    private bool _isLoading;
+    private string? _error;
+
+    private bool CanCheckout => !IsFreeSelection && (PlanPriceId.HasValue || !string.IsNullOrWhiteSpace(PlanKey));
+
+    private bool IsFreeSelection
+        => string.Equals(PlanKey, "free", StringComparison.OrdinalIgnoreCase)
+           || string.Equals(PlanInterval, "free", StringComparison.OrdinalIgnoreCase);
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (RendererInfo.IsInteractive && !_isInteractive)
+        {
+            _isInteractive = true;
+            StateHasChanged();
+        }
+    }
+
+    private async Task StartCheckout()
+    {
+        if (!_isInteractive || _isLoading)
+        {
+            return;
+        }
+
+        _isLoading = true;
+        _error = null;
+        StateHasChanged();
+
+        var command = new CreateSignupCheckoutCommand(
+            SignupIntentId,
+            Email,
+            PlanKey,
+            PlanInterval,
+            PlanPriceId,
+            ReturnUrl,
+            NavigationManager.BaseUri);
+
+        var result = await CheckoutService.CreateSessionAsync(command, CancellationToken.None);
+        _isLoading = false;
+
+        if (result.IsSuccess && result.Value is not null)
+        {
+            NavigationManager.NavigateTo(result.Value.Url, forceLoad: true);
+            return;
+        }
+
+        _error = result.Problem?.Detail ?? result.Problem?.Title ?? "Checkout could not be started.";
+        StateHasChanged();
+    }
+}

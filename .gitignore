@@ -16,6 +16,10 @@ Desktop.ini
 # Logs
 *.log
 
+# Local tooling / scratch
+.dotnet/
+tmp-*.json
+
 # Local env (keep an .env.example if needed)
 .env
 .env.*

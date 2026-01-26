@@ -1,4 +1,5 @@
 using Kokenz.Web.Client.Services;
+using Kokenz.Web.Modules.Auth.Policies;
 using Kokenz.Web.Platform.Core.Endpoints;
 using Microsoft.AspNetCore.Http;
 
@@ -40,7 +41,8 @@ internal sealed class CreateGoalWithImage
                     return Results.Created($"/api/planning/goals/{response.GoalId:D}", response);
                 })
                 .WithModuleName<CreateGoalWithImage>()
-                .WithTags("Gateway");
+                .WithTags("Gateway")
+                .RequireAuthorization(AuthPolicies.ParentProfile, AuthPolicies.ActiveAccount);
         }
     }
 }
