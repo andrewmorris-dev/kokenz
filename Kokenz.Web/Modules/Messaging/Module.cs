@@ -12,6 +12,11 @@ public class Module : IModule
 {
     public WebApplicationBuilder Build(WebApplicationBuilder builder)
     {
+        var isLocalEnvironment = builder.Environment.IsDevelopment()
+            || builder.Environment.IsEnvironment("Testing");
+        var postmarkToken = builder.Configuration["Messaging:Postmark:ServerToken"];
+        var useTestSender = isLocalEnvironment && string.IsNullOrWhiteSpace(postmarkToken);
+
         builder.AddAzureBlobContainerClient(
             MessagingStorageDefaults.ContainerResourceName,
             settings => settings.BlobContainerName = MessagingStorageDefaults.ContainerName);
@@ -29,15 +34,27 @@ public class Module : IModule
             return new BlobContainerClient(connectionString, MessagingStorageDefaults.ContainerName);
         });
 
-        builder.Services.AddOptions<MessagingOptions>()
+        var optionsBuilder = builder.Services.AddOptions<MessagingOptions>()
             .Bind(builder.Configuration.GetSection(MessagingOptions.SectionName))
             .Validate(options => !string.IsNullOrWhiteSpace(options.Email.FromEmailAddress),
-                "Messaging:Email:FromEmailAddress is required.")
-            .Validate(options => !string.IsNullOrWhiteSpace(options.Postmark.ServerToken),
-                "Messaging:Postmark:ServerToken is required.")
-            .ValidateOnStart();
+                "Messaging:Email:FromEmailAddress is required.");
 
-        builder.Services.AddSingleton<IEmailSender, PostmarkEmailSender>();
+        if (!useTestSender)
+        {
+            optionsBuilder.Validate(options => !string.IsNullOrWhiteSpace(options.Postmark.ServerToken),
+                "Messaging:Postmark:ServerToken is required.");
+        }
+
+        optionsBuilder.ValidateOnStart();
+
+        if (useTestSender)
+        {
+            builder.Services.AddSingleton<IEmailSender, TestEmailSender>();
+        }
+        else
+        {
+            builder.Services.AddSingleton<IEmailSender, PostmarkEmailSender>();
+        }
         builder.Services.AddScoped<IMessageBodyStorage, AzureBlobMessageBodyStorage>();
         builder.Services.AddScoped<IEmailTemplateRenderer, RazorComponentEmailTemplateRenderer>();
         builder.Services.AddSingleton<IEmailLayoutService, EmailLayoutService>();

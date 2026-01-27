@@ -1,5 +1,5 @@
 using FluentValidation;
-using Kokenz.Web.Modules.Auth.Policies;
+using Kokenz.Web.Platform.Core.Identity;
 using Kokenz.Web.Modules.Planning.Data;
 using Kokenz.Web.Modules.Planning.Domain.Model;
 using Kokenz.Web.Platform.Core.Endpoints;
@@ -20,7 +20,7 @@ internal class CreateGoal : Kokenz.Web.Shared.Planning.Goals.CreateGoal
             })
             .WithModuleName<CreateGoal>()
             .WithTags(nameof(Goals))
-            .RequireAuthorization(AuthPolicies.ParentProfile, AuthPolicies.ActiveAccount);
+            .RequireAuthorization(IdentityPolicyNames.ParentProfile, IdentityPolicyNames.ActiveAccount);
         }
     }
     
@@ -51,3 +51,5 @@ internal class CreateGoal : Kokenz.Web.Shared.Planning.Goals.CreateGoal
         }
     }
 }
+
+

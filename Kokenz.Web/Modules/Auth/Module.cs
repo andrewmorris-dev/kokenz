@@ -1,6 +1,7 @@
 using Kokenz.Web.Modules.Auth.Domain.Model;
-using Kokenz.Web.Modules.Auth.Policies;
 using Kokenz.Web.Modules.Auth.Services;
+using Kokenz.Web.Modules.Auth.Policies;
+using Kokenz.Web.Platform.Core.Identity;
 using Kokenz.Web.Platform.Core.Data.Seeder;
 using Kokenz.Web.Platform.Core.Module;
 using Microsoft.AspNetCore.Authorization;
@@ -18,23 +19,23 @@ public class Module : IModule
 
         builder.Services.AddAuthorization(options =>
         {
-            options.AddPolicy(AuthPolicies.RequireProfile, policy =>
+            options.AddPolicy(AuthPolicyNames.RequireProfile, policy =>
                 policy.RequireAuthenticatedUser()
                     .AddRequirements(new ProfileRequirement(null)));
 
-            options.AddPolicy(AuthPolicies.ParentProfile, policy =>
+            options.AddPolicy(IdentityPolicyNames.ParentProfile, policy =>
                 policy.RequireAuthenticatedUser()
                     .AddRequirements(new ProfileRequirement(ProfileType.Parent)));
 
-            options.AddPolicy(AuthPolicies.ProfileTokenExchange, policy =>
+            options.AddPolicy(AuthPolicyNames.ProfileTokenExchange, policy =>
                 policy.RequireAuthenticatedUser()
                     .AddRequirements(new ProfileTokenExchangeRequirement()));
 
-            options.AddPolicy(AuthPolicies.Admin, policy =>
+            options.AddPolicy(IdentityPolicyNames.Admin, policy =>
                 policy.RequireAuthenticatedUser()
                     .RequireRole("admin"));
 
-            options.AddPolicy(AuthPolicies.ActiveAccount, policy =>
+            options.AddPolicy(IdentityPolicyNames.ActiveAccount, policy =>
                 policy.RequireAuthenticatedUser()
                     .AddRequirements(new ActiveAccountRequirement()));
         });
@@ -53,3 +54,4 @@ public class Module : IModule
         return app;
     }
 }
+

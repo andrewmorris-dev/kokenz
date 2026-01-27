@@ -1,7 +1,7 @@
 using FluentValidation;
 using Kokenz.Web.Modules.Auth.Data;
 using Kokenz.Web.Modules.Auth.Domain.Model;
-using Kokenz.Web.Modules.Auth.Policies;
+using Kokenz.Web.Platform.Core.Identity;
 using Kokenz.Web.Platform.Core.Endpoints;
 using Kokenz.Web.Platform.Core.Handler;
 
@@ -20,7 +20,7 @@ internal class CreateChildProfile : Kokenz.Web.Shared.Auth.Profiles.CreateChildP
                 })
                 .WithModuleName<CreateChildProfile>()
                 .WithTags("Auth")
-                .RequireAuthorization(AuthPolicies.ParentProfile);
+                .RequireAuthorization(IdentityPolicyNames.ParentProfile);
         }
     }
 
@@ -58,3 +58,5 @@ internal class CreateChildProfile : Kokenz.Web.Shared.Auth.Profiles.CreateChildP
         }
     }
 }
+
+

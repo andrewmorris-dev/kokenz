@@ -1,5 +1,5 @@
 using FluentValidation;
-using Kokenz.Web.Modules.Auth.Policies;
+using Kokenz.Web.Platform.Core.Identity;
 using Kokenz.Web.Modules.Billing.Data;
 using Kokenz.Web.Modules.Billing.Domain.Events;
 using Kokenz.Web.Modules.Billing.Domain.Model;
@@ -37,7 +37,7 @@ internal class CreatePlan : Kokenz.Web.Shared.Billing.Plans.CreatePlan
                 })
                 .WithModuleName<CreatePlan>()
                 .WithTags("Billing")
-                .RequireAuthorization(AuthPolicies.Admin);
+                .RequireAuthorization(IdentityPolicyNames.Admin);
         }
     }
 
@@ -127,3 +127,5 @@ internal class CreatePlan : Kokenz.Web.Shared.Billing.Plans.CreatePlan
         }
     }
 }
+
+

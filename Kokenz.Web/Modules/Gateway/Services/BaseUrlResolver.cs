@@ -1,12 +1,8 @@
+using Kokenz.Web.Platform.Core.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Http;
 
-namespace Kokenz.Web.Services;
-
-public interface IBaseUrlResolver
-{
-    string? ResolveBaseUrl();
-}
+namespace Kokenz.Web.Modules.Gateway.Services;
 
 public sealed class BaseUrlResolver(
     IHttpContextAccessor httpContextAccessor,

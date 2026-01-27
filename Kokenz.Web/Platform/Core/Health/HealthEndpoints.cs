@@ -1,4 +1,4 @@
-using Kokenz.Web.Modules.Auth.Policies;
+using Kokenz.Web.Platform.Core.Identity;
 using Kokenz.Web.Platform.Core.Endpoints;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -30,6 +30,8 @@ public sealed class HealthEndpoints : IEndpointRegistrar
             ResponseWriter = (context, report) => HealthResponseWriter.WriteAsync(context, report, options.IncludeExceptionDetails)
         });
 
-        builder.RequireAuthorization(AuthPolicies.Admin);
+        builder.RequireAuthorization(IdentityPolicyNames.Admin);
     }
 }
+
+

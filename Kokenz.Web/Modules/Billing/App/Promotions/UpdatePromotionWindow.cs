@@ -1,5 +1,5 @@
 using FluentValidation;
-using Kokenz.Web.Modules.Auth.Policies;
+using Kokenz.Web.Platform.Core.Identity;
 using Kokenz.Web.Modules.Billing.Data;
 using Kokenz.Web.Platform.Core.Endpoints;
 using Kokenz.Web.Platform.Core.Handler;
@@ -41,7 +41,7 @@ internal class UpdatePromotionWindow : Kokenz.Web.Shared.Billing.Promotions.Upda
                 })
                 .WithModuleName<UpdatePromotionWindow>()
                 .WithTags("Billing")
-                .RequireAuthorization(AuthPolicies.Admin);
+                .RequireAuthorization(IdentityPolicyNames.Admin);
         }
     }
 
@@ -89,3 +89,5 @@ internal class UpdatePromotionWindow : Kokenz.Web.Shared.Billing.Promotions.Upda
         }
     }
 }
+
+

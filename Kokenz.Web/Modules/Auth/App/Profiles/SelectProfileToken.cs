@@ -58,7 +58,7 @@ internal class SelectProfileToken : Kokenz.Web.Shared.Auth.Profiles.SelectProfil
                 })
                 .WithModuleName<SelectProfileToken>()
                 .WithTags("Auth")
-                .RequireAuthorization(AuthPolicies.ProfileTokenExchange);
+                .RequireAuthorization(AuthPolicyNames.ProfileTokenExchange);
         }
     }
 
@@ -191,3 +191,5 @@ internal class SelectProfileToken : Kokenz.Web.Shared.Auth.Profiles.SelectProfil
         }
     }
 }
+
+

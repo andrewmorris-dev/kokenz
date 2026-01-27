@@ -35,7 +35,6 @@ builder.Services.AddScoped<AuthenticationStateProvider, IdentityRevalidatingAuth
 builder.Services.AddSingleton<IFormFactor, FormFactor>();
 builder.Services.AddSingleton<IUiLayoutResolver, UiLayoutResolver>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
-builder.Services.AddScoped<IBaseUrlResolver, BaseUrlResolver>();
 
 var app = builder.Build();
 

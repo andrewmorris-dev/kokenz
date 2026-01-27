@@ -1,4 +1,4 @@
-using Kokenz.Web.Services;
+using Kokenz.Web.Platform.Core.Services;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Kokenz.Web.Platform.Core.Endpoints;

@@ -1,5 +1,5 @@
 using FluentValidation;
-using Kokenz.Web.Modules.Auth.Policies;
+using Kokenz.Web.Platform.Core.Identity;
 using Kokenz.Web.Modules.Billing.Data;
 using Kokenz.Web.Platform.Core.Endpoints;
 using Kokenz.Web.Platform.Core.Handler;
@@ -40,7 +40,7 @@ internal class DeactivatePromotion : Kokenz.Web.Shared.Billing.Promotions.Deacti
                 })
                 .WithModuleName<DeactivatePromotion>()
                 .WithTags("Billing")
-                .RequireAuthorization(AuthPolicies.Admin);
+                .RequireAuthorization(IdentityPolicyNames.Admin);
         }
     }
 
@@ -87,3 +87,5 @@ internal class DeactivatePromotion : Kokenz.Web.Shared.Billing.Promotions.Deacti
         }
     }
 }
+
+

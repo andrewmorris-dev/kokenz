@@ -1,5 +1,5 @@
 using FluentValidation;
-using Kokenz.Web.Modules.Auth.Policies;
+using Kokenz.Web.Platform.Core.Identity;
 using MediaDb = Kokenz.Web.Modules.Media.Data.IModuleDbReadOnly;
 using PlanningDb = Kokenz.Web.Modules.Planning.Data.IModuleDb;
 using Kokenz.Web.Platform.Core.Endpoints;
@@ -25,7 +25,7 @@ internal class AttachGoalImage : Kokenz.Web.Shared.Planning.Goals.AttachGoalImag
                 })
                 .WithModuleName<AttachGoalImage>()
                 .WithTags(nameof(Goals))
-                .RequireAuthorization(AuthPolicies.ParentProfile);
+                .RequireAuthorization(IdentityPolicyNames.ParentProfile);
         }
     }
 
@@ -68,3 +68,5 @@ internal class AttachGoalImage : Kokenz.Web.Shared.Planning.Goals.AttachGoalImag
         }
     }
 }
+
+

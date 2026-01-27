@@ -1,5 +1,5 @@
 using Kokenz.Web.Client.Services;
-using Kokenz.Web.Modules.Auth.Policies;
+using Kokenz.Web.Platform.Core.Identity;
 using Kokenz.Web.Platform.Core.Endpoints;
 using Microsoft.AspNetCore.Http;
 
@@ -42,7 +42,9 @@ internal sealed class CreateGoalWithImage
                 })
                 .WithModuleName<CreateGoalWithImage>()
                 .WithTags("Gateway")
-                .RequireAuthorization(AuthPolicies.ParentProfile, AuthPolicies.ActiveAccount);
+                .RequireAuthorization(IdentityPolicyNames.ParentProfile, IdentityPolicyNames.ActiveAccount);
         }
     }
 }
+
+

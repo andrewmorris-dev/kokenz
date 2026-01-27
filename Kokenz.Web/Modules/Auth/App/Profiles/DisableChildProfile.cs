@@ -1,6 +1,6 @@
 using Kokenz.Web.Modules.Auth.Data;
 using Kokenz.Web.Modules.Auth.Domain.Model;
-using Kokenz.Web.Modules.Auth.Policies;
+using Kokenz.Web.Platform.Core.Identity;
 using Kokenz.Web.Platform.Core.Endpoints;
 using Kokenz.Web.Platform.Core.Handler;
 using FluentValidation;
@@ -44,7 +44,7 @@ internal class DisableChildProfile : Kokenz.Web.Shared.Auth.Profiles.DisableChil
                     })
                 .WithModuleName<DisableChildProfile>()
                 .WithTags("Auth")
-                .RequireAuthorization(AuthPolicies.ParentProfile);
+                .RequireAuthorization(IdentityPolicyNames.ParentProfile);
         }
     }
 
@@ -96,3 +96,5 @@ internal class DisableChildProfile : Kokenz.Web.Shared.Auth.Profiles.DisableChil
         }
     }
 }
+
+

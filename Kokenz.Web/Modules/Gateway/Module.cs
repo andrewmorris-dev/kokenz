@@ -8,6 +8,7 @@ using Kokenz.Web.Modules.Gateway.Health;
 using Kokenz.Web.Modules.Gateway.Services;
 using Kokenz.Web.Platform.Core.Health;
 using Kokenz.Web.Platform.Core.Module;
+using Kokenz.Web.Platform.Core.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
@@ -97,7 +98,8 @@ public class Module : IModule
         });
 
         var authority = authOptions.Authority ?? authOptions.IssuerUri;
-        if (string.IsNullOrWhiteSpace(authority))
+        var hasAuthority = !string.IsNullOrWhiteSpace(authority);
+        if (!hasAuthority && !builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing"))
         {
             throw new InvalidOperationException("Auth:Authority or Auth:IssuerUri is required to configure JWT bearer authentication.");
         }
@@ -113,7 +115,8 @@ public class Module : IModule
                 {
                     var authHeader = context.Request.Headers.Authorization.ToString();
                     if (!string.IsNullOrWhiteSpace(authHeader)
-                        && authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+                        && authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+                        && hasAuthority)
                     {
                         return JwtBearerDefaults.AuthenticationScheme;
                     }
@@ -121,12 +124,17 @@ public class Module : IModule
                     return IdentityConstants.ApplicationScheme;
                 };
             })
-            .AddJwtBearer(JwtBearerDefaults.AuthenticationScheme, options =>
+            ;
+
+        if (hasAuthority)
+        {
+            authBuilder.AddJwtBearer(JwtBearerDefaults.AuthenticationScheme, options =>
             {
                 options.Authority = authority;
                 options.Audience = authOptions.ApiScope;
                 options.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
             });
+        }
 
         var googleClientId = builder.Configuration["Authentication:Google:ClientId"];
         var googleClientSecret = builder.Configuration["Authentication:Google:ClientSecret"];
@@ -187,6 +195,7 @@ public class Module : IModule
         builder.Services.AddScoped<IManageEmailPageService, ManageEmailPageService>();
         builder.Services.AddScoped<IResendEmailConfirmationPageService, ResendEmailConfirmationPageService>();
         builder.Services.AddScoped<ISignupCheckoutService, SignupCheckoutService>();
+        builder.Services.AddScoped<IBaseUrlResolver, BaseUrlResolver>();
 
         return builder;
     }

@@ -1,5 +1,5 @@
 using FluentValidation;
-using Kokenz.Web.Modules.Auth.Policies;
+using Kokenz.Web.Platform.Core.Identity;
 using Kokenz.Web.Modules.Billing.Data;
 using Kokenz.Web.Modules.Billing.Domain.Model;
 using Kokenz.Web.Platform.Core.Endpoints;
@@ -42,7 +42,7 @@ internal class RenamePlan : Kokenz.Web.Shared.Billing.Plans.RenamePlan
                 })
                 .WithModuleName<RenamePlan>()
                 .WithTags("Billing")
-                .RequireAuthorization(AuthPolicies.Admin);
+                .RequireAuthorization(IdentityPolicyNames.Admin);
         }
     }
 
@@ -81,3 +81,5 @@ internal class RenamePlan : Kokenz.Web.Shared.Billing.Plans.RenamePlan
         }
     }
 }
+
+
