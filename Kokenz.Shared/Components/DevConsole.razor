@@ -1,0 +1,126 @@
+@implements IAsyncDisposable
+@inject IJSRuntime Js
+
+@if (IsVisible)
+{
+    <div class="dev-console">
+        <div class="dev-console__header">
+            <strong>Dev Console</strong>
+            <div class="dev-console__actions">
+                <button @onclick="Copy">Copy</button>
+                <button @onclick="Clear">Clear</button>
+                <button @onclick="Toggle">Hide</button>
+            </div>
+        </div>
+        <div class="dev-console__body">
+            @if (Logs.Count == 0)
+            {
+                <div class="dev-console__item">No errors captured yet.</div>
+            }
+            else
+            {
+                @foreach (var log in Logs)
+                {
+                    <div class="dev-console__item">
+                        <div class="dev-console__meta">@log.Time @log.Type</div>
+                        <div>@log.Message</div>
+                        @if (!string.IsNullOrWhiteSpace(log.Stack))
+                        {
+                            <pre>@log.Stack</pre>
+                        }
+                    </div>
+                }
+            }
+        </div>
+    </div>
+}
+else
+{
+    <button class="dev-console__toggle" @onclick="Toggle">Logs</button>
+}
+
+@code {
+    private readonly List<DevConsoleLog> Logs = new();
+    private CancellationTokenSource? _cts;
+    private bool _ready;
+    private bool IsVisible = true;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        _cts = new CancellationTokenSource();
+        _ready = true;
+        _ = PollAsync(_cts.Token);
+        await Task.CompletedTask;
+    }
+
+    private async Task PollAsync(CancellationToken token)
+    {
+        while (!token.IsCancellationRequested)
+        {
+            try
+            {
+                var logs = await Js.InvokeAsync<DevConsoleLog[]>("devConsole.getLogs", cancellationToken: token);
+                Logs.Clear();
+                if (logs != null)
+                {
+                    Logs.AddRange(logs);
+                }
+                await InvokeAsync(StateHasChanged);
+            }
+            catch (TaskCanceledException)
+            {
+            }
+            catch (JSException)
+            {
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(2), token);
+        }
+    }
+
+    private async Task Clear()
+    {
+        if (_ready)
+        {
+            await Js.InvokeVoidAsync("devConsole.clear");
+        }
+        Logs.Clear();
+    }
+
+    private async Task Copy()
+    {
+        if (!_ready)
+        {
+            return;
+        }
+
+        try
+        {
+            var formatted = await Js.InvokeAsync<string>("devConsole.format");
+            await Js.InvokeVoidAsync("navigator.clipboard.writeText", formatted);
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    private void Toggle() => IsVisible = !IsVisible;
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_cts != null)
+        {
+            _cts.Cancel();
+            _cts.Dispose();
+        }
+
+        await Task.CompletedTask;
+    }
+
+    private sealed record DevConsoleLog(string Type, string Message, string Stack, string Time);
+}

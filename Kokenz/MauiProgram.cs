@@ -1,6 +1,7 @@
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
 using Kokenz.Shared.Services;
 using Kokenz.Services;
+using Telerik.Blazor.Services;
 
 namespace Kokenz;
 
@@ -16,6 +17,8 @@ public static class MauiProgram
         // Add device-specific services used by the Kokenz.Shared project
         builder.Services.AddSingleton<IFormFactor, FormFactor>();
         builder.Services.AddSingleton<IUiLayoutResolver, UiLayoutResolver>();
+        builder.Services.AddScoped<INotificationService, NotificationService>();
+        builder.Services.AddTelerikBlazor();
 
         builder.Services.AddMauiBlazorWebView();
 

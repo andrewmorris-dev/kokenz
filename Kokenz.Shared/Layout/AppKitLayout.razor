@@ -1,0 +1,106 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@using Kokenz.Shared.Components.AppKit
+@inject IJSRuntime Js
+@inject NavigationManager Navigation
+
+<TelerikRootComponent>
+    <TelerikNotification @ref="GlobalNotification"
+                         HorizontalPosition="@NotificationHorizontalPosition.Right"
+                         VerticalPosition="@NotificationVerticalPosition.Top">
+    </TelerikNotification>
+
+    <div class="menu-hider"></div>
+
+    <div id="preloader">
+        <div class="spinner-border color-highlight" role="status"></div>
+    </div>
+
+    <div id="page">
+        @Body
+
+        <AppKitMenuHeart />
+
+        <div id="menu-main" class="menu menu-box-left rounded-0" data-menu-width="280" data-menu-active="nav-welcome">
+            <AppKitMenuMain />
+        </div>
+
+        <div id="menu-share" class="menu menu-box-bottom rounded-m" data-menu-height="370">
+            <AppKitMenuShare />
+        </div>
+
+        <div id="menu-colors" class="menu menu-box-bottom rounded-m" data-menu-height="480">
+            <AppKitMenuColors />
+        </div>
+    </div>
+</TelerikRootComponent>
+
+@code {
+#if DEBUG
+    private const bool EnableDevConsole = true;
+#else
+    private const bool EnableDevConsole = false;
+#endif
+
+    private TelerikNotification GlobalNotification { get; set; } = new();
+    private bool _needsInit = true;
+
+    [Inject]
+    public INotificationService NotificationService { get; set; } = null!;
+
+    protected override void OnInitialized()
+    {
+        Navigation.LocationChanged += HandleLocationChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            NotificationService.Attach(GlobalNotification);
+            EnsureAppRoot();
+            _needsInit = true;
+        }
+
+        if (_needsInit)
+        {
+            _needsInit = false;
+            await InvokeAppKitInitAsync();
+        }
+    }
+
+    private void HandleLocationChanged(object? sender, LocationChangedEventArgs args)
+    {
+        _needsInit = true;
+    }
+
+    private void EnsureAppRoot()
+    {
+        var path = new Uri(Navigation.Uri).AbsolutePath;
+        if (string.IsNullOrWhiteSpace(path) || path == "/")
+        {
+            Navigation.NavigateTo("/app", replace: true);
+        }
+    }
+
+    private async Task InvokeAppKitInitAsync()
+    {
+        try
+        {
+            await Js.InvokeVoidAsync("appkitInit");
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= HandleLocationChanged;
+    }
+}
+
+@if (EnableDevConsole)
+{
+    <DevConsole />
+}

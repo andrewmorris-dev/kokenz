@@ -13,6 +13,8 @@
     var notFoundPage = ResolveType(NotFoundPageTypeName) ?? typeof(Pages.NotFound);
     var notAuthorizedComponent = ResolveType(NotAuthorizedComponentTypeName);
     var isWebHost = FormFactor.IsWebHost();
+    var currentPath = new Uri(NavigationManager.Uri).AbsolutePath;
+    var redirectToAppHome = !isWebHost && string.Equals(currentPath, "/", StringComparison.Ordinal);
 }
 
 <Router AppAssembly="appAssembly"
@@ -54,7 +56,14 @@
         <FocusOnNavigate RouteData="routeData" Selector="h1"/>
     </Found>
     <NotFound>
-        @RenderNotFound(notFoundPage)
+        @if (redirectToAppHome)
+        {
+            <RedirectToAppHome />
+        }
+        else
+        {
+            @RenderNotFound(notFoundPage)
+        }
     </NotFound>
 </Router>
 
