@@ -30,12 +30,14 @@
         <div class="circle-cursor circle-cursor-inner"></div>
         <div class="circle-cursor circle-cursor-outer"></div>
     </div>
-    <Kokenz.Shared.Routes @rendermode="PageRenderMode"
-                          AppAssemblyName="@AppAssemblyName"
-                          AdditionalAssemblyNames="@AdditionalAssemblyNames"
-                          FallbackLayoutTypeName="@FallbackLayoutTypeName"
-                          NotFoundPageTypeName="@NotFoundPageTypeName"
-                          NotAuthorizedComponentTypeName="@NotAuthorizedComponentTypeName"/>
+    <CascadingValue Name="IsAppAuthShell" Value="@IsAppAuthShell">
+        <Kokenz.Shared.Routes @rendermode="PageRenderMode"
+                              AppAssemblyName="@AppAssemblyName"
+                              AdditionalAssemblyNames="@AdditionalAssemblyNames"
+                              FallbackLayoutTypeName="@FallbackLayoutTypeName"
+                              NotFoundPageTypeName="@NotFoundPageTypeName"
+                              NotAuthorizedComponentTypeName="@NotAuthorizedComponentTypeName"/>
+    </CascadingValue>
     <E2EReadyBeacon @rendermode="ReadyBeaconRenderMode" />
     <ReconnectModal/>
     <script src="/js/header-menu.js"></script>
@@ -62,4 +64,18 @@
 
     private IComponentRenderMode? PageRenderMode =>
         HttpContext.AcceptsInteractiveRouting() ? InteractiveAuto : null;
+
+    private bool IsAppAuthShell
+    {
+        get
+        {
+            if (HttpContext.Items.TryGetValue(Kokenz.Shared.Auth.AppUiMode.ItemKey, out var value) && value is true)
+            {
+                return true;
+            }
+
+            return HttpContext.Request.Cookies.TryGetValue(Kokenz.Shared.Auth.AppUiMode.CookieName, out var cookieValue)
+                   && string.Equals(cookieValue, Kokenz.Shared.Auth.AppUiMode.CookieValue, StringComparison.Ordinal);
+        }
+    }
 }

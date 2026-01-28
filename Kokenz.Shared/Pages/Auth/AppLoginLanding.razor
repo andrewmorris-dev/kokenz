@@ -1,0 +1,104 @@
+@page "/app/login"
+@attribute [AllowAnonymous]
+@inject NavigationManager NavigationManager
+@inject IFormFactor FormFactor
+@inject IAppAuthService AppAuthService
+
+<PageTitle>Welcome</PageTitle>
+
+<div class="header header-fixed header-logo-center">
+    <span class="header-title">Kokenz</span>
+</div>
+
+<div class="page-content pb-0">
+    <div data-card-height="cover-full" class="card mb-0" style="background-image:url('@AppKitAssets.Path("images/pictures/1l.jpg")')">
+        <div class="card-center">
+            <div class="text-center">
+                <p class="font-600 color-highlight mb-1 font-16">Welcome Back</p>
+                <h1 class="font-40 color-white">Sign In</h1>
+            </div>
+
+            <div class="content px-4">
+                <p class="color-white opacity-80 font-13 mb-4 text-center">
+                    Sign in securely in your system browser to continue.
+                </p>
+
+                @if (!string.IsNullOrWhiteSpace(_errorMessage))
+                {
+                    <p class="color-red-light font-12 mb-3">@_errorMessage</p>
+                }
+
+                <button type="button"
+                        class="btn btn-full btn-l font-600 font-13 gradient-highlight mt-2 rounded-s"
+                        disabled="@_isLaunching"
+                        @onclick="HandleSignIn">
+                    @(_isLaunching ? "Opening Login..." : "Continue to Sign In")
+                </button>
+            </div>
+        </div>
+        <div class="card-overlay bg-black opacity-85"></div>
+    </div>
+</div>
+
+@code {
+    private bool _isLaunching;
+    private string? _errorMessage;
+
+    [SupplyParameterFromQuery(Name = "returnUrl")] public string? ReturnUrl { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (FormFactor.IsWebHost())
+        {
+            NavigationManager.NavigateTo("/", replace: true);
+        }
+    }
+
+    private async Task HandleSignIn()
+    {
+        if (_isLaunching)
+        {
+            return;
+        }
+
+        _isLaunching = true;
+        _errorMessage = null;
+
+        try
+        {
+            var launched = await AppAuthService.BeginSignInAsync(ReturnUrl);
+            if (launched)
+            {
+                NavigationManager.NavigateTo(ResolveReturnUrl(), replace: true);
+                return;
+            }
+
+            if (!launched)
+            {
+                _errorMessage = "Unable to open the sign-in page. Please try again.";
+            }
+        }
+        finally
+        {
+            _isLaunching = false;
+        }
+    }
+
+    private string ResolveReturnUrl()
+    {
+        if (!string.IsNullOrWhiteSpace(ReturnUrl))
+        {
+            if (Uri.TryCreate(ReturnUrl, UriKind.Absolute, out var absolute))
+            {
+                return absolute.PathAndQuery;
+            }
+
+            if (ReturnUrl.StartsWith("/", StringComparison.Ordinal))
+            {
+                return ReturnUrl;
+            }
+        }
+
+        return "/app";
+    }
+}

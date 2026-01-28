@@ -12,9 +12,15 @@
     var fallbackLayout = ResolveType(FallbackLayoutTypeName) ?? appLayout;
     var notFoundPage = ResolveType(NotFoundPageTypeName) ?? typeof(Pages.NotFound);
     var notAuthorizedComponent = ResolveType(NotAuthorizedComponentTypeName);
+    var appNotAuthorizedComponent = notAuthorizedComponent;
     var isWebHost = FormFactor.IsWebHost();
     var currentPath = new Uri(NavigationManager.Uri).AbsolutePath;
     var redirectToAppHome = !isWebHost && string.Equals(currentPath, "/", StringComparison.Ordinal);
+
+    if (!isWebHost && appNotAuthorizedComponent is null)
+    {
+        appNotAuthorizedComponent = typeof(RedirectToAppLogin);
+    }
 }
 
 <Router AppAssembly="appAssembly"
@@ -35,7 +41,11 @@
             }
             else
             {
-                <RouteView RouteData="routeData" DefaultLayout="appLayout"/>
+                <AuthorizeRouteView RouteData="routeData" DefaultLayout="appLayout">
+                    <NotAuthorized>
+                        @RenderNotAuthorized(appNotAuthorizedComponent, NavigationManager.Uri)
+                    </NotAuthorized>
+                </AuthorizeRouteView>
             }
         }
         else

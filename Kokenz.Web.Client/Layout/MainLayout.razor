@@ -6,14 +6,20 @@
                          VerticalPosition="@NotificationVerticalPosition.Top">
     </TelerikNotification>
 
-    <Header />
+    @if (!IsAppAuthShell)
+    {
+        <Header />
+    }
 
     <main>
         @Body
     </main>
 
-    <Footer />
-    <ScrollReveal />
+    @if (!IsAppAuthShell)
+    {
+        <Footer />
+        <ScrollReveal />
+    }
 </TelerikRootComponent>
 
 @code {
@@ -21,6 +27,9 @@
 
     [Inject]
     public INotificationService NotificationService { get; set; } = null!;
+
+    [CascadingParameter(Name = "IsAppAuthShell")]
+    public bool IsAppAuthShell { get; set; }
 
     protected override void OnAfterRender(bool firstRender)
     {

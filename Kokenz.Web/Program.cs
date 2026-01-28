@@ -35,6 +35,7 @@ builder.Services.AddScoped<AuthenticationStateProvider, IdentityRevalidatingAuth
 builder.Services.AddSingleton<IFormFactor, FormFactor>();
 builder.Services.AddSingleton<IUiLayoutResolver, UiLayoutResolver>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
+builder.Services.AddScoped<IAppAuthService, WebAppAuthService>();
 
 var app = builder.Build();
 
@@ -46,6 +47,7 @@ app.UseMiddleware<ApiExceptionHandlingMiddleware>();
 ConfigureRobotsTagHeader(app);
 ConfigureAiCrawlerLogging(app);
 app.UseAuthentication();
+app.UseMiddleware<Kokenz.Web.Middleware.AppAuthShellMiddleware>();
 app.UseIdentityServer();
 app.UseAuthorization();
 app.UseAntiforgery();

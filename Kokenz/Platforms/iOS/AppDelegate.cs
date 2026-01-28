@@ -1,4 +1,6 @@
-﻿using Foundation;
+using Foundation;
+using Microsoft.Maui.Authentication;
+using UIKit;
 
 namespace Kokenz;
 
@@ -6,4 +8,9 @@ namespace Kokenz;
 public class AppDelegate : MauiUIApplicationDelegate
 {
     protected override MauiApp CreateMauiApp() => MauiProgram.CreateMauiApp();
+
+    public override bool OpenUrl(UIApplication app, NSUrl url, NSDictionary options)
+    {
+        return WebAuthenticator.Default.OpenUrl(app, url, options);
+    }
 }

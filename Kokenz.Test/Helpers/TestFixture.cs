@@ -24,6 +24,9 @@ public class TestFixture : IAsyncLifetime
     private string? _previousAuthIssuerUri;
     private string? _previousAuthCertBase64;
     private string? _previousAuthCertPassword;
+    private string? _previousDevTunnelId;
+    private string? _previousGoogleClientId;
+    private string? _previousGoogleClientSecret;
 
     public IServiceProvider Services => _factory?.Services
         ?? throw new InvalidOperationException("Test fixture has not been initialized.");
@@ -96,10 +99,16 @@ public class TestFixture : IAsyncLifetime
         _previousAuthIssuerUri = Environment.GetEnvironmentVariable("Auth__IssuerUri");
         _previousAuthCertBase64 = Environment.GetEnvironmentVariable("Auth__DataProtection__CertificateBase64");
         _previousAuthCertPassword = Environment.GetEnvironmentVariable("Auth__DataProtection__CertificatePassword");
+        _previousDevTunnelId = Environment.GetEnvironmentVariable("DevTunnels__KokenzWebTunnelId");
+        _previousGoogleClientId = Environment.GetEnvironmentVariable("Authentication__Google__ClientId");
+        _previousGoogleClientSecret = Environment.GetEnvironmentVariable("Authentication__Google__ClientSecret");
         Environment.SetEnvironmentVariable("Auth__Authority", "https://localhost");
         Environment.SetEnvironmentVariable("Auth__IssuerUri", "https://localhost");
         Environment.SetEnvironmentVariable("Auth__DataProtection__CertificateBase64", certificate.Base64);
         Environment.SetEnvironmentVariable("Auth__DataProtection__CertificatePassword", certificate.Password);
+        Environment.SetEnvironmentVariable("DevTunnels__KokenzWebTunnelId", string.Empty);
+        Environment.SetEnvironmentVariable("Authentication__Google__ClientId", string.Empty);
+        Environment.SetEnvironmentVariable("Authentication__Google__ClientSecret", string.Empty);
 
         _factory = new KokenzWebApplicationFactory();
 
@@ -142,6 +151,9 @@ public class TestFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable("Auth__IssuerUri", _previousAuthIssuerUri);
         Environment.SetEnvironmentVariable("Auth__DataProtection__CertificateBase64", _previousAuthCertBase64);
         Environment.SetEnvironmentVariable("Auth__DataProtection__CertificatePassword", _previousAuthCertPassword);
+        Environment.SetEnvironmentVariable("DevTunnels__KokenzWebTunnelId", _previousDevTunnelId);
+        Environment.SetEnvironmentVariable("Authentication__Google__ClientId", _previousGoogleClientId);
+        Environment.SetEnvironmentVariable("Authentication__Google__ClientSecret", _previousGoogleClientSecret);
 
         if (_infraApp is not null)
         {

@@ -43,7 +43,7 @@ else
     private readonly List<DevConsoleLog> Logs = new();
     private CancellationTokenSource? _cts;
     private bool _ready;
-    private bool IsVisible = true;
+    private bool IsVisible;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

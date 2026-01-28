@@ -1,0 +1,43 @@
+@inject NavigationManager NavigationManager
+@inject IFormFactor FormFactor
+
+@code {
+    [Parameter] public string? ReturnUrl { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (FormFactor.IsWebHost())
+        {
+            NavigationManager.NavigateTo("/", replace: true);
+            return;
+        }
+
+        var returnUrl = ResolveReturnUrl();
+        if (string.Equals(returnUrl, "/app/login", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var target = $"/app/login?returnUrl={Uri.EscapeDataString(returnUrl)}";
+        NavigationManager.NavigateTo(target, replace: true);
+    }
+
+    private string ResolveReturnUrl()
+    {
+        if (!string.IsNullOrWhiteSpace(ReturnUrl))
+        {
+            if (Uri.TryCreate(ReturnUrl, UriKind.Absolute, out var absolute))
+            {
+                return absolute.PathAndQuery;
+            }
+
+            if (ReturnUrl.StartsWith("/", StringComparison.Ordinal))
+            {
+                return ReturnUrl;
+            }
+        }
+
+        var current = new Uri(NavigationManager.Uri);
+        return current.PathAndQuery;
+    }
+}

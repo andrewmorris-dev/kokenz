@@ -71,6 +71,7 @@
 
     <ItemGroup>
         <ProjectReference Include="..\Kokenz.Shared\Kokenz.Shared.csproj"/>
+        <ProjectReference Include="..\Kokenz.MauiServiceDefaults\Kokenz.MauiServiceDefaults.csproj"/>
     </ItemGroup>
 
 </Project>

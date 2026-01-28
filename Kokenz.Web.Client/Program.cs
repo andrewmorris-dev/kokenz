@@ -13,6 +13,7 @@ builder.Services.AddTelerikBlazor();
 builder.Services.AddSingleton<IFormFactor, FormFactor>();
 builder.Services.AddSingleton<IUiLayoutResolver, UiLayoutResolver>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
+builder.Services.AddScoped<IAppAuthService, WebClientAppAuthService>();
 builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) });
 builder.Services.AddScoped<IGoalService, GoalService>();
 builder.Services.AddScoped<IHomePageService, HomePageService>();

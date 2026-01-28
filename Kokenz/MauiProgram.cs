@@ -1,3 +1,6 @@
+using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Kokenz.Shared.Services;
 using Kokenz.Services;
@@ -14,11 +17,19 @@ public static class MauiProgram
             .UseMauiApp<App>()
             .ConfigureFonts(fonts => { fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular"); });
 
+        builder.AddServiceDefaults();
+        ApplyAuthorityOverride(builder.Configuration);
+
         // Add device-specific services used by the Kokenz.Shared project
         builder.Services.AddSingleton<IFormFactor, FormFactor>();
         builder.Services.AddSingleton<IUiLayoutResolver, UiLayoutResolver>();
         builder.Services.AddScoped<INotificationService, NotificationService>();
         builder.Services.AddTelerikBlazor();
+        builder.Services.AddAuthorizationCore();
+        builder.Services.AddSingleton<IAppAuthorityResolver, AspireAppAuthorityResolver>();
+        builder.Services.AddScoped<IAppAuthService, MauiAppAuthService>();
+        builder.Services.AddScoped<AppAuthenticationStateProvider>();
+        builder.Services.AddScoped<AuthenticationStateProvider>(sp => sp.GetRequiredService<AppAuthenticationStateProvider>());
 
         builder.Services.AddMauiBlazorWebView();
 
@@ -28,5 +39,18 @@ public static class MauiProgram
 #endif
 
         return builder.Build();
+    }
+
+    private static void ApplyAuthorityOverride(IConfiguration configuration)
+    {
+        var authority = AspireAppAuthorityResolver.ResolveAuthority(configuration);
+        if (string.IsNullOrWhiteSpace(authority))
+        {
+            return;
+        }
+
+        System.Diagnostics.Debug.WriteLine($"[Kokenz] Resolved authority: {authority}");
+
+        configuration["Auth:Authority"] = authority;
     }
 }

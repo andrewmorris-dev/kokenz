@@ -1,5 +1,10 @@
 using Aspire.Hosting.ApplicationModel;
 using Microsoft.Extensions.Configuration;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
 
 var builder = DistributedApplication.CreateBuilder(args);
 // Load AppHost user secrets (aligned to the web app secrets store in the csproj).
@@ -15,6 +20,15 @@ var stripeWebhookSecret = builder.Configuration.GetValue<string>("Billing:Stripe
 var stripeCliEnabled = builder.Configuration.GetValue("Billing:Stripe:EnableCli", true);
 var postmarkServerToken = builder.Configuration.GetValue<string>("Messaging:Postmark:ServerToken");
 var postmarkMessageStream = builder.Configuration.GetValue<string>("Messaging:Postmark:MessageStream");
+var enableMaui = builder.Configuration.GetValue("AppHost:EnableMaui", false);
+var mauiTargets = ResolveMauiTargets(builder.Configuration);
+var useAndroidRunnerWorkaround = builder.Configuration.GetValue("AppHost:UseAndroidRunnerWorkaround", true);
+var devTunnelId = enableMaui ? ResolveDevTunnelId(builder.Configuration) : null;
+
+if (!executionContext.IsPublishMode && enableMaui)
+{
+    EnsureDevTunnelCliAvailable(builder.Configuration);
+}
 
 var postgres = builder.AddPostgres("kokenz-postgres")
     .WithImageTag("18");
@@ -34,20 +48,93 @@ var kokenzMigrations = !executionContext.IsPublishMode
     ? builder.AddProject<Projects.Kokenz_Migrations>("kokenz-migrations")
         .WithEnvironment("DOTNET_ENVIRONMENT", environmentName)
         .WithEnvironment("ASPNETCORE_ENVIRONMENT", environmentName)
-        .WithEnvironment("Auth__Authority", issuerUri)
-        .WithEnvironment("Auth__IssuerUri", issuerUri)
         .WithReference(kokenzDatabase)
         .WaitFor(postgres)
     : null;
 
+if (kokenzMigrations is not null && !string.IsNullOrWhiteSpace(issuerUri))
+{
+    kokenzMigrations
+        .WithEnvironment("Auth__Authority", issuerUri)
+        .WithEnvironment("Auth__IssuerUri", issuerUri);
+}
+
 var kokenzWeb = builder.AddProject<Projects.Kokenz_Web>("kokenz-web", launchProfileName: "https")
     .WithEnvironment("DOTNET_ENVIRONMENT", environmentName)
     .WithEnvironment("ASPNETCORE_ENVIRONMENT", environmentName)
-    .WithEnvironment("Auth__Authority", issuerUri)
-    .WithEnvironment("Auth__IssuerUri", issuerUri)
     .WithReference(kokenzDatabase)
     .WithReference(kokenzContainer)
     .WaitFor(postgres);
+
+if (!string.IsNullOrWhiteSpace(issuerUri))
+{
+    kokenzWeb
+        .WithEnvironment("Auth__Authority", issuerUri)
+        .WithEnvironment("Auth__IssuerUri", issuerUri);
+}
+
+if (!executionContext.IsPublishMode && enableMaui)
+{
+    var kokenzWebTunnel = string.IsNullOrWhiteSpace(devTunnelId)
+        ? builder.AddDevTunnel("kokenz-web-tunnel")
+        : builder.AddDevTunnel("kokenz-web-tunnel", devTunnelId);
+
+    kokenzWebTunnel
+        .WithReference(kokenzWeb.GetEndpoint("https"))
+        .WithAnonymousAccess();
+
+    var kokenzMaui = builder.AddMauiProject("kokenz-maui", "../Kokenz/Kokenz.csproj");
+
+    if (ShouldEnableMauiTarget(mauiTargets, "android", "android-emulator"))
+    {
+        if (useAndroidRunnerWorkaround)
+        {
+            var androidTargetsPath = CreateAndroidEnvironmentTargetsFile();
+            var mauiProjectPath = ResolveMauiProjectPath();
+            var mauiWorkingDirectory = Path.GetDirectoryName(mauiProjectPath) ?? Directory.GetCurrentDirectory();
+
+            builder.AddExecutable(
+                    "kokenz-maui-android-emulator",
+                    "dotnet",
+                    mauiWorkingDirectory,
+                    "run",
+                    "--project",
+                    mauiProjectPath,
+                    "-f",
+                    "net10.0-android",
+                    "-p:AdbTarget=-e",
+                    $"-p:CustomAfterMicrosoftCommonTargets={androidTargetsPath}")
+                .WithExplicitStart()
+                .WithEnvironment("KOKENZ_WEB_HTTPS", kokenzWebTunnel.GetEndpoint("https"))
+                .WithReference(kokenzWeb, kokenzWebTunnel);
+        }
+        else
+        {
+            kokenzMaui.AddAndroidEmulator()
+                .WithReference(kokenzWeb, kokenzWebTunnel)
+                .WithOtlpDevTunnel();
+        }
+    }
+
+    if (ShouldEnableMauiTarget(mauiTargets, "ios", "ios-simulator"))
+    {
+        kokenzMaui.AddiOSSimulator()
+            .WithReference(kokenzWeb, kokenzWebTunnel)
+            .WithOtlpDevTunnel();
+    }
+
+    if (ShouldEnableMauiTarget(mauiTargets, "windows", "windows-device"))
+    {
+        kokenzMaui.AddWindowsDevice()
+            .WithReference(kokenzWeb);
+    }
+
+    if (ShouldEnableMauiTarget(mauiTargets, "maccatalyst", "maccatalyst-device", "mac-catalyst"))
+    {
+        kokenzMaui.AddMacCatalystDevice()
+            .WithReference(kokenzWeb);
+    }
+}
 
 if (!string.IsNullOrWhiteSpace(stripeSecretKey))
 {
@@ -93,14 +180,287 @@ if (kokenzMigrations is not null)
 
 await builder.Build().RunAsync();
 
-static string ResolveIssuerUri(IConfiguration configuration)
+static void EnsureDevTunnelCliAvailable(IConfiguration configuration)
+{
+    var cliPath = ResolveDevTunnelCliPath(configuration);
+    if (string.IsNullOrWhiteSpace(cliPath))
+    {
+        throw new InvalidOperationException(
+            "Dev tunnels require the devtunnel CLI. Install it, run 'devtunnel user login', " +
+            "or set DevTunnels:CliPath/DEV_TUNNEL_CLI_PATH to the full path of devtunnel.");
+    }
+
+    EnsureCliOnPath(cliPath);
+
+    try
+    {
+        using var process = new Process
+        {
+            StartInfo = new ProcessStartInfo
+            {
+                FileName = cliPath,
+                Arguments = "--version",
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            }
+        };
+
+        if (!process.Start())
+        {
+            throw new InvalidOperationException("Unable to start devtunnel CLI.");
+        }
+
+        if (!process.WaitForExit(5000) || process.ExitCode != 0)
+        {
+            var error = process.StandardError.ReadToEnd();
+            throw new InvalidOperationException(
+                $"Dev tunnels require the devtunnel CLI. Install it and run 'devtunnel user login'. Error: {error}");
+        }
+    }
+    catch (Win32Exception ex)
+    {
+        throw new InvalidOperationException(
+            "Dev tunnels require the devtunnel CLI. Install it, run 'devtunnel user login', " +
+            "or set DevTunnels:CliPath/DEV_TUNNEL_CLI_PATH to the full path of devtunnel.", ex);
+    }
+}
+
+static void EnsureCliOnPath(string cliPath)
+{
+    if (!Path.IsPathFullyQualified(cliPath))
+    {
+        return;
+    }
+
+    var directory = Path.GetDirectoryName(cliPath);
+    if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+    {
+        return;
+    }
+
+    var currentPath = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+    var separator = Path.PathSeparator;
+    var segments = currentPath.Split(separator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    var normalizedDirectory = Path.GetFullPath(directory);
+
+    foreach (var segment in segments)
+    {
+        var normalizedSegment = Path.GetFullPath(segment);
+        if (OperatingSystem.IsWindows())
+        {
+            if (string.Equals(normalizedSegment, normalizedDirectory, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+        }
+        else if (string.Equals(normalizedSegment, normalizedDirectory, StringComparison.Ordinal))
+        {
+            return;
+        }
+    }
+
+    var updatedPath = string.IsNullOrWhiteSpace(currentPath)
+        ? directory
+        : $"{directory}{separator}{currentPath}";
+
+    Environment.SetEnvironmentVariable("PATH", updatedPath);
+}
+
+static string? ResolveDevTunnelCliPath(IConfiguration configuration)
+{
+    var configuredPath = configuration.GetValue<string>("DevTunnels:CliPath")
+                         ?? Environment.GetEnvironmentVariable("DEV_TUNNEL_CLI_PATH");
+    if (!string.IsNullOrWhiteSpace(configuredPath))
+    {
+        return File.Exists(configuredPath) ? configuredPath : null;
+    }
+
+    // Prefer PATH if available.
+    if (IsOnPath("devtunnel"))
+    {
+        return "devtunnel";
+    }
+
+    if (OperatingSystem.IsWindows())
+    {
+        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var candidates = new List<string>
+        {
+            Path.Combine(programFiles, "Microsoft Dev Tunnels", "devtunnel.exe"),
+            Path.Combine(programFiles, "devtunnel", "devtunnel.exe")
+        };
+
+        var winGetPackages = Path.Combine(localAppData, "Microsoft", "WinGet", "Packages");
+        if (Directory.Exists(winGetPackages))
+        {
+            candidates.AddRange(Directory.EnumerateFiles(winGetPackages, "devtunnel.exe", SearchOption.AllDirectories));
+        }
+
+        return candidates.FirstOrDefault(File.Exists);
+    }
+
+    if (OperatingSystem.IsMacOS())
+    {
+        var candidates = new[]
+        {
+            "/opt/homebrew/bin/devtunnel",
+            "/usr/local/bin/devtunnel",
+            "/usr/bin/devtunnel"
+        };
+
+        return candidates.FirstOrDefault(File.Exists);
+    }
+
+    var linuxCandidates = new[]
+    {
+        "/usr/local/bin/devtunnel",
+        "/usr/bin/devtunnel"
+    };
+
+    return linuxCandidates.FirstOrDefault(File.Exists);
+}
+
+static bool IsOnPath(string command)
+{
+    try
+    {
+        using var process = new Process
+        {
+            StartInfo = new ProcessStartInfo
+            {
+                FileName = OperatingSystem.IsWindows() ? "where" : "which",
+                Arguments = command,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            }
+        };
+
+        if (!process.Start())
+        {
+            return false;
+        }
+
+        process.WaitForExit(3000);
+        return process.ExitCode == 0;
+    }
+    catch
+    {
+        return false;
+    }
+}
+
+static string? ResolveIssuerUri(IConfiguration configuration)
 {
     var issuerUri = configuration.GetValue<string>("Auth:IssuerUri")
                    ?? configuration.GetValue<string>("Auth:Authority");
-    if (!string.IsNullOrWhiteSpace(issuerUri))
+    if (string.IsNullOrWhiteSpace(issuerUri))
     {
-        return issuerUri;
+        return null;
     }
 
-    return "https://localhost:7085";
+    return issuerUri.Trim();
+}
+
+static string? ResolveDevTunnelId(IConfiguration configuration)
+{
+    var tunnelId = configuration.GetValue<string>("DevTunnels:KokenzWebTunnelId")
+                   ?? configuration.GetValue<string>("DevTunnels:TunnelId");
+    if (string.IsNullOrWhiteSpace(tunnelId))
+    {
+        return null;
+    }
+
+    tunnelId = tunnelId.Trim();
+    var pattern = new Regex("^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$", RegexOptions.Compiled);
+    if (!pattern.IsMatch(tunnelId))
+    {
+        throw new InvalidOperationException(
+            $"Dev tunnel id '{tunnelId}' is invalid. Use lowercase letters, digits, and dashes; " +
+            "2-60 characters; must start and end with a letter or digit.");
+    }
+
+    return tunnelId;
+}
+
+static string ResolveMauiProjectPath()
+{
+    var baseDirectory = AppContext.BaseDirectory;
+    return Path.GetFullPath(Path.Combine(baseDirectory, "..", "..", "..", "..", "Kokenz", "Kokenz.csproj"));
+}
+
+static string CreateAndroidEnvironmentTargetsFile()
+{
+    var tempDirectory = Path.Combine(Path.GetTempPath(), "kokenz-android-env");
+    Directory.CreateDirectory(tempDirectory);
+
+    var filePath = Path.Combine(tempDirectory, $"kokenz-android-env-{Guid.NewGuid():N}.targets");
+    var content = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <Project>
+          <Target Name="KokenzAddAndroidEnvironment" BeforeTargets="_GenerateEnvironmentFiles" Condition="'$(KOKENZ_WEB_HTTPS)' != ''">
+            <ItemGroup>
+              <_GeneratedAndroidEnvironment Include="KOKENZ_WEB_HTTPS=$(KOKENZ_WEB_HTTPS)" />
+              <_GeneratedAndroidEnvironment Include="SERVICES__KOKENZ-WEB__HTTPS__0=$(KOKENZ_WEB_HTTPS)" />
+            </ItemGroup>
+            <Delete Files="$(_AndroidStampDirectory)_GeneratePackageManagerJava.stamp" />
+          </Target>
+        </Project>
+        """;
+
+    File.WriteAllText(filePath, content, Encoding.UTF8);
+    return filePath;
+}
+
+static HashSet<string> ResolveMauiTargets(IConfiguration configuration)
+{
+    var configuredTargets = configuration.GetSection("AppHost:MauiTargets").Get<string[]>();
+    var configProvided = configuredTargets is { Length: > 0 };
+
+    if (!configProvided)
+    {
+        return new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "all" };
+    }
+
+    var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    foreach (var target in configuredTargets!)
+    {
+        var normalized = target?.Trim();
+        if (string.IsNullOrWhiteSpace(normalized))
+        {
+            continue;
+        }
+
+        normalized = normalized.Replace('_', '-');
+        set.Add(normalized);
+    }
+
+    if (set.Contains("none") || set.Contains("off"))
+    {
+        set.Clear();
+    }
+
+    return set;
+}
+
+static bool ShouldEnableMauiTarget(HashSet<string> targets, params string[] names)
+{
+    if (targets.Contains("all"))
+    {
+        return true;
+    }
+
+    foreach (var name in names)
+    {
+        if (targets.Contains(name))
+        {
+            return true;
+        }
+    }
+
+    return false;
 }
