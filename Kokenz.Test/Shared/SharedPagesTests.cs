@@ -27,15 +27,14 @@ public class SharedPagesTests : BunitContext
     }
 
     [Fact]
-    public void HomeShowsFormFactorAndPlatform()
+    public void HomeRendersDashboardContent()
     {
         Services.AddSingleton<IFormFactor>(new StubFormFactor("Desktop", "Mac"));
 
         var cut = Render<Home>();
 
-        cut.Markup.ShouldContain("Hello, world!");
-        cut.Markup.ShouldContain("Desktop");
-        cut.Markup.ShouldContain("Mac");
+        cut.Find(".header-title").TextContent.ShouldBe("Dashboard");
+        cut.Markup.ShouldContain("To do List");
     }
 
     [Fact]

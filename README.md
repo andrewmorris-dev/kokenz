@@ -5,9 +5,18 @@
 - Aspire Dev Tunnels (MAUI + Web): `docs/aspire-dev-tunnels.md`
 - Dev tunnel IDs for external auth are documented in `docs/aspire-dev-tunnels.md`.
 
+## UI routes
+- `/app` renders the AppKit layout (mobile-style UI) on both MAUI and the web host.
+- All other routes render the standard web layout.
+- Profile selector UI routes: `/app/profiles` (AppKit) and `/profiles` (web).
+
 ## Testing note (ephemeral tunnels)
 For automated tests and parallel runs, use **ephemeral dev tunnels** and disable external providers in the test fixture.  
 Details and sample env vars are in `docs/aspire-dev-tunnels.md`.
+
+## Test startup troubleshooting
+If integration tests hang during Aspire `StartAsync` but containers are Ready, ensure DevTunnels/MAUI are disabled
+for tests (see `docs/aspire-dev-tunnels.md`) and verify config precedence with `appsettings.Development.json`.
 
 ## MAUI OIDC (production readiness notes)
 Local dev uses a custom URI scheme (`kokenz://auth-callback`) so the MAUI app can receive the OIDC callback after the system browser completes login.

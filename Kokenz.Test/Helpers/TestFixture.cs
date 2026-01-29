@@ -18,15 +18,7 @@ public class TestFixture : IAsyncLifetime
 {
     private DistributedApplication? _infraApp;
     private KokenzWebApplicationFactory? _factory;
-    private string? _previousConnectionString;
-    private string? _previousStorageConnectionString;
-    private string? _previousAuthAuthority;
-    private string? _previousAuthIssuerUri;
-    private string? _previousAuthCertBase64;
-    private string? _previousAuthCertPassword;
-    private string? _previousDevTunnelId;
-    private string? _previousGoogleClientId;
-    private string? _previousGoogleClientSecret;
+    private EnvironmentOverrideScope? _environmentScope;
 
     public IServiceProvider Services => _factory?.Services
         ?? throw new InvalidOperationException("Test fixture has not been initialized.");
@@ -45,6 +37,11 @@ public class TestFixture : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
+        _environmentScope = EnvironmentOverrideScope.Acquire(new Dictionary<string, string?>
+        {
+            ["AppHost__EnableMaui"] = "false",
+            ["DevTunnels__KokenzWebTunnelId"] = string.Empty
+        });
         var distributedBuilder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.Kokenz_AppHost>(
             Array.Empty<string>(),
             configureBuilder: (appOptions, hostSettings) =>
@@ -53,7 +50,12 @@ public class TestFixture : IAsyncLifetime
 
                 hostSettings ??= new HostApplicationBuilderSettings();
                 hostSettings.Configuration ??= new ConfigurationManager();
-                hostSettings.Configuration["Billing:Stripe:EnableCli"] = "false";
+                hostSettings.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Billing:Stripe:EnableCli"] = "false",
+                    ["AppHost:EnableMaui"] = "false",
+                    ["DevTunnels:KokenzWebTunnelId"] = string.Empty
+                });
             });
 
         var projectResources = distributedBuilder.Resources.OfType<ProjectResource>().ToList();
@@ -85,32 +87,24 @@ public class TestFixture : IAsyncLifetime
 
         await VerifyPostgresConnectionAsync(connectionString, TimeSpan.FromSeconds(30), CancellationToken.None);
 
-        _previousConnectionString = Environment.GetEnvironmentVariable("ConnectionStrings__kokenz");
-        Environment.SetEnvironmentVariable("ConnectionStrings__kokenz", connectionString);
-
         var storageConnectionString = await _infraApp.GetConnectionStringAsync("kokenz-storage", CancellationToken.None)
             ?? throw new InvalidOperationException("Connection string for 'kokenz-storage' is not available.");
 
-        _previousStorageConnectionString = Environment.GetEnvironmentVariable("ConnectionStrings__kokenz-storage");
-        Environment.SetEnvironmentVariable("ConnectionStrings__kokenz-storage", storageConnectionString);
-
         var certificate = TestAuthCertificate.Create();
-        _previousAuthAuthority = Environment.GetEnvironmentVariable("Auth__Authority");
-        _previousAuthIssuerUri = Environment.GetEnvironmentVariable("Auth__IssuerUri");
-        _previousAuthCertBase64 = Environment.GetEnvironmentVariable("Auth__DataProtection__CertificateBase64");
-        _previousAuthCertPassword = Environment.GetEnvironmentVariable("Auth__DataProtection__CertificatePassword");
-        _previousDevTunnelId = Environment.GetEnvironmentVariable("DevTunnels__KokenzWebTunnelId");
-        _previousGoogleClientId = Environment.GetEnvironmentVariable("Authentication__Google__ClientId");
-        _previousGoogleClientSecret = Environment.GetEnvironmentVariable("Authentication__Google__ClientSecret");
-        Environment.SetEnvironmentVariable("Auth__Authority", "https://localhost");
-        Environment.SetEnvironmentVariable("Auth__IssuerUri", "https://localhost");
-        Environment.SetEnvironmentVariable("Auth__DataProtection__CertificateBase64", certificate.Base64);
-        Environment.SetEnvironmentVariable("Auth__DataProtection__CertificatePassword", certificate.Password);
-        Environment.SetEnvironmentVariable("DevTunnels__KokenzWebTunnelId", string.Empty);
-        Environment.SetEnvironmentVariable("Authentication__Google__ClientId", string.Empty);
-        Environment.SetEnvironmentVariable("Authentication__Google__ClientSecret", string.Empty);
+        var webAppOverrides = new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:kokenz"] = connectionString,
+            ["ConnectionStrings:kokenz-storage"] = storageConnectionString,
+            ["Auth:Authority"] = "https://localhost",
+            ["Auth:IssuerUri"] = "https://localhost",
+            ["Auth:DataProtection:CertificateBase64"] = certificate.Base64,
+            ["Auth:DataProtection:CertificatePassword"] = certificate.Password,
+            ["DevTunnels:KokenzWebTunnelId"] = string.Empty,
+            ["Authentication:Google:ClientId"] = string.Empty,
+            ["Authentication:Google:ClientSecret"] = string.Empty
+        };
 
-        _factory = new KokenzWebApplicationFactory();
+        _factory = new KokenzWebApplicationFactory(webAppOverrides);
 
         _ = _factory.Services;
 
@@ -145,20 +139,12 @@ public class TestFixture : IAsyncLifetime
     public async Task DisposeAsync()
     {
         _factory?.Dispose();
-        Environment.SetEnvironmentVariable("ConnectionStrings__kokenz", _previousConnectionString);
-        Environment.SetEnvironmentVariable("ConnectionStrings__kokenz-storage", _previousStorageConnectionString);
-        Environment.SetEnvironmentVariable("Auth__Authority", _previousAuthAuthority);
-        Environment.SetEnvironmentVariable("Auth__IssuerUri", _previousAuthIssuerUri);
-        Environment.SetEnvironmentVariable("Auth__DataProtection__CertificateBase64", _previousAuthCertBase64);
-        Environment.SetEnvironmentVariable("Auth__DataProtection__CertificatePassword", _previousAuthCertPassword);
-        Environment.SetEnvironmentVariable("DevTunnels__KokenzWebTunnelId", _previousDevTunnelId);
-        Environment.SetEnvironmentVariable("Authentication__Google__ClientId", _previousGoogleClientId);
-        Environment.SetEnvironmentVariable("Authentication__Google__ClientSecret", _previousGoogleClientSecret);
 
         if (_infraApp is not null)
         {
             await _infraApp.DisposeAsync();
         }
+        _environmentScope?.Dispose();
     }
 
     private static async Task StartInfraAsync(DistributedApplication app, TimeSpan timeout)
@@ -333,6 +319,13 @@ public class TestFixture : IAsyncLifetime
 
     private sealed class KokenzWebApplicationFactory : WebApplicationFactory<Kokenz.Web.Modules.Gateway.Module>
     {
+        private readonly IReadOnlyDictionary<string, string?> _overrides;
+
+        public KokenzWebApplicationFactory(IReadOnlyDictionary<string, string?> overrides)
+        {
+            _overrides = overrides;
+        }
+
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment(Environments.Development);
@@ -344,6 +337,10 @@ public class TestFixture : IAsyncLifetime
                     ["Billing:Stripe:ToleranceSeconds"] = "0",
                     ["Billing:Stripe:ReuseInactivePrices"] = "true"
                 };
+                foreach (var kvp in _overrides)
+                {
+                    overrides[kvp.Key] = kvp.Value;
+                }
                 config.AddInMemoryCollection(overrides);
             });
 
@@ -360,5 +357,43 @@ public class TestFixture : IAsyncLifetime
                 });
             });
         }
+
+        protected override IHost CreateHost(IHostBuilder builder)
+        {
+            var snapshot = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                ApplyEnvironmentConnectionStrings(snapshot);
+                return base.CreateHost(builder);
+            }
+            finally
+            {
+                RestoreEnvironmentSnapshot(snapshot);
+            }
+        }
+
+        private void ApplyEnvironmentConnectionStrings(Dictionary<string, string?> snapshot)
+        {
+            foreach (var kvp in _overrides)
+            {
+                if (!kvp.Key.StartsWith("ConnectionStrings:", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var envKey = kvp.Key.Replace(":", "__", StringComparison.Ordinal);
+                snapshot[envKey] = Environment.GetEnvironmentVariable(envKey);
+                Environment.SetEnvironmentVariable(envKey, kvp.Value);
+            }
+        }
+
+        private static void RestoreEnvironmentSnapshot(Dictionary<string, string?> snapshot)
+        {
+            foreach (var kvp in snapshot)
+            {
+                Environment.SetEnvironmentVariable(kvp.Key, kvp.Value);
+            }
+        }
     }
+
 }

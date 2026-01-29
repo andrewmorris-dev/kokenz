@@ -321,7 +321,7 @@
         }
 
         await SignInManager.SignInAsync(user, isPersistent: false);
-        RedirectManager.RedirectToReturnUrl(returnUrl, "Account/Manage", forceLoad: true);
+        RedirectManager.RedirectToProfileSelection(returnUrl, forceLoad: true);
     }
 
     private async Task<Guid?> ResolveUserIdAsync()

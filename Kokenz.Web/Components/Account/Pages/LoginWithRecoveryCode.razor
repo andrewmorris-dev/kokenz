@@ -73,7 +73,7 @@
         if (result.Succeeded)
         {
             Logger.LogInformation("User with ID '{UserId}' logged in with a recovery code.", userId);
-            RedirectManager.RedirectToReturnUrl(ReturnUrl, "Account/Manage", forceLoad: true);
+            RedirectManager.RedirectToProfileSelection(ReturnUrl, forceLoad: true);
         }
         else if (result.IsLockedOut)
         {

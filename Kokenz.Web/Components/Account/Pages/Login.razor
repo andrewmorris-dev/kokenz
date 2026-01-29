@@ -133,7 +133,7 @@
         if (result.Succeeded)
         {
             Logger.LogInformation("User logged in.");
-            RedirectManager.RedirectToReturnUrl(ReturnUrl, "Account/Manage", forceLoad: true);
+            RedirectManager.RedirectToProfileSelection(ReturnUrl, forceLoad: true);
         }
         else if (result.RequiresTwoFactor)
         {

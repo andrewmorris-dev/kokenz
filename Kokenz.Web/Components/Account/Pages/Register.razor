@@ -196,7 +196,7 @@
         else
         {
             await SignInManager.SignInAsync(user, isPersistent: false);
-            RedirectManager.RedirectToReturnUrl(ReturnUrl, "Account/Manage", forceLoad: true);
+            RedirectManager.RedirectToProfileSelection(ReturnUrl, forceLoad: true);
         }
     }
 

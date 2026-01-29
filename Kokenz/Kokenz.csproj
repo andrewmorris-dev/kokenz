@@ -67,11 +67,18 @@
         <PackageReference Include="Microsoft.Maui.Controls" Version="10.0.20" />
         <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="10.0.20" />
         <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.1" />
+        <PackageReference Include="Microsoft.Maui.Essentials" Version="10.0.20" />
     </ItemGroup>
 
     <ItemGroup>
         <ProjectReference Include="..\Kokenz.Shared\Kokenz.Shared.csproj"/>
         <ProjectReference Include="..\Kokenz.MauiServiceDefaults\Kokenz.MauiServiceDefaults.csproj"/>
+    </ItemGroup>
+
+    <ItemGroup>
+      <Reference Include="Mono.Android">
+        <HintPath>..\..\..\Program Files\dotnet\packs\Microsoft.Android.Ref.36\36.1.2\ref\net10.0\Mono.Android.dll</HintPath>
+      </Reference>
     </ItemGroup>
 
 </Project>

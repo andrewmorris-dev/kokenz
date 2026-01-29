@@ -137,7 +137,7 @@
                 "{Name} logged in with {LoginProvider} provider.",
                 externalLoginInfo.Principal.Identity?.Name,
                 externalLoginInfo.LoginProvider);
-            RedirectManager.RedirectToReturnUrl(ReturnUrl, "Account/Manage", forceLoad: true);
+            RedirectManager.RedirectToProfileSelection(ReturnUrl, forceLoad: true);
             return;
         }
         else if (result.IsLockedOut)
@@ -213,7 +213,7 @@
                 else
                 {
                     await SignInManager.SignInAsync(user, isPersistent: false, externalLoginInfo.LoginProvider);
-                    RedirectManager.RedirectToReturnUrl(ReturnUrl, "Account/Manage", forceLoad: true);
+                    RedirectManager.RedirectToProfileSelection(ReturnUrl, forceLoad: true);
                 }
             }
         }

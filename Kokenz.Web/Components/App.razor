@@ -9,11 +9,22 @@
     <script src="_content/Telerik.UI.for.Blazor/js/telerik-blazor.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="crafto/css/vendors.min.css" />
-    <link rel="stylesheet" href="crafto/css/icon.min.css" />
-    <link rel="stylesheet" href="crafto/css/style.css" />
-    <link rel="stylesheet" href="crafto/css/responsive.css" />
-    <link rel="stylesheet" href="crafto/demos/application/application.css" />
+    @if (IsAppRoute)
+    {
+        <link rel="stylesheet" href="_content/Kokenz.Shared/appkit/ltr/styles/bootstrap.css" />
+        <link rel="stylesheet" href="_content/Kokenz.Shared/appkit/ltr/styles/style.css" />
+        <link rel="stylesheet" href="_content/Kokenz.Shared/appkit/ltr/fonts/css/fontawesome-all.min.css" />
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@100;200;300;400;500;600;700;800;900&display=swap" />
+        <link rel="stylesheet" href="_content/Kokenz.Shared/app.css" />
+    }
+    else
+    {
+        <link rel="stylesheet" href="crafto/css/vendors.min.css" />
+        <link rel="stylesheet" href="crafto/css/icon.min.css" />
+        <link rel="stylesheet" href="crafto/css/style.css" />
+        <link rel="stylesheet" href="crafto/css/responsive.css" />
+        <link rel="stylesheet" href="crafto/demos/application/application.css" />
+    }
     <link rel="stylesheet" href="_content/Telerik.UI.for.Blazor/css/kendo-theme-default/all.css" />
     <link rel="stylesheet" href="css/app.css" />
     <link rel="stylesheet" href="Kokenz.Web.styles.css"/>
@@ -25,11 +36,15 @@
     <HeadOutlet @rendermode="PageRenderMode"/>
 </head>
 
-<body data-mobile-nav-style="classic" data-motion="force" class="custom-cursor no-animation app-hydrating">
+<body data-mobile-nav-style="classic" data-motion="force" class="@BodyClass">
     <div class="cursor-page-inner">
         <div class="circle-cursor circle-cursor-inner"></div>
         <div class="circle-cursor circle-cursor-outer"></div>
     </div>
+    @if (IsAppRoute)
+    {
+        <div class="status-bar-safe-area"></div>
+    }
     <CascadingValue Name="IsAppAuthShell" Value="@IsAppAuthShell">
         <Kokenz.Shared.Routes @rendermode="PageRenderMode"
                               AppAssemblyName="@AppAssemblyName"
@@ -40,6 +55,12 @@
     </CascadingValue>
     <E2EReadyBeacon @rendermode="ReadyBeaconRenderMode" />
     <ReconnectModal/>
+    @if (IsAppRoute)
+    {
+        <script src="_content/Kokenz.Shared/devconsole.js"></script>
+        <script src="_content/Kokenz.Shared/appkit/ltr/scripts/bootstrap.min.js"></script>
+        <script src="_content/Kokenz.Shared/appkit/ltr/scripts/custom.maui.js"></script>
+    }
     <script src="/js/header-menu.js"></script>
     <script src="@Assets["_framework/blazor.web.js"]"></script>
     <script src="@Assets["Components/Account/Shared/PasskeySubmit.razor.js"]" type="module"></script>
@@ -61,6 +82,13 @@
     private static readonly string FallbackLayoutTypeName = typeof(Kokenz.Web.Client.Layout.MainLayout).FullName!;
     private static readonly string NotFoundPageTypeName = typeof(Kokenz.Web.Client.Pages.NotFound).FullName!;
     private static readonly string NotAuthorizedComponentTypeName = typeof(Kokenz.Web.Client.RedirectToLogin).FullName!;
+
+    private bool IsAppRoute
+        => HttpContext.Request.Path.StartsWithSegments("/app", StringComparison.OrdinalIgnoreCase);
+
+    private string BodyClass => IsAppRoute
+        ? "theme-light"
+        : "custom-cursor no-animation app-hydrating";
 
     private IComponentRenderMode? PageRenderMode =>
         HttpContext.AcceptsInteractiveRouting() ? InteractiveAuto : null;

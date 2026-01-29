@@ -1,5 +1,6 @@
 @inherits LayoutComponentBase
 @using Kokenz.Shared.Services
+@inject NavigationManager NavigationManager
 @inject IFormFactor FormFactor
 @inject IUiLayoutResolver LayoutResolver
 
@@ -8,7 +9,11 @@
 </LayoutView>
 
 @code {
-    private Type ResolvedLayout => FormFactor.IsWebHost()
-        ? LayoutResolver.WebLayout
-        : LayoutResolver.AppLayout;
+    private Type ResolvedLayout
+        => FormFactor.IsWebHost()
+            ? (IsAppRoute ? LayoutResolver.AppLayout : LayoutResolver.WebLayout)
+            : LayoutResolver.AppLayout;
+
+    private bool IsAppRoute
+        => new Uri(NavigationManager.Uri).AbsolutePath.StartsWith("/app", StringComparison.OrdinalIgnoreCase);
 }

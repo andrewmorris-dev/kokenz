@@ -174,3 +174,15 @@ Environment.SetEnvironmentVariable("Authentication__Google__ClientSecret", "");
 This keeps local manual dev stable (with a tunnel ID) while tests stay fully ephemeral and parallel-safe.
 
 If you later add other external providers, apply the same pattern to their config keys in the test fixture.
+
+## Tests: avoid StartAsync hangs
+If integration tests time out during `DistributedApplication.StartAsync` while containers are Ready,
+check that DevTunnels are disabled. A non-container DevTunnel resource can keep Aspire waiting.
+
+Recommended test overrides:
+```
+AppHost:EnableMaui = false
+DevTunnels:KokenzWebTunnelId = ""
+```
+
+DCP logs live under `%TEMP%\\aspire-dcp*` and show container readiness vs. any resource that never becomes Ready.

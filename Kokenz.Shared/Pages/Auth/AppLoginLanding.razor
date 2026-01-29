@@ -1,7 +1,6 @@
 @page "/app/login"
 @attribute [AllowAnonymous]
 @inject NavigationManager NavigationManager
-@inject IFormFactor FormFactor
 @inject IAppAuthService AppAuthService
 
 <PageTitle>Welcome</PageTitle>
@@ -45,14 +44,6 @@
     private string? _errorMessage;
 
     [SupplyParameterFromQuery(Name = "returnUrl")] public string? ReturnUrl { get; set; }
-
-    protected override void OnInitialized()
-    {
-        if (FormFactor.IsWebHost())
-        {
-            NavigationManager.NavigateTo("/", replace: true);
-        }
-    }
 
     private async Task HandleSignIn()
     {

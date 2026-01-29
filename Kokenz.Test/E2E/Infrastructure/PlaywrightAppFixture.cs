@@ -1,6 +1,7 @@
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Testing;
+using Kokenz.Test.Helpers;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using System.Net.Http;
@@ -10,34 +11,24 @@ namespace Kokenz.Test.E2E.Infrastructure;
 
 public sealed class PlaywrightAppFixture : IAsyncLifetime
 {
-    private const string StripeWebhookSecretKey = "Billing__Stripe__WebhookSecret";
+    private const string StripeWebhookSecretConfigKey = "Billing:Stripe:WebhookSecret";
     private const string StripeWebhookSecretValue = "whsec_test";
-    private const string StripeUseTestStubKey = "Billing__Stripe__UseTestStub";
+    private const string StripeUseTestStubConfigKey = "Billing:Stripe:UseTestStub";
     private const string StripeUseTestStubValue = "true";
-    private const string FamilyMonthlyPriceKey = "Billing__Seed__ProviderPriceIds__web__family__monthly";
+    private const string FamilyMonthlyPriceConfigKey = "Billing:Seed:ProviderPriceIds:web:family:monthly";
     private const string FamilyMonthlyPriceValue = "price_test_family_monthly";
     private DistributedApplication? _app;
-    private string? _previousDotnetEnvironment;
-    private string? _previousAspNetCoreEnvironment;
-    private string? _previousStripeWebhookSecret;
-    private string? _previousStripeUseTestStub;
-    private string? _previousFamilyMonthlyPriceId;
+    private EnvironmentOverrideScope? _environmentScope;
 
     public Uri BaseUri { get; private set; } = default!;
 
     public async Task InitializeAsync()
     {
-        _previousDotnetEnvironment = Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT");
-        _previousAspNetCoreEnvironment = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT");
-        _previousStripeWebhookSecret = Environment.GetEnvironmentVariable(StripeWebhookSecretKey);
-        _previousStripeUseTestStub = Environment.GetEnvironmentVariable(StripeUseTestStubKey);
-        _previousFamilyMonthlyPriceId = Environment.GetEnvironmentVariable(FamilyMonthlyPriceKey);
-        Environment.SetEnvironmentVariable("DOTNET_ENVIRONMENT", Environments.Development);
-        Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", Environments.Development);
-        Environment.SetEnvironmentVariable(StripeWebhookSecretKey, StripeWebhookSecretValue);
-        Environment.SetEnvironmentVariable(StripeUseTestStubKey, StripeUseTestStubValue);
-        Environment.SetEnvironmentVariable(FamilyMonthlyPriceKey, FamilyMonthlyPriceValue);
-
+        _environmentScope = EnvironmentOverrideScope.Acquire(new Dictionary<string, string?>
+        {
+            ["AppHost__EnableMaui"] = "false",
+            ["DevTunnels__KokenzWebTunnelId"] = string.Empty
+        });
         var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.Kokenz_AppHost>(
             Array.Empty<string>(),
             configureBuilder: (appOptions, hostSettings) =>
@@ -47,6 +38,14 @@ public sealed class PlaywrightAppFixture : IAsyncLifetime
                 hostSettings ??= new HostApplicationBuilderSettings();
                 hostSettings.Configuration ??= new ConfigurationManager();
                 hostSettings.EnvironmentName = Environments.Development;
+                hostSettings.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["AppHost:EnableMaui"] = "false",
+                    ["DevTunnels:KokenzWebTunnelId"] = string.Empty,
+                    [StripeWebhookSecretConfigKey] = StripeWebhookSecretValue,
+                    [StripeUseTestStubConfigKey] = StripeUseTestStubValue,
+                    [FamilyMonthlyPriceConfigKey] = FamilyMonthlyPriceValue
+                });
             });
 
         _app = await builder.BuildAsync();
@@ -74,12 +73,7 @@ public sealed class PlaywrightAppFixture : IAsyncLifetime
         {
             await _app.DisposeAsync();
         }
-
-        Environment.SetEnvironmentVariable("DOTNET_ENVIRONMENT", _previousDotnetEnvironment);
-        Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", _previousAspNetCoreEnvironment);
-        Environment.SetEnvironmentVariable(StripeWebhookSecretKey, _previousStripeWebhookSecret);
-        Environment.SetEnvironmentVariable(StripeUseTestStubKey, _previousStripeUseTestStub);
-        Environment.SetEnvironmentVariable(FamilyMonthlyPriceKey, _previousFamilyMonthlyPriceId);
+        _environmentScope?.Dispose();
     }
 
     private static async Task WaitForResourceHealthyAsync(
@@ -136,4 +130,5 @@ public sealed class PlaywrightAppFixture : IAsyncLifetime
         throw new TimeoutException(
             $"Web app not ready at {readyUri}. Last error: {lastError?.Message}");
     }
+
 }

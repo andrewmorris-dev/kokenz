@@ -43,6 +43,23 @@ internal sealed class IdentityRedirectManager(NavigationManager navigationManage
         RedirectTo(target, forceLoad);
     }
 
+    public void RedirectToProfileSelection(string? returnUrl, bool forceLoad = false)
+    {
+        var normalizedReturnUrl = NormalizeReturnUrl(returnUrl);
+        var targetBase = ResolveProfileSelectionPath(normalizedReturnUrl);
+
+        if (!string.IsNullOrWhiteSpace(normalizedReturnUrl))
+        {
+            var target = navigationManager.GetUriWithQueryParameters(
+                targetBase,
+                new Dictionary<string, object?> { ["returnUrl"] = normalizedReturnUrl });
+            RedirectTo(target, forceLoad);
+            return;
+        }
+
+        RedirectTo(targetBase, forceLoad);
+    }
+
     public void RedirectTo(string uri, Dictionary<string, object?> queryParameters)
     {
         var uriWithoutQuery = navigationManager.ToAbsoluteUri(uri).GetLeftPart(UriPartial.Path);
@@ -57,6 +74,32 @@ internal sealed class IdentityRedirectManager(NavigationManager navigationManage
     }
 
     private string CurrentPath => navigationManager.ToAbsoluteUri(navigationManager.Uri).GetLeftPart(UriPartial.Path);
+
+    private static string? NormalizeReturnUrl(string? returnUrl)
+    {
+        if (string.IsNullOrWhiteSpace(returnUrl) || string.Equals(returnUrl, "/", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        if (Uri.TryCreate(returnUrl, UriKind.Absolute, out var absolute))
+        {
+            return absolute.PathAndQuery;
+        }
+
+        if (!Uri.IsWellFormedUriString(returnUrl, UriKind.Relative))
+        {
+            return null;
+        }
+
+        return returnUrl.StartsWith("/", StringComparison.Ordinal) ? returnUrl : "/" + returnUrl;
+    }
+
+    private static string ResolveProfileSelectionPath(string? returnUrl)
+        => !string.IsNullOrWhiteSpace(returnUrl)
+            && returnUrl.StartsWith("/app", StringComparison.OrdinalIgnoreCase)
+            ? "/app/profiles"
+            : "/profiles";
 
     public void RedirectToCurrentPage() => RedirectTo(CurrentPath, forceLoad: true);
 

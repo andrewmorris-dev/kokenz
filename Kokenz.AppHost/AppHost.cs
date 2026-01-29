@@ -11,12 +11,15 @@ var builder = DistributedApplication.CreateBuilder(args);
 builder.Configuration.AddUserSecrets(typeof(Program).Assembly, optional: true);
 var executionContext = builder.ExecutionContext;
 
-var environmentName = Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")
-                      ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")
-                      ?? "Production";
+var environmentName = builder.Environment.EnvironmentName;
+if (string.IsNullOrWhiteSpace(environmentName))
+{
+    environmentName = "Production";
+}
 var issuerUri = ResolveIssuerUri(builder.Configuration);
 var stripeSecretKey = builder.Configuration.GetValue<string>("Billing:Stripe:SecretKey");
 var stripeWebhookSecret = builder.Configuration.GetValue<string>("Billing:Stripe:WebhookSecret");
+var stripeUseTestStub = builder.Configuration["Billing:Stripe:UseTestStub"];
 var stripeCliEnabled = builder.Configuration.GetValue("Billing:Stripe:EnableCli", true);
 var postmarkServerToken = builder.Configuration.GetValue<string>("Messaging:Postmark:ServerToken");
 var postmarkMessageStream = builder.Configuration.GetValue<string>("Messaging:Postmark:MessageStream");
@@ -24,6 +27,7 @@ var enableMaui = builder.Configuration.GetValue("AppHost:EnableMaui", false);
 var mauiTargets = ResolveMauiTargets(builder.Configuration);
 var useAndroidRunnerWorkaround = builder.Configuration.GetValue("AppHost:UseAndroidRunnerWorkaround", true);
 var devTunnelId = enableMaui ? ResolveDevTunnelId(builder.Configuration) : null;
+var seedProviderPriceIds = builder.Configuration.GetSection("Billing:Seed:ProviderPriceIds");
 
 if (!executionContext.IsPublishMode && enableMaui)
 {
@@ -71,6 +75,17 @@ if (!string.IsNullOrWhiteSpace(issuerUri))
     kokenzWeb
         .WithEnvironment("Auth__Authority", issuerUri)
         .WithEnvironment("Auth__IssuerUri", issuerUri);
+}
+
+if (!string.IsNullOrWhiteSpace(stripeUseTestStub))
+{
+    kokenzWeb.WithEnvironment("Billing__Stripe__UseTestStub", stripeUseTestStub);
+}
+
+ApplySeedProviderPriceIds(kokenzWeb);
+if (kokenzMigrations is not null)
+{
+    ApplySeedProviderPriceIds(kokenzMigrations);
 }
 
 if (!executionContext.IsPublishMode && enableMaui)
@@ -179,6 +194,20 @@ if (kokenzMigrations is not null)
 }
 
 await builder.Build().RunAsync();
+
+void ApplySeedProviderPriceIds(IResourceBuilder<ProjectResource> resource)
+{
+    foreach (var entry in seedProviderPriceIds.AsEnumerable())
+    {
+        if (string.IsNullOrWhiteSpace(entry.Key) || string.IsNullOrWhiteSpace(entry.Value))
+        {
+            continue;
+        }
+
+        var envKey = entry.Key.Replace(":", "__");
+        resource.WithEnvironment(envKey, entry.Value);
+    }
+}
 
 static void EnsureDevTunnelCliAvailable(IConfiguration configuration)
 {
