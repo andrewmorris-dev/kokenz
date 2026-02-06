@@ -1,7 +1,15 @@
+using System;
+using System.IO;
+using System.Net.Http;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Maui.Storage;
+using Kokenz.Offline;
+using Kokenz.Shared.Offline;
+using Kokenz.Shared.Profiles;
 using Kokenz.Shared.Services;
 using Kokenz.Services;
 using Telerik.Blazor.Services;
@@ -28,8 +36,30 @@ public static class MauiProgram
         builder.Services.AddAuthorizationCore();
         builder.Services.AddSingleton<IAppAuthorityResolver, AspireAppAuthorityResolver>();
         builder.Services.AddScoped<IAppAuthService, MauiAppAuthService>();
+        builder.Services.AddScoped<IAccessTokenProvider>(sp => (IAccessTokenProvider)sp.GetRequiredService<IAppAuthService>());
         builder.Services.AddScoped<AppAuthenticationStateProvider>();
         builder.Services.AddScoped<AuthenticationStateProvider>(sp => sp.GetRequiredService<AppAuthenticationStateProvider>());
+
+        builder.Services.AddScoped(sp =>
+        {
+            var authority = sp.GetRequiredService<IAppAuthorityResolver>().ResolveAuthority();
+            if (string.IsNullOrWhiteSpace(authority))
+            {
+                throw new InvalidOperationException("Auth authority is required to configure API access.");
+            }
+
+            return new HttpClient { BaseAddress = new Uri(authority) };
+        });
+
+        builder.Services.AddDbContext<OfflineDbContext>(options =>
+        {
+            var dbPath = Path.Combine(FileSystem.AppDataDirectory, "kokenz.offline.db");
+            options.UseSqlite($"Data Source={dbPath}");
+        });
+        builder.Services.AddScoped<SqliteOfflineStore>();
+        builder.Services.AddScoped<IProfileStore>(sp => sp.GetRequiredService<SqliteOfflineStore>());
+        builder.Services.AddScoped<IOfflineCommandStore>(sp => sp.GetRequiredService<SqliteOfflineStore>());
+        builder.Services.AddProfileClientServices();
 
         builder.Services.AddMauiBlazorWebView();
 

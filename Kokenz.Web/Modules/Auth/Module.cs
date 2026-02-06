@@ -45,6 +45,7 @@ public class Module : IModule
         builder.Services.AddScoped<IAuthorizationHandler, ActiveAccountAuthorizationHandler>();
 
         builder.Services.AddScoped<ParentPinService>();
+        builder.Services.AddScoped<Kokenz.Shared.Profiles.IProfileService, ServerProfileService>();
         builder.Services.AddScoped<IPasswordHasher<UserProfile>, PasswordHasher<UserProfile>>();
         return builder;
     }

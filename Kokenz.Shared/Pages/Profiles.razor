@@ -1,5 +1,6 @@
 @page "/app/profiles"
 @attribute [Authorize]
+@inherits Kokenz.Shared.Pages.ProfilesPageComponent
 
 <PageTitle>Select Profile</PageTitle>
 
@@ -15,42 +16,73 @@
         <p class="opacity-70 mb-0">Select a profile to continue.</p>
     </div>
 
-    @if (!HasProfiles)
+    @if (!string.IsNullOrWhiteSpace(_errorMessage))
+    {
+        <div class="card card-style">
+            <div class="content text-center color-red-dark">
+                @_errorMessage
+            </div>
+        </div>
+    }
+    @if (!string.IsNullOrWhiteSpace(_statusMessage))
+    {
+        <div class="card card-style">
+            <div class="content text-center color-blue-dark">
+                @_statusMessage
+            </div>
+        </div>
+    }
+
+    @if (_isLoading)
+    {
+        <div class="card card-style">
+            <div class="content text-center opacity-70">Loading profiles...</div>
+        </div>
+    }
+    else if (!HasProfiles)
     {
         <div class="card card-style">
             <div class="content text-center">
                 <h4 class="mb-2">Create your first profile</h4>
                 <p class="opacity-70 mb-4">Profiles keep chores and goals organized for each family member.</p>
-                <button type="button" class="btn btn-full gradient-highlight font-600 rounded-sm">Create profile</button>
+                <button type="button" class="btn btn-full gradient-highlight font-600 rounded-sm" @onclick="ToggleCreateForm">Create profile</button>
             </div>
         </div>
     }
     else
     {
         <div class="row row-cols-2 text-center mb-0 px-3">
-            @foreach (var profile in ProfileCards)
+            @foreach (var profile in _profiles)
             {
                 <div class="col mb-3">
                     <button type="button" class="card card-style py-2 w-100 border-0">
                         <div class="content text-center">
-                            <img src="@profile.AvatarPath"
+                            <img src="@ResolveAvatar(profile)"
                                  class="rounded-circle mb-1"
                                  width="88"
                                  height="88"
                                  alt="@($"{profile.Name} avatar")">
                             <h6 class="mb-1">@profile.Name</h6>
-                            @if (profile.IsParent)
+                            @if (profile.Type == ProfileType.Parent)
                             {
                                 <div class="font-11 color-red-dark">
                                     <i class="fa fa-lock me-1"></i>PIN required
                                 </div>
+                            }
+                            @if (profile.SyncStatus == SyncStatus.Pending)
+                            {
+                                <div class="font-11 color-blue-dark">Pending sync</div>
+                            }
+                            @if (profile.SyncStatus == SyncStatus.Failed)
+                            {
+                                <div class="font-11 color-red-dark">Sync failed</div>
                             }
                         </div>
                     </button>
                 </div>
             }
             <div class="col mb-3">
-                <button type="button" class="card card-style py-2 w-100 border-0">
+                <button type="button" class="card card-style py-2 w-100 border-0" @onclick="ToggleCreateForm">
                     <div class="content text-center">
                         <div class="icon icon-m rounded-circle bg-highlight color-white mb-2" style="width: 88px; height: 88px; font-size: 32px;">
                             <i class="fa fa-plus"></i>
@@ -62,20 +94,35 @@
         </div>
     }
 
+    @if (_showCreateForm)
+    {
+        <div class="card card-style mt-3">
+            <div class="content">
+                <h5 class="mb-3">Create profile</h5>
+                <div class="mb-3">
+                    <label class="form-label">Name</label>
+                    <input class="form-control" @bind="_newProfileName" maxlength="80" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Profile type</label>
+                    <select class="form-select" @bind="_newProfileType">
+                        <option value="@ProfileType.Parent">Parent</option>
+                        <option value="@ProfileType.Child">Child</option>
+                    </select>
+                </div>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-full gradient-highlight font-600 rounded-sm" @onclick="CreateProfileAsync" disabled="@_isSubmitting">
+                        Create
+                    </button>
+                    <button type="button" class="btn btn-full bg-light-gray font-600 rounded-sm" @onclick="ToggleCreateForm" disabled="@_isSubmitting">
+                        Cancel
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+
     <div class="mt-4">
         <AppKitFooterCard />
     </div>
 </div>
-
-@code {
-    private static readonly ProfileCard[] ProfileCards =
-    [
-        new("Parent", "_content/Kokenz.Shared/img/assets/avatars/avatar-purple-mask.png", true),
-        new("Avery", "_content/Kokenz.Shared/img/assets/avatars/avatar-blue-laugh.png", false),
-        new("Kai", "_content/Kokenz.Shared/img/assets/avatars/avatar-green-love.png", false)
-    ];
-
-    private static bool HasProfiles => ProfileCards.Length > 0;
-
-    private sealed record ProfileCard(string Name, string AvatarPath, bool IsParent);
-}

@@ -13,6 +13,7 @@
     <ItemGroup>
         <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.1" />
         <PackageReference Include="Microsoft.AspNetCore.Components.Authorization" Version="10.0.1" />
+        <PackageReference Include="FluentValidation" Version="12.1.1" />
         <PackageReference Include="Telerik.UI.for.Blazor" Version="12.2.0" />
     </ItemGroup>
 

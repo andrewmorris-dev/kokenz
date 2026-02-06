@@ -1,5 +1,8 @@
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
+using Kokenz.Shared.Offline;
+using Kokenz.Shared.Profiles;
 using Kokenz.Shared.Services;
+using Kokenz.Web.Client.Offline;
 using Kokenz.Web.Client.Services;
 
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
@@ -14,10 +17,15 @@ builder.Services.AddSingleton<IFormFactor, FormFactor>();
 builder.Services.AddSingleton<IUiLayoutResolver, UiLayoutResolver>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IAppAuthService, WebClientAppAuthService>();
+builder.Services.AddScoped<IAccessTokenProvider, NullAccessTokenProvider>();
 builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) });
 builder.Services.AddScoped<IGoalService, GoalService>();
 builder.Services.AddScoped<IHomePageService, HomePageService>();
 builder.Services.AddScoped<IPricingPageService, PricingPageService>();
 builder.Services.AddScoped<ISignupCheckoutService, SignupCheckoutClient>();
+builder.Services.AddScoped<IndexedDbOfflineStore>();
+builder.Services.AddScoped<IProfileStore>(sp => sp.GetRequiredService<IndexedDbOfflineStore>());
+builder.Services.AddScoped<IOfflineCommandStore>(sp => sp.GetRequiredService<IndexedDbOfflineStore>());
+builder.Services.AddProfileClientServices();
 
 await builder.Build().RunAsync();

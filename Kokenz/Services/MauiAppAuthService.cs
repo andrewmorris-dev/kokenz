@@ -9,7 +9,7 @@ using Microsoft.Maui.Storage;
 
 namespace Kokenz.Services;
 
-public sealed class MauiAppAuthService : IAppAuthService
+public sealed class MauiAppAuthService : IAppAuthService, IAccessTokenProvider
 {
     private const string AuthenticatedKey = "kokenz.auth.authenticated";
     private const string UserNameKey = "kokenz.auth.user";
@@ -42,6 +42,9 @@ public sealed class MauiAppAuthService : IAppAuthService
     public bool IsAuthenticated { get; private set; }
     public string? UserDisplayName { get; private set; }
     public event Action? AuthenticationStateChanged;
+
+    public Task<string?> GetAccessTokenAsync(CancellationToken cancellationToken = default)
+        => SecureStorage.GetAsync(AccessTokenKey);
 
     public async Task<bool> BeginSignInAsync(string? returnUrl = null, CancellationToken cancellationToken = default)
     {

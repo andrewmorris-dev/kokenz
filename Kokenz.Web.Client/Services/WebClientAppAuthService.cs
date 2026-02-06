@@ -2,7 +2,7 @@ using Kokenz.Shared.Services;
 
 namespace Kokenz.Web.Client.Services;
 
-public sealed class WebClientAppAuthService : IAppAuthService
+public sealed class WebClientAppAuthService : IAppAuthService, IAccessTokenProvider
 {
     public bool IsAuthenticated => false;
     public string? UserDisplayName => null;
@@ -21,4 +21,7 @@ public sealed class WebClientAppAuthService : IAppAuthService
 
     public Task SignOutAsync(CancellationToken cancellationToken = default)
         => Task.CompletedTask;
+
+    public Task<string?> GetAccessTokenAsync(CancellationToken cancellationToken = default)
+        => Task.FromResult<string?>(null);
 }
