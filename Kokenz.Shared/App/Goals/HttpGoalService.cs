@@ -3,24 +3,12 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Kokenz.Shared.Results;
 
-namespace Kokenz.Web.Client.Services;
+namespace Kokenz.Shared.App.Goals;
 
-/// <summary>
-/// HTTP transport implementation of <see cref="IGoalService"/> for Interactive WebAssembly.
-/// </summary>
-/// <remarks>
-/// Posts multipart form data to the Gateway BFF endpoint and parses the <see cref="Result{T}"/> envelope response.
-/// </remarks>
-internal sealed class GoalService(HttpClient httpClient) : IGoalService
+internal sealed class HttpGoalService(HttpClient httpClient) : IGoalService
 {
-    private const string CreateGoalEndpoint = "/api/gateway/goals";
+    private const string GoalsEndpoint = "/api/gateway/goals";
 
-    /// <summary>
-    /// Creates a goal by calling the Gateway BFF endpoint.
-    /// </summary>
-    /// <remarks>
-    /// Sends multipart form data with <c>name</c> and an optional <c>image</c> file part.
-    /// </remarks>
     public async Task<Result<GoalCreateResponse>> Create(
         string name,
         GoalImageUpload? image,
@@ -45,7 +33,7 @@ internal sealed class GoalService(HttpClient httpClient) : IGoalService
             content.Add(streamContent, "image", image.FileName);
         }
 
-        using var response = await httpClient.PostAsync(CreateGoalEndpoint, content, cancellationToken);
+        using var response = await httpClient.PostAsync(GoalsEndpoint, content, cancellationToken);
 
         var payload = await response.Content.ReadFromJsonAsync<Result<GoalCreateResponse>>(cancellationToken: cancellationToken);
         if (payload is not null)
@@ -64,4 +52,27 @@ internal sealed class GoalService(HttpClient httpClient) : IGoalService
 
         return Result<GoalCreateResponse>.Failure(problem);
     }
+
+    public async Task<Result<GoalsPageModel>> Get(CancellationToken cancellationToken = default)
+    {
+        using var response = await httpClient.GetAsync(GoalsEndpoint, cancellationToken);
+
+        var payload = await response.Content.ReadFromJsonAsync<Result<GoalsPageModel>>(cancellationToken: cancellationToken);
+        if (payload is not null)
+        {
+            return payload;
+        }
+
+        var statusCode = response.IsSuccessStatusCode
+            ? HttpStatusCode.InternalServerError
+            : response.StatusCode;
+
+        var problem = new ResultProblem(
+            "Failed to load goals.",
+            "Goals response was empty.",
+            (int)statusCode);
+
+        return Result<GoalsPageModel>.Failure(problem);
+    }
 }
+

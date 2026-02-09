@@ -12,12 +12,3 @@ public sealed record PricingPlanViewModel(
     bool IsVisible,
     IReadOnlyList<PricingOptionViewModel> PricingOptions,
     IReadOnlyList<PricingFeatureViewModel> Features);
-
-public sealed record PricingOptionViewModel(
-    string Id,
-    string Label,
-    string Price,
-    string PriceSuffix,
-    Guid? PriceId);
-
-public sealed record PricingFeatureViewModel(string Text, bool Included);

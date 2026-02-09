@@ -1,10 +1,11 @@
 using FluentValidation;
 using Kokenz.Shared.Results;
-using Kokenz.Web.Client.Services;
+using Kokenz.Shared.App.Goals;
 using PlanningAttachGoalImage = Kokenz.Web.Modules.Planning.App.Goals.AttachGoalImage;
 using Kokenz.Web.Platform.Core.Endpoints;
 using Kokenz.Web.Platform.Core.Handler;
 using Kokenz.Web.Shared.Media.Assets;
+using PlanningGetGoals = Kokenz.Web.Shared.Planning.Goals.GetGoals;
 using Kokenz.Web.Shared.Planning.Goals;
 
 namespace Kokenz.Web.Modules.Gateway.Services;
@@ -21,6 +22,35 @@ namespace Kokenz.Web.Modules.Gateway.Services;
 /// </remarks>
 public class GoalService(HandlerInvoker handler, IEnumerable<IExceptionProblemMapper> problemMappers) : IGoalService
 {
+    public async Task<Result<GoalsPageModel>> Get(CancellationToken cancellationToken = default)
+    {
+        PlanningGetGoals.Response response;
+
+        try
+        {
+            response = await handler.Execute<PlanningGetGoals.Request, PlanningGetGoals.Response>(
+                new PlanningGetGoals.Request(),
+                cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return GatewayResultMapper.FromException<GoalsPageModel>(
+                ex,
+                problemMappers,
+                fallbackTitle: "Failed to load goals.");
+        }
+
+        var items = response.Goals
+            .Select(goal => new GoalSummaryModel(
+                goal.Id,
+                goal.Name,
+                goal.ImageAssetId,
+                goal.ImageAssetId is { } assetId ? $"/api/media/assets/{assetId:D}" : null))
+            .ToList();
+
+        return Result<GoalsPageModel>.Success(new GoalsPageModel(items));
+    }
+
     /// <summary>
     /// Creates a goal and optionally uploads/attaches an image.
     /// </summary>

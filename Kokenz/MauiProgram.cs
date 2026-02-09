@@ -12,6 +12,7 @@ using Kokenz.Offline;
 using Kokenz.Shared.Offline;
 using Kokenz.Shared.Services;
 using Kokenz.Services;
+using Kokenz.Shared.App.Goals;
 using Kokenz.Shared.App.Profiles;
 using Kokenz.Shared.App.Profiles.Stores;
 using Telerik.Blazor.Services;
@@ -67,6 +68,7 @@ public static class MauiProgram
         builder.Services.AddScoped<SqliteOfflineStore>();
         builder.Services.AddScoped<IProfileStore>(sp => sp.GetRequiredService<SqliteOfflineStore>());
         builder.Services.AddScoped<IOfflineCommandStore>(sp => sp.GetRequiredService<SqliteOfflineStore>());
+        builder.Services.AddGoalClientServices();
         builder.Services.AddProfileClientServices();
 
         builder.Services.AddMauiBlazorWebView();

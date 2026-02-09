@@ -4,7 +4,7 @@ using System.Net.Http.Json;
 using Azure.Storage.Blobs;
 using Kokenz.Test.Helpers;
 using Kokenz.Shared.Results;
-using Kokenz.Web.Client.Services;
+using Kokenz.Shared.App.Goals;
 using Kokenz.Web.Modules.Gateway.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -169,6 +169,53 @@ public sealed class GoalGatewayTests
             var goal = await db.Goals.AsNoTracking()
                 .SingleAsync(candidate => candidate.Id == goalId);
             goal.ImageAssetId.ShouldBeNull();
+        }
+        finally
+        {
+            await CleanupAsync(goalId, null);
+            await CleanupProfileAsync(parentProfileId);
+        }
+    }
+
+    [Fact]
+    [Trait(TraitName.Category, TraitCategory.Integration)]
+    public async Task GetGoalsReturnsCreatedGoal()
+    {
+        var client = _fixture.CreateClient();
+        await ProfileTestHelper.EnsureTestUserAsync(_fixture);
+        var parentProfileId = await ProfileTestHelper.CreateParentProfileAsync(_fixture, client, $"Parent {Guid.NewGuid():N}");
+        await ProfileTestHelper.SetParentPinHashAsync(_fixture, parentProfileId, "1234");
+        await ProfileTestHelper.SelectParentProfileAndAttachDeviceSessionAsync(client, parentProfileId, "1234");
+
+        var goalName = $"Trip {Guid.NewGuid():N}";
+
+        using var createForm = new MultipartFormDataContent();
+        createForm.Add(new StringContent(goalName), "name");
+
+        Guid goalId = Guid.Empty;
+
+        try
+        {
+            var createResponse = await client.PostAsync("/api/gateway/goals", createForm);
+            createResponse.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+            var createResult = await createResponse.Content.ReadFromJsonAsync<Result<GoalCreateResponse>>();
+            createResult.ShouldNotBeNull();
+            createResult!.IsSuccess.ShouldBeTrue();
+            createResult.Value.ShouldNotBeNull();
+
+            goalId = createResult.Value!.GoalId;
+            goalId.ShouldNotBe(Guid.Empty);
+
+            var listResponse = await client.GetAsync("/api/gateway/goals");
+            listResponse.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+            var listResult = await listResponse.Content.ReadFromJsonAsync<Result<GoalsPageModel>>();
+            listResult.ShouldNotBeNull();
+            listResult!.IsSuccess.ShouldBeTrue();
+            listResult.Value.ShouldNotBeNull();
+
+            listResult.Value!.Goals.Any(goal => goal.GoalId == goalId && goal.Name == goalName).ShouldBeTrue();
         }
         finally
         {

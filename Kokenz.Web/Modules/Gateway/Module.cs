@@ -1,3 +1,4 @@
+using Kokenz.Shared.App.Goals;
 using Kokenz.Shared.App.Profiles;
 using Kokenz.Web.Client.Services;
 using Kokenz.Web.Modules.Auth.Data;
@@ -188,7 +189,7 @@ public class Module : IModule
                 options.TokenCleanupInterval = 3600;
             });
 
-        builder.Services.AddScoped<IGoalService, GoalService>();
+        builder.Services.AddScoped<Kokenz.Shared.App.Goals.IGoalService, GoalService>();
         builder.Services.AddScoped<IProfileService, ServerProfileService>();
         builder.Services.AddScoped<IProfileSessionService, ServerProfileSessionService>();
         builder.Services.AddScoped<PricingCatalogService>();

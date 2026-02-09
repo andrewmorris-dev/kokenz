@@ -1,4 +1,4 @@
-using Kokenz.Web.Client.Services;
+using Kokenz.Shared.App.Goals;
 using GatewayGoalService = Kokenz.Web.Modules.Gateway.Services.GoalService;
 using Kokenz.Web.Platform.Core.Handler;
 using Kokenz.Web.Platform.Core.Handler.Decorators;

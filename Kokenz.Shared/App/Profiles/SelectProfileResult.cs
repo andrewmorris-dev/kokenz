@@ -6,9 +6,3 @@ public sealed record SelectProfileResult(
     string DeviceSessionToken,
     DateTimeOffset? ParentVerifiedUntilUtc);
 
-public sealed record LockProfileResult;
-
-public sealed record ParentPinResetRequestedResult;
-
-public sealed record ParentPinResetConfirmedResult(Guid ProfileId);
-

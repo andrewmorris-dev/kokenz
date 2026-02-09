@@ -1,5 +1,5 @@
 using Kokenz.Shared.Results;
-using Kokenz.Web.Client.Services;
+using Kokenz.Shared.App.Goals;
 using Kokenz.Web.Platform.Core.Identity;
 using Kokenz.Web.Platform.Core.Endpoints;
 using Microsoft.AspNetCore.Http;
