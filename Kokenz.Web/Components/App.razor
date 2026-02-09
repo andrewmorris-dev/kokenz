@@ -50,13 +50,13 @@
         <div class="status-bar-safe-area"></div>
     }
     <CascadingValue Name="IsAppAuthShell" Value="@IsAppAuthShell">
-        <AppInteractiveRoot @rendermode="PageRenderMode"
-                            AppAssemblyName="@AppAssemblyName"
-                            AdditionalAssemblyNames="@AdditionalAssemblyNames"
-                            FallbackLayoutTypeName="@FallbackLayoutTypeName"
-                            NotFoundPageTypeName="@NotFoundPageTypeName"
-                            NotAuthorizedComponentTypeName="@NotAuthorizedComponentTypeName"
-                            ExpectInteractive="@(PageRenderMode is not null)" />
+        <Kokenz.Shared.Components.AppInteractiveRoot @rendermode="PageRenderMode"
+                                                     AppAssemblyName="@AppAssemblyName"
+                                                     AdditionalAssemblyNames="@AdditionalAssemblyNames"
+                                                     FallbackLayoutTypeName="@FallbackLayoutTypeName"
+                                                     NotFoundPageTypeName="@NotFoundPageTypeName"
+                                                     NotAuthorizedComponentTypeName="@NotAuthorizedComponentTypeName"
+                                                     ExpectInteractive="@(PageRenderMode is not null)" />
     </CascadingValue>
     <ReconnectModal/>
     @if (EnableDevRenderModeTools)
@@ -142,7 +142,7 @@
         if (EnableDevRenderModeTools && TryGetRenderModeOverride(out var overrideMode))
         {
             return overrideMode;
-        }
+}
 
         return defaultMode;
     }

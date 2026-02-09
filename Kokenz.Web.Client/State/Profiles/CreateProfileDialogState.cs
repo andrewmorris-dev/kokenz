@@ -17,13 +17,13 @@ public sealed class CreateProfileDialogState
     public ProfileType DraftType { get; private set; } = ProfileType.Child;
     public string? ErrorMessage { get; private set; }
 
-    public void Open()
+    public void Open(ProfileType? defaultType = null)
     {
         // Only reset draft on the transition from closed -> open. If already open, preserve user input.
         if (!IsOpen)
         {
             DraftName = string.Empty;
-            DraftType = ProfileType.Child;
+            DraftType = defaultType ?? ProfileType.Child;
         }
 
         IsOpen = true;

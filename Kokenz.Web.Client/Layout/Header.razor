@@ -88,11 +88,14 @@
                                 }
                                 @if (!IsAccountRoute)
                                 {
-                                    <button type="button"
-                                            class="btn btn-small btn-rounded btn-base-color btn-box-shadow text-uppercase-inherit"
-                                            @onclick="OpenCreateProfile">
-                                        New profile
-                                    </button>
+                                    @if (ActiveProfile.Profile is { Type: ProfileType.Parent })
+                                    {
+                                        <button type="button"
+                                                class="btn btn-small btn-rounded btn-base-color btn-box-shadow text-uppercase-inherit"
+                                                @onclick="OpenCreateProfile">
+                                            New profile
+                                        </button>
+                                    }
                                 }
                                 <NavLink href="/Account/Manage" class="btn btn-small btn-rounded btn-dark-gray btn-box-shadow text-uppercase-inherit" @onclick="CloseMenu" data-blazor-navigate="false">
                                     Account
@@ -179,7 +182,7 @@
     private void OpenCreateProfile()
     {
         CloseMenu();
-        CreateProfileDialog.Open();
+        CreateProfileDialog.Open(ProfileType.Child);
     }
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs args)

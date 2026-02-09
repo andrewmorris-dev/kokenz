@@ -12,6 +12,7 @@ using Kokenz.Web.Platform.Core.Health;
 using Kokenz.Web.Platform.Core.Module;
 using Kokenz.Web.Platform.Core.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -188,6 +189,9 @@ public class Module : IModule
                 options.EnableTokenCleanup = true;
                 options.TokenCleanupInterval = 3600;
             });
+
+        // Ensure Gateway endpoints always return a Result envelope for auth failures (401/403).
+        builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, Infrastructure.GatewayAuthorizationMiddlewareResultHandler>();
 
         builder.Services.AddScoped<Kokenz.Shared.App.Goals.IGoalService, GoalService>();
         builder.Services.AddScoped<IProfileService, ServerProfileService>();

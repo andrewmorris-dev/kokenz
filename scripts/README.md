@@ -99,6 +99,55 @@ since that usually indicates local-vs-CI/server drift.
 - This report is derived from SARIF output produced by `dotnet build` + Roslyn analyzers. It will not perfectly match
   server-side findings if the server uses different analyzer versions, rule settings, or Quality Profiles.
 
+## `sonar-generate-suppressions.ps1`
+
+Generate a centralized `GlobalSuppressions*.cs` file (assembly-level suppressions) from the local `issues.json`.
+
+This is primarily intended to deal with noisy false-positives like `S1144` (unused members/types) for patterns that are
+intentionally discovered via reflection/DI registration, without adding suppression attributes to each feature file.
+
+Note: for Sonar's `S*` rules, the Roslyn analyzer does not currently appear to honor `SuppressMessage`-based suppressions
+reliably. The effective approach is to generate `.editorconfig` rule severity overrides (`dotnet_diagnostic.*.severity`),
+which Roslyn analyzers do honor.
+
+### What It Does
+
+- Reads `artifacts/sonar-local/issues.json` produced by `sonar-local.ps1`.
+- Finds in-scope issues that match a convention (by default: `S1144` for types named `Endpoint`/`Handler`/`Validator`
+  under `**/Modules/**/App/**`).
+- Optionally emits a C# file containing `[assembly: SuppressMessage(...)]` attributes targeting the specific symbols.
+- Optionally updates an `.editorconfig` block to disable the rule for the in-scope files.
+
+### Usage
+
+1. Run the local analysis:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\sonar-local.ps1 -Path path\to\YourApp.csproj
+```
+
+2. Recommended: generate `.editorconfig` suppressions (works with Roslyn analyzers):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\sonar-generate-suppressions.ps1 `
+  -EditorConfigOutFile .\.editorconfig
+```
+
+3. Optional: generate a C# `GlobalSuppressions*.cs` file (must be compiled into the target assembly):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\sonar-generate-suppressions.ps1 `
+  -OutFile path\to\YourApp\GlobalSuppressions.S1144.g.cs
+```
+
+4. Rebuild / rerun `sonar-local.ps1` and confirm the noisy false positives are gone.
+
+### Notes
+
+- Suppressions are per-assembly. If the solution has multiple projects producing issues, generate one suppression file per project.
+- This script is conservative by default and will intentionally skip any in-scope `S1144` issues that do not match the convention,
+  so you don't accidentally blanket-ignore real unused code.
+
 ## `stripe-webhook-bootstrap.ps1`
 
 Bootstrap helper for local Stripe webhook development.

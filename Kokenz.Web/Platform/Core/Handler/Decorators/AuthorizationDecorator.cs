@@ -42,15 +42,38 @@ public sealed class AuthorizationDecorator(
                 var result = await authorizationService.AuthorizeAsync(user, resource: null, policy);
                 if (!result.Succeeded)
                 {
-                    throw new ApiProblemException(
-                        StatusCodes.Status403Forbidden,
-                        "Forbidden.",
-                        code: "forbidden");
+                    throw CreateForbiddenProblem(policy);
                 }
             }
         }
 
         return await next(request, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static ApiProblemException CreateForbiddenProblem(string policy)
+    {
+        if (string.Equals(policy, IdentityPolicyNames.ParentProfile, StringComparison.Ordinal))
+        {
+            return new ApiProblemException(
+                StatusCodes.Status403Forbidden,
+                "Parent profile required.",
+                detail: "Select a parent profile and enter your PIN to continue.",
+                code: "parent_profile_required");
+        }
+
+        if (string.Equals(policy, IdentityPolicyNames.ActiveAccount, StringComparison.Ordinal))
+        {
+            return new ApiProblemException(
+                StatusCodes.Status403Forbidden,
+                "Active account required.",
+                detail: "This action requires an active account.",
+                code: "active_account_required");
+        }
+
+        return new ApiProblemException(
+            StatusCodes.Status403Forbidden,
+            "Forbidden.",
+            code: "forbidden");
     }
 
     private async Task<ClaimsPrincipal?> ResolveUserAsync()
@@ -70,4 +93,3 @@ public sealed class AuthorizationDecorator(
         return httpUser;
     }
 }
-

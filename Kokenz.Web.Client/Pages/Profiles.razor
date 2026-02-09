@@ -42,7 +42,7 @@
                     <div class="bg-white border-radius-6px box-shadow-quadruple-large p-60px">
                         <h3 class="text-dark-gray fw-700 mb-15px">Create your first profile</h3>
                         <p class="mb-35px">Profiles keep chores and goals organized for each family member.</p>
-                        <button type="button" class="btn btn-large btn-rounded btn-base-color btn-box-shadow" @onclick="CreateProfileDialog.Open">
+                        <button type="button" class="btn btn-large btn-rounded btn-base-color btn-box-shadow" @onclick="() => CreateProfileDialog.Open(ProfileType.Parent)">
                             Create profile
                         </button>
                     </div>
@@ -138,17 +138,6 @@
                             }
                         </div>
                     }
-                    <div class="col">
-                        <button type="button" class="d-block text-center bg-white border-radius-6px box-shadow-quadruple-large h-100 p-30px transition-inner-all border-0 w-100" @onclick="CreateProfileDialog.Open">
-                            <div class="d-inline-flex align-items-center justify-content-center rounded-circle bg-base-color text-white fs-24 mb-10px" style="width: 90px; height: 90px;">
-                                <i class="fa-solid fa-plus"></i>
-                            </div>
-                            <div class="text-dark-gray fw-600 fs-18">Create profile</div>
-                            <div class="fs-13 text-medium-gray opacity-0" aria-hidden="true">
-                                <i class="fa-solid fa-lock text-base-color me-5px"></i>PIN required
-                            </div>
-                        </button>
-                    </div>
                 </div>
             </form>
         }
