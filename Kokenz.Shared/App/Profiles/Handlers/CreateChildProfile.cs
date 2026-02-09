@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 using FluentValidation;
 using Kokenz.Shared.Offline;
 using Kokenz.Shared.Offline.Handlers;
-using Kokenz.Shared.Profiles.Api;
+using Kokenz.Shared.Profiles.Gateway;
 using Kokenz.Shared.Profiles.Sync;
 using Microsoft.Extensions.Logging;
 
@@ -30,14 +30,29 @@ public static class CreateChildProfile
     }
 }
 
-public sealed class CreateChildProfileHandler(
-    IProfileStore store,
-    IOfflineCommandStore commandStore,
-    IProfileApi api,
-    IProfileSyncOrchestrator sync,
-    ILogger<CreateChildProfileHandler> logger)
-    : IClientHandler<CreateChildProfile.Command, CreateProfileResult>
+internal sealed class CreateChildProfileHandler : IClientHandler<CreateChildProfile.Command, CreateProfileResult>
 {
+    private readonly IProfileStore _store;
+    private readonly IOfflineCommandStore _commandStore;
+    private readonly IProfilesGatewayClient _api;
+    private readonly IProfileSyncOrchestrator _sync;
+    private readonly ILogger<CreateChildProfileHandler> _logger;
+
+    // Keep the constructor public so DI can instantiate this internal type.
+    public CreateChildProfileHandler(
+        IProfileStore store,
+        IOfflineCommandStore commandStore,
+        IProfilesGatewayClient api,
+        IProfileSyncOrchestrator sync,
+        ILogger<CreateChildProfileHandler> logger)
+    {
+        _store = store;
+        _commandStore = commandStore;
+        _api = api;
+        _sync = sync;
+        _logger = logger;
+    }
+
     public async Task<CreateProfileResult> HandleAsync(CreateChildProfile.Command request, CancellationToken cancellationToken)
         => await HandleAsync(request.Name, ProfileType.Child, cancellationToken);
 
@@ -56,11 +71,11 @@ public sealed class CreateChildProfileHandler(
             SyncStatus.Pending,
             now);
 
-        await store.UpsertProfileAsync(pendingProfile, cancellationToken);
+        await _store.UpsertProfileAsync(pendingProfile, cancellationToken);
 
         try
         {
-            var result = await api.CreateProfileAsync(new CreateProfileRequest(trimmedName, type), cancellationToken);
+            var result = await _api.CreateProfileAsync(new CreateProfileRequest(trimmedName, type), cancellationToken);
 
             var syncedProfile = pendingProfile with
             {
@@ -71,10 +86,10 @@ public sealed class CreateChildProfileHandler(
 
             if (result.ProfileId != localId)
             {
-                await store.RemoveProfileAsync(localId, cancellationToken);
+                await _store.RemoveProfileAsync(localId, cancellationToken);
             }
 
-            await store.UpsertProfileAsync(syncedProfile, cancellationToken);
+            await _store.UpsertProfileAsync(syncedProfile, cancellationToken);
             return new CreateProfileResult(result.ProfileId, result.Created, false, null);
         }
         catch (HttpRequestException)
@@ -90,19 +105,19 @@ public sealed class CreateChildProfileHandler(
                 null,
                 null);
 
-            await commandStore.EnqueueAsync(command, cancellationToken);
-            _ = sync.TriggerSyncAsync(CancellationToken.None);
+            await _commandStore.EnqueueAsync(command, cancellationToken);
+            _ = _sync.TriggerSyncAsync(CancellationToken.None);
 
             return new CreateProfileResult(localId, true, true, null);
         }
-        catch (ProfileApiException ex)
+        catch (ProfilesGatewayClientException ex)
         {
-            if (logger.IsEnabled(LogLevel.Warning))
+            if (_logger.IsEnabled(LogLevel.Warning))
             {
-                logger.LogWarning(ex, "Create profile failed with status {StatusCode}.", ex.StatusCode);
+                _logger.LogWarning(ex, "Create profile failed with status {StatusCode}.", ex.StatusCode);
             }
 
-            await store.RemoveProfileAsync(localId, cancellationToken);
+            await _store.RemoveProfileAsync(localId, cancellationToken);
             return new CreateProfileResult(Guid.Empty, false, false, ex.Message);
         }
     }

@@ -5,18 +5,31 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Kokenz.Shared.Offline;
-using Kokenz.Shared.Profiles.Api;
+using Kokenz.Shared.Profiles.Gateway;
 using Microsoft.Extensions.Logging;
 
 namespace Kokenz.Shared.Profiles.Sync;
 
-public sealed class ProfileSyncOrchestrator(
-    IOfflineCommandStore commandStore,
-    IProfileStore profileStore,
-    IProfileApi api,
-    ILogger<ProfileSyncOrchestrator> logger)
-    : IProfileSyncOrchestrator
+internal sealed class ProfileSyncOrchestrator : IProfileSyncOrchestrator
 {
+    private readonly IOfflineCommandStore _commandStore;
+    private readonly IProfileStore _profileStore;
+    private readonly IProfilesGatewayClient _api;
+    private readonly ILogger<ProfileSyncOrchestrator> _logger;
+
+    // Keep the constructor public so DI can instantiate this internal type.
+    public ProfileSyncOrchestrator(
+        IOfflineCommandStore commandStore,
+        IProfileStore profileStore,
+        IProfilesGatewayClient api,
+        ILogger<ProfileSyncOrchestrator> logger)
+    {
+        _commandStore = commandStore;
+        _profileStore = profileStore;
+        _api = api;
+        _logger = logger;
+    }
+
     private const int MaxBatchSize = 20;
     private static readonly SemaphoreSlim SyncLock = new(1, 1);
 
@@ -25,7 +38,7 @@ public sealed class ProfileSyncOrchestrator(
         await SyncLock.WaitAsync(cancellationToken);
         try
         {
-            var pending = await commandStore.GetPendingAsync(MaxBatchSize, cancellationToken);
+            var pending = await _commandStore.GetPendingAsync(MaxBatchSize, cancellationToken);
             if (pending.Count == 0)
             {
                 return false;
@@ -41,28 +54,28 @@ public sealed class ProfileSyncOrchestrator(
                 var payload = JsonSerializer.Deserialize<CreateProfilePayload>(command.Payload);
                 if (payload is null)
                 {
-                    await commandStore.RemoveAsync(command.Id, cancellationToken);
+                    await _commandStore.RemoveAsync(command.Id, cancellationToken);
                     continue;
                 }
 
                 try
                 {
-                    var result = await api.CreateProfileAsync(
+                    var result = await _api.CreateProfileAsync(
                         new CreateProfileRequest(payload.Name, payload.Type),
                         cancellationToken);
 
-                    await commandStore.RemoveAsync(command.Id, cancellationToken);
+                    await _commandStore.RemoveAsync(command.Id, cancellationToken);
                     await ReplaceLocalProfileAsync(payload.LocalProfileId, result.ProfileId, payload, cancellationToken);
                 }
                 catch (HttpRequestException)
                 {
                     return false;
                 }
-                catch (ProfileApiException ex)
+                catch (ProfilesGatewayClientException ex)
                 {
-                    if (logger.IsEnabled(LogLevel.Warning))
+                    if (_logger.IsEnabled(LogLevel.Warning))
                     {
-                        logger.LogWarning(ex, "Profile sync failed with status {StatusCode}.", ex.StatusCode);
+                        _logger.LogWarning(ex, "Profile sync failed with status {StatusCode}.", ex.StatusCode);
                     }
 
                     await MarkProfileFailedAsync(payload, cancellationToken);
@@ -73,7 +86,7 @@ public sealed class ProfileSyncOrchestrator(
                         LastAttemptOn = DateTimeOffset.UtcNow,
                         LastError = ex.Message
                     };
-                    await commandStore.UpdateAsync(failed, cancellationToken);
+                    await _commandStore.UpdateAsync(failed, cancellationToken);
                 }
             }
 
@@ -93,7 +106,7 @@ public sealed class ProfileSyncOrchestrator(
     {
         if (localProfileId != Guid.Empty && localProfileId != serverProfileId)
         {
-            await profileStore.RemoveProfileAsync(localProfileId, cancellationToken);
+            await _profileStore.RemoveProfileAsync(localProfileId, cancellationToken);
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -107,12 +120,12 @@ public sealed class ProfileSyncOrchestrator(
             SyncStatus.Synced,
             now);
 
-        await profileStore.UpsertProfileAsync(profile, cancellationToken);
+        await _profileStore.UpsertProfileAsync(profile, cancellationToken);
 
-        var active = await profileStore.GetActiveProfileIdAsync(cancellationToken);
+        var active = await _profileStore.GetActiveProfileIdAsync(cancellationToken);
         if (active == localProfileId)
         {
-            await profileStore.SetActiveProfileAsync(serverProfileId, now, cancellationToken);
+            await _profileStore.SetActiveProfileAsync(serverProfileId, now, cancellationToken);
         }
     }
 
@@ -129,7 +142,7 @@ public sealed class ProfileSyncOrchestrator(
             SyncStatus.Failed,
             now);
 
-        await profileStore.UpsertProfileAsync(profile, cancellationToken);
+        await _profileStore.UpsertProfileAsync(profile, cancellationToken);
     }
 
     public sealed record CreateProfilePayload(Guid LocalProfileId, string Name, ProfileType Type);

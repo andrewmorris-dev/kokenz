@@ -6,56 +6,69 @@ using System.Threading;
 using System.Threading.Tasks;
 using Kokenz.Shared.Offline;
 using Kokenz.Shared.Offline.Handlers;
-using Kokenz.Shared.Profiles.Api;
+using Kokenz.Shared.Profiles.Gateway;
 using Kokenz.Shared.Profiles.Sync;
 using Microsoft.Extensions.Logging;
 
 namespace Kokenz.Shared.Profiles.Handlers;
 
-public sealed class GetProfilesHandler(
-    IProfileStore store,
-    IProfileApi api,
-    IProfileSyncOrchestrator sync,
-    ILogger<GetProfilesHandler> logger)
-    : IClientHandler<GetProfilesQuery, ProfileListResult>
+internal sealed class GetProfilesHandler : IClientHandler<GetProfilesQuery, ProfileListResult>
 {
+    private readonly IProfileStore _store;
+    private readonly IProfilesGatewayClient _api;
+    private readonly IProfileSyncOrchestrator _sync;
+    private readonly ILogger<GetProfilesHandler> _logger;
+
+    // Keep the constructor public so DI can instantiate this internal type.
+    public GetProfilesHandler(
+        IProfileStore store,
+        IProfilesGatewayClient api,
+        IProfileSyncOrchestrator sync,
+        ILogger<GetProfilesHandler> logger)
+    {
+        _store = store;
+        _api = api;
+        _sync = sync;
+        _logger = logger;
+    }
+
     public async Task<ProfileListResult> HandleAsync(GetProfilesQuery request, CancellationToken cancellationToken)
     {
-        var localProfiles = await store.GetProfilesAsync(cancellationToken);
-        var activeProfileId = await store.GetActiveProfileIdAsync(cancellationToken);
+        var localProfiles = await _store.GetProfilesAsync(cancellationToken);
+        var activeProfileId = await _store.GetActiveProfileIdAsync(cancellationToken);
 
         if (!request.ForceRefresh && localProfiles.Count > 0)
         {
             _ = RefreshFromServerAsync(localProfiles, activeProfileId);
-            _ = sync.TriggerSyncAsync(CancellationToken.None);
+            _ = _sync.TriggerSyncAsync(CancellationToken.None);
             return new ProfileListResult(localProfiles, activeProfileId, true);
         }
 
         try
         {
-            var remote = await api.GetProfilesAsync(cancellationToken);
+            var remote = await _api.GetProfilesAsync(cancellationToken);
             var merged = MergeProfiles(localProfiles, remote.Profiles);
             await RemoveMissingProfilesAsync(localProfiles, merged, cancellationToken);
-            await store.UpsertProfilesAsync(merged, cancellationToken);
+            await _store.UpsertProfilesAsync(merged, cancellationToken);
 
             var resolvedActive = remote.ActiveProfileId ?? activeProfileId;
             if (resolvedActive.HasValue)
             {
-                await store.SetActiveProfileAsync(resolvedActive, DateTimeOffset.UtcNow, cancellationToken);
+                await _store.SetActiveProfileAsync(resolvedActive, DateTimeOffset.UtcNow, cancellationToken);
             }
 
-            _ = sync.TriggerSyncAsync(CancellationToken.None);
+            _ = _sync.TriggerSyncAsync(CancellationToken.None);
             return new ProfileListResult(merged, resolvedActive, false);
         }
         catch (HttpRequestException)
         {
             return new ProfileListResult(localProfiles, activeProfileId, true);
         }
-        catch (ProfileApiException ex)
+        catch (ProfilesGatewayClientException ex)
         {
-            if (logger.IsEnabled(LogLevel.Warning))
+            if (_logger.IsEnabled(LogLevel.Warning))
             {
-                logger.LogWarning(ex, "Profile list failed with status {StatusCode}.", ex.StatusCode);
+                _logger.LogWarning(ex, "Profile list failed with status {StatusCode}.", ex.StatusCode);
             }
 
             return new ProfileListResult(localProfiles, activeProfileId, true);
@@ -66,15 +79,15 @@ public sealed class GetProfilesHandler(
     {
         try
         {
-            var remote = await api.GetProfilesAsync(CancellationToken.None);
+            var remote = await _api.GetProfilesAsync(CancellationToken.None);
             var merged = MergeProfiles(localProfiles, remote.Profiles);
             await RemoveMissingProfilesAsync(localProfiles, merged, CancellationToken.None);
-            await store.UpsertProfilesAsync(merged, CancellationToken.None);
+            await _store.UpsertProfilesAsync(merged, CancellationToken.None);
 
             var resolvedActive = remote.ActiveProfileId ?? activeProfileId;
             if (resolvedActive.HasValue)
             {
-                await store.SetActiveProfileAsync(resolvedActive, DateTimeOffset.UtcNow, CancellationToken.None);
+                await _store.SetActiveProfileAsync(resolvedActive, DateTimeOffset.UtcNow, CancellationToken.None);
             }
         }
         catch
@@ -93,7 +106,7 @@ public sealed class GetProfilesHandler(
         {
             if (!mergedIds.Contains(profile.Id))
             {
-                await store.RemoveProfileAsync(profile.Id, cancellationToken);
+                await _store.RemoveProfileAsync(profile.Id, cancellationToken);
             }
         }
     }
