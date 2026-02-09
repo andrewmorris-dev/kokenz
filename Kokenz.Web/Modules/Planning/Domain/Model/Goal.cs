@@ -3,13 +3,44 @@ using Kokenz.Web.Platform.Core.Domain.Common;
 
 namespace Kokenz.Web.Modules.Planning.Domain.Model;
 
+/// <summary>
+/// Represents a planning goal.
+/// </summary>
+/// <remarks>
+/// This aggregate enforces goal invariants and raises domain events consumed by the application layer to publish
+/// outbox integration events.
+/// </remarks>
 public class Goal : EntityWithAuditAndStatus<Guid>
 {
+    public Guid HouseholdId { get; private set; }
+    public Guid CreatedByProfileId { get; private set; }
+
     public string Name { get; private set; } = string.Empty;
     public Guid? ImageAssetId { get; private set; }
 
-    public static Goal Create(string name)
+    /// <summary>
+    /// Creates a new <see cref="Goal"/> with the provided name.
+    /// </summary>
+    /// <param name="name">The goal name. Must not be blank and must not exceed <see cref="Rules.NameMaxLength"/>.</param>
+    /// <param name="householdId">The household that owns this goal.</param>
+    /// <param name="createdByProfileId">The profile that created this goal.</param>
+    /// <returns>A newly created goal instance.</returns>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="name"/> is blank or exceeds the maximum length.</exception>
+    /// <remarks>
+    /// Raises a <c>GoalCreated</c> domain event.
+    /// </remarks>
+    public static Goal Create(string name, Guid householdId, Guid createdByProfileId)
     {
+        if (householdId == Guid.Empty)
+        {
+            throw new ArgumentException("Household id is required.", nameof(householdId));
+        }
+
+        if (createdByProfileId == Guid.Empty)
+        {
+            throw new ArgumentException("Created by profile id is required.", nameof(createdByProfileId));
+        }
+
         if (string.IsNullOrWhiteSpace(name))
         {
             throw new ArgumentException("Goal name is required.", nameof(name));
@@ -24,6 +55,8 @@ public class Goal : EntityWithAuditAndStatus<Guid>
         var goal = new Goal
         {
             Id = Guid.CreateVersion7(),
+            HouseholdId = householdId,
+            CreatedByProfileId = createdByProfileId,
             Name = trimmedName
         };
         
@@ -32,6 +65,15 @@ public class Goal : EntityWithAuditAndStatus<Guid>
         return goal;
     }
 
+    /// <summary>
+    /// Attaches an image asset to the goal.
+    /// </summary>
+    /// <param name="assetId">The media asset id to associate with the goal.</param>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="assetId"/> is empty.</exception>
+    /// <remarks>
+    /// No-ops when the supplied asset id matches the current <see cref="ImageAssetId"/>.
+    /// When the image changes, raises a <c>GoalImageAttached</c> domain event that includes the previous asset id.
+    /// </remarks>
     public void AttachImage(Guid assetId)
     {
         if (assetId == Guid.Empty)
@@ -50,6 +92,9 @@ public class Goal : EntityWithAuditAndStatus<Guid>
         AddEvent(new GoalImageAttached(Id, assetId, previous));
     }
 
+    /// <summary>
+    /// Domain rules for goals.
+    /// </summary>
     public static class Rules
     {
         public const int NameMaxLength = 100;

@@ -105,6 +105,7 @@ public class TestFixture : IAsyncLifetime
             ["DevTunnels:KokenzWebTunnelId"] = string.Empty,
             ["Authentication:Google:ClientId"] = string.Empty,
             ["Authentication:Google:ClientSecret"] = string.Empty,
+            ["Messaging:Email:DeliveryEnabled"] = "false",
 
             // Prevent background retention from racing integration tests that acquire the advisory lock.
             ["Outbox:Retention:Enabled"] = "false"

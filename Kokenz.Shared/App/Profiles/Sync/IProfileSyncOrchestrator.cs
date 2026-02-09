@@ -1,7 +1,4 @@
-using System.Threading;
-using System.Threading.Tasks;
-
-namespace Kokenz.Shared.Profiles.Sync;
+namespace Kokenz.Shared.App.Profiles.Sync;
 
 public interface IProfileSyncOrchestrator
 {

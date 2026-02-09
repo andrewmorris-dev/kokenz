@@ -1,5 +1,5 @@
-using Kokenz.Shared.Profiles;
 using FluentValidation;
+using Kokenz.Shared.App.Profiles;
 using Kokenz.Web.Modules.Auth.App.Problems;
 using Kokenz.Web.Platform.Core.Endpoints;
 using Kokenz.Web.Platform.Core.Handler;

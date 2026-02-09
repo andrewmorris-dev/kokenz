@@ -1,13 +1,13 @@
 using FluentValidation;
+using Kokenz.Shared.App.Profiles.Gateway;
+using Kokenz.Shared.App.Profiles.Handlers;
+using Kokenz.Shared.App.Profiles.Sync;
 using Kokenz.Shared.Offline.Handlers;
-using Kokenz.Shared.Profiles.Gateway;
-using Kokenz.Shared.Profiles.Handlers;
-using Kokenz.Shared.Profiles.Sync;
+using Kokenz.Shared.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Kokenz.Shared.Services;
 
-namespace Kokenz.Shared.Profiles;
+namespace Kokenz.Shared.App.Profiles;
 
 public static class ProfileServiceCollectionExtensions
 {

@@ -1,7 +1,4 @@
-using System;
-using System.Collections.Generic;
-
-namespace Kokenz.Shared.Profiles;
+namespace Kokenz.Shared.App.Profiles;
 
 public enum ProfileType
 {

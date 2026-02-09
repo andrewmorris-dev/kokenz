@@ -14,8 +14,10 @@ public class Module : IModule
     {
         var isLocalEnvironment = builder.Environment.IsDevelopment()
             || builder.Environment.IsEnvironment("Testing");
-        var postmarkToken = builder.Configuration["Messaging:Postmark:ServerToken"];
-        var useTestSender = isLocalEnvironment && string.IsNullOrWhiteSpace(postmarkToken);
+
+        var configuredDeliveryEnabled = builder.Configuration.GetValue<bool?>("Messaging:Email:DeliveryEnabled");
+        var deliveryEnabled = configuredDeliveryEnabled ?? !isLocalEnvironment;
+        var useTestSender = !deliveryEnabled;
 
         builder.AddAzureBlobContainerClient(
             MessagingStorageDefaults.ContainerResourceName,

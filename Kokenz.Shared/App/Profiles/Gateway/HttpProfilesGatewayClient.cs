@@ -1,16 +1,10 @@
-using System;
-using System.Collections.Generic;
 using System.Net;
-using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Threading;
-using System.Threading.Tasks;
-using Kokenz.Shared.Profiles;
 using Kokenz.Shared.Results;
 using Kokenz.Shared.Services;
 
-namespace Kokenz.Shared.Profiles.Gateway;
+namespace Kokenz.Shared.App.Profiles.Gateway;
 
 internal sealed class HttpProfilesGatewayClient : IProfilesGatewayClient
 {

@@ -21,6 +21,13 @@ public sealed class MessagingOptions
 /// </summary>
 public sealed class MessagingEmailOptions
 {
+    /// <summary>
+    /// Controls whether outbound email is delivered via an external provider (for example, Postmark).
+    /// When disabled, the messaging pipeline will use a stub sender that records a successful submission
+    /// without delivering externally.
+    /// </summary>
+    public bool? DeliveryEnabled { get; set; }
+
     public string? FromEmailAddress { get; set; }
 
     public string? FromName { get; set; }

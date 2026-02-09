@@ -1,6 +1,4 @@
-using System;
-
-namespace Kokenz.Shared.Profiles;
+namespace Kokenz.Shared.App.Profiles;
 
 public sealed record SelectProfileResult(
     Guid ProfileId,

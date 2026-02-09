@@ -1,13 +1,8 @@
-using System;
-using System.Collections.Generic;
-using System.Threading;
-using System.Threading.Tasks;
-
-namespace Kokenz.Shared.Profiles.Gateway;
+namespace Kokenz.Shared.App.Profiles.Gateway;
 
 /// <summary>
 /// Internal transport client used by the offline-first handler pipeline to call gateway profile endpoints.
-/// UI should use <see cref="Kokenz.Shared.Profiles.IProfileService"/> and <see cref="Kokenz.Shared.Profiles.IProfileSessionService"/> instead.
+/// UI should use <see cref="IProfileService"/> and <see cref="IProfileSessionService"/> instead.
 /// </summary>
 internal interface IProfilesGatewayClient
 {

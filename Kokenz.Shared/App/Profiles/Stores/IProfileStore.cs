@@ -1,10 +1,4 @@
-using System;
-using System.Collections.Generic;
-using System.Threading;
-using System.Threading.Tasks;
-using Kokenz.Shared.Profiles;
-
-namespace Kokenz.Shared.Offline;
+namespace Kokenz.Shared.App.Profiles.Stores;
 
 public interface IProfileStore
 {

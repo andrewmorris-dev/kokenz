@@ -16,6 +16,14 @@ public class GoalConfig() : Kokenz.Web.Platform.Core.Data.Configs.EntityConfig<G
             .IsConcurrencyToken()
             .ValueGeneratedNever();
 
+        builder.Property(e => e.HouseholdId)
+            .IsRequired();
+
+        builder.Property(e => e.CreatedByProfileId)
+            .IsRequired();
+
+        builder.HasIndex(e => e.HouseholdId);
+
         builder.Property(e => e.Name)
             .HasMaxLength(Goal.Rules.NameMaxLength)
             .IsRequired();

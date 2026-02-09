@@ -1,16 +1,32 @@
 @implements IAsyncDisposable
 @inject IJSRuntime Js
+@inject NavigationManager Navigation
+@inject IFormFactor FormFactor
 
-@if (IsVisible)
+@if (_isExpanded)
 {
     <div class="dev-console">
         <div class="dev-console__header">
             <strong>Dev Console</strong>
             <div class="dev-console__actions">
+                @if (FormFactor.IsWebHost())
+                {
+                    <button @onclick="@(() => SwitchRenderMode(null))" title="Remove override">Auto</button>
+                    <button @onclick="@(() => SwitchRenderMode("server"))">Server</button>
+                    <button @onclick="@(() => SwitchRenderMode("wasm"))">WASM</button>
+                    <button @onclick="@(() => SwitchRenderMode("static"))">Static</button>
+                }
                 <button @onclick="Copy">Copy</button>
                 <button @onclick="Clear">Clear</button>
-                <button @onclick="Toggle">Hide</button>
+                <button @onclick="Minimize">Minimize</button>
             </div>
+        </div>
+        <div class="dev-console__meta-row">
+            <span>@RenderModeSummary</span>
+            @if (Logs.Count > 0)
+            {
+                <span class="dev-console__badge">@Logs.Count</span>
+            }
         </div>
         <div class="dev-console__body">
             @if (Logs.Count == 0)
@@ -36,27 +52,193 @@
 }
 else
 {
-    <button class="dev-console__toggle" @onclick="Toggle">Logs</button>
+    <button class="dev-console__toggle" @onclick="Expand" type="button" title="Show Dev Console">
+        <span class="dev-console__toggle-label">@RenderModeShort</span>
+        @if (Logs.Count > 0)
+        {
+            <span class="dev-console__badge">@Logs.Count</span>
+        }
+    </button>
 }
 
 @code {
+    private const string RenderModeOverrideQueryKey = "rm";
     private readonly List<DevConsoleLog> Logs = new();
     private CancellationTokenSource? _cts;
     private bool _ready;
-    private bool IsVisible;
+    private bool _pollingStarted;
+    private bool _isExpanded;
+    private bool _interactiveSeen;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender)
+        if (_pollingStarted || RendererInfo?.IsInteractive != true)
         {
             return;
         }
 
         _cts = new CancellationTokenSource();
         _ready = true;
+        _pollingStarted = true;
         _ = PollAsync(_cts.Token);
         await Task.CompletedTask;
     }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (RendererInfo?.IsInteractive == true && !_interactiveSeen)
+        {
+            _interactiveSeen = true;
+            StateHasChanged();
+        }
+    }
+
+    private string RenderModeSummary
+    {
+        get
+        {
+            var overrideValue = GetRenderModeOverride();
+            var overrideLabel = GetOverrideLabel(overrideValue);
+            var interactiveLabel = RendererInfo?.IsInteractive == true ? "Interactive" : "Prerender";
+            return $"RM={overrideLabel} | Renderer={RendererInfo?.Name ?? "Unknown"} | {interactiveLabel}";
+        }
+    }
+
+    private string RenderModeShort
+    {
+        get
+        {
+            var overrideValue = GetRenderModeOverride();
+            var overrideLabel = GetOverrideLabel(overrideValue);
+            var renderer = RendererInfo?.Name ?? "Unknown";
+            var stage = RendererInfo?.IsInteractive == true ? "interactive" : "prerender";
+            return $"{overrideLabel} | {renderer} ({stage})";
+        }
+    }
+
+    private static string GetOverrideLabel(string? overrideValue)
+    {
+        if (string.IsNullOrWhiteSpace(overrideValue))
+        {
+            return "Auto";
+        }
+
+        if (string.Equals(overrideValue, "auto", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Auto";
+        }
+
+        if (string.Equals(overrideValue, "server", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Server";
+        }
+
+        if (string.Equals(overrideValue, "wasm", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(overrideValue, "webassembly", StringComparison.OrdinalIgnoreCase))
+        {
+            return "WASM";
+        }
+
+        if (string.Equals(overrideValue, "static", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(overrideValue, "ssr", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Static";
+        }
+
+        return overrideValue;
+    }
+
+    private string? GetRenderModeOverride()
+    {
+        var uri = new Uri(Navigation.Uri);
+        var query = ParseQueryString(uri.Query);
+        return query.TryGetValue(RenderModeOverrideQueryKey, out var value) ? value : null;
+    }
+
+    private void SwitchRenderMode(string? renderMode)
+    {
+        var uri = new Uri(Navigation.Uri);
+        var builder = new UriBuilder(uri);
+        var query = ParseQueryString(uri.Query);
+
+        if (string.IsNullOrWhiteSpace(renderMode))
+        {
+            query.Remove(RenderModeOverrideQueryKey);
+        }
+        else
+        {
+            query[RenderModeOverrideQueryKey] = renderMode;
+        }
+
+        builder.Query = BuildQueryString(query);
+        Navigation.NavigateTo(builder.Uri.ToString(), forceLoad: true);
+    }
+
+    private static Dictionary<string, string> ParseQueryString(string queryString)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(queryString))
+        {
+            return result;
+        }
+
+        var trimmed = queryString.TrimStart('?');
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            return result;
+        }
+
+        foreach (var pair in trimmed.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var idx = pair.IndexOf('=');
+            if (idx < 0)
+            {
+                var keyOnly = UrlDecode(pair);
+                if (!string.IsNullOrWhiteSpace(keyOnly))
+                {
+                    result[keyOnly] = string.Empty;
+                }
+                continue;
+            }
+
+            var key = UrlDecode(pair[..idx]);
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                continue;
+            }
+
+            var value = UrlDecode(pair[(idx + 1)..]);
+            result[key] = value;
+        }
+
+        return result;
+    }
+
+    private static string BuildQueryString(IReadOnlyDictionary<string, string> query)
+    {
+        if (query.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var parts = new List<string>(query.Count);
+        foreach (var (key, value) in query)
+        {
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                continue;
+            }
+
+            var encodedKey = Uri.EscapeDataString(key);
+            var encodedValue = Uri.EscapeDataString(value ?? string.Empty);
+            parts.Add($"{encodedKey}={encodedValue}");
+        }
+
+        return string.Join("&", parts);
+    }
+
+    private static string UrlDecode(string value)
+        => Uri.UnescapeDataString(value.Replace("+", " "));
 
     private async Task PollAsync(CancellationToken token)
     {
@@ -109,7 +291,8 @@ else
         }
     }
 
-    private void Toggle() => IsVisible = !IsVisible;
+    private void Expand() => _isExpanded = true;
+    private void Minimize() => _isExpanded = false;
 
     public async ValueTask DisposeAsync()
     {

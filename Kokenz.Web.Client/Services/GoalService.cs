@@ -5,10 +5,22 @@ using Kokenz.Shared.Results;
 
 namespace Kokenz.Web.Client.Services;
 
+/// <summary>
+/// HTTP transport implementation of <see cref="IGoalService"/> for Interactive WebAssembly.
+/// </summary>
+/// <remarks>
+/// Posts multipart form data to the Gateway BFF endpoint and parses the <see cref="Result{T}"/> envelope response.
+/// </remarks>
 internal sealed class GoalService(HttpClient httpClient) : IGoalService
 {
     private const string CreateGoalEndpoint = "/api/gateway/goals";
 
+    /// <summary>
+    /// Creates a goal by calling the Gateway BFF endpoint.
+    /// </summary>
+    /// <remarks>
+    /// Sends multipart form data with <c>name</c> and an optional <c>image</c> file part.
+    /// </remarks>
     public async Task<Result<GoalCreateResponse>> Create(
         string name,
         GoalImageUpload? image,

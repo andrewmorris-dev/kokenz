@@ -1,9 +1,6 @@
-using System;
-using System.Threading;
-using System.Threading.Tasks;
 using Kokenz.Shared.Results;
 
-namespace Kokenz.Shared.Profiles;
+namespace Kokenz.Shared.App.Profiles;
 
 /// <summary>
 /// UI-facing service for selecting/locking the active profile for the current device session (cookie/header),

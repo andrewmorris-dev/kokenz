@@ -32,6 +32,12 @@
 </TelerikRootComponent>
 
 @code {
+#if DEBUG
+    private const bool EnableDevConsole = true;
+#else
+    private const bool EnableDevConsole = false;
+#endif
+
     private TelerikNotification GlobalNotification { get; set; } = new();
 
     [Inject]
@@ -49,4 +55,9 @@
 
         NotificationService.Attach(GlobalNotification);
     }
+}
+
+@if (EnableDevConsole)
+{
+    <DevConsole />
 }

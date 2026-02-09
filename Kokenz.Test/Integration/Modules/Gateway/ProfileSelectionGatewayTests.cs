@@ -1,5 +1,5 @@
 using System.Net;
-using Kokenz.Shared.Profiles;
+using Kokenz.Shared.App.Profiles;
 using Kokenz.Test.Helpers;
 using Kokenz.Web.Modules.Gateway.Data;
 using Kokenz.Web.Platform.Core.Identity;

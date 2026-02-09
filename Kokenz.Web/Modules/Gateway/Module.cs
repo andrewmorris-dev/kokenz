@@ -1,4 +1,4 @@
-using Kokenz.Shared.Profiles;
+using Kokenz.Shared.App.Profiles;
 using Kokenz.Web.Client.Services;
 using Kokenz.Web.Modules.Auth.Data;
 using Kokenz.Web.Modules.Auth.Domain.Model;

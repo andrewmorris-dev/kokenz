@@ -1,5 +1,5 @@
 using System;
-using Kokenz.Shared.Profiles;
+using Kokenz.Shared.App.Profiles;
 
 namespace Kokenz.Web.Client.State.Profiles;
 

@@ -1,6 +1,7 @@
+using Kokenz.Shared.App.Profiles;
+using Kokenz.Shared.App.Profiles.Stores;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using Kokenz.Shared.Offline;
-using Kokenz.Shared.Profiles;
 using Kokenz.Shared.Services;
 using Kokenz.Web.Client.Services;
 using Kokenz.Web.Client.State.Profiles;

@@ -11,9 +11,14 @@ public static class GoalTests
         [Fact]
         public void TrimInputInitializeStateAndRaiseEvent()
         {
-            var goal = Goal.Create("  Read  ");
+            var householdId = Guid.CreateVersion7();
+            var profileId = Guid.CreateVersion7();
+
+            var goal = Goal.Create("  Read  ", householdId, profileId);
 
             goal.Id.ShouldNotBe(Guid.Empty);
+            goal.HouseholdId.ShouldBe(householdId);
+            goal.CreatedByProfileId.ShouldBe(profileId);
             goal.Name.ShouldBe("Read");
             goal.Events.OfType<GoalCreated>().ShouldHaveSingleItem()
                 .ShouldSatisfyAllConditions(evt =>
@@ -26,7 +31,7 @@ public static class GoalTests
         [Fact]
         public void ThrowWhenNameIsWhitespace()
         {
-            Should.Throw<ArgumentException>(() => Goal.Create("   "));
+            Should.Throw<ArgumentException>(() => Goal.Create("   ", Guid.CreateVersion7(), Guid.CreateVersion7()));
         }
 
         [Fact]
@@ -34,7 +39,7 @@ public static class GoalTests
         {
             var longName = new string('a', Goal.Rules.NameMaxLength + 1);
 
-            Should.Throw<ArgumentException>(() => Goal.Create(longName));
+            Should.Throw<ArgumentException>(() => Goal.Create(longName, Guid.CreateVersion7(), Guid.CreateVersion7()));
         }
     }
 }

@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging;
 namespace Kokenz.Web.Modules.Messaging.Providers.Email;
 
 /// <summary>
-/// Test stub sender used in local environments when Postmark isn't configured.
+/// Stub sender used when outbound email delivery is disabled.
 /// </summary>
 public sealed class TestEmailSender(ILogger<TestEmailSender> logger) : IEmailSender
 {

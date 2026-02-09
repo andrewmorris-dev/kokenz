@@ -9,8 +9,28 @@ using Kokenz.Web.Shared.Planning.Goals;
 
 namespace Kokenz.Web.Modules.Gateway.Services;
 
+/// <summary>
+/// Gateway (BFF) implementation of <see cref="IGoalService"/> for creating goals with an optional image.
+/// </summary>
+/// <remarks>
+/// Orchestrates cross-module work:
+/// - Creates the goal in the Planning module.
+/// - Optionally uploads the image via the Media module and attaches it to the goal.
+/// Goal creation is treated as the primary operation; image upload/attach failures are surfaced in the response while still
+/// returning a successful goal create result.
+/// </remarks>
 public class GoalService(HandlerInvoker handler, IEnumerable<IExceptionProblemMapper> problemMappers) : IGoalService
 {
+    /// <summary>
+    /// Creates a goal and optionally uploads/attaches an image.
+    /// </summary>
+    /// <param name="name">The goal name.</param>
+    /// <param name="image">Optional image upload payload.</param>
+    /// <param name="cancellationToken">Token used to cancel the operation.</param>
+    /// <returns>
+    /// A <see cref="Result{T}"/> containing the create response. Failures are returned when goal creation fails; image failures are
+    /// reported via the response <c>ImageStatus</c> and <c>ImageError</c> fields.
+    /// </returns>
     public async Task<Result<GoalCreateResponse>> Create(
         string name,
         GoalImageUpload? image,
@@ -85,6 +105,7 @@ public class GoalService(HandlerInvoker handler, IEnumerable<IExceptionProblemMa
 
     private static IFormFile CreateFormFile(GoalImageUpload image)
     {
+        // Why: downstream upload handlers may assume the stream starts at position 0.
         if (image.Content.CanSeek)
         {
             image.Content.Position = 0;

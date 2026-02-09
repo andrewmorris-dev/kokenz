@@ -1,6 +1,6 @@
 using Bunit;
+using Kokenz.Shared.App.Profiles;
 using Kokenz.Shared.Components.Profiles;
-using Kokenz.Shared.Profiles;
 using Kokenz.Shared.Results;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;

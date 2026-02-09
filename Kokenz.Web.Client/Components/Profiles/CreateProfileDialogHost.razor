@@ -1,6 +1,7 @@
+@using Kokenz.Shared.App.Profiles
 @implements IDisposable
 @inject Kokenz.Web.Client.State.Profiles.CreateProfileDialogState DialogState
-@inject Kokenz.Shared.Profiles.IProfileService ProfileService
+@inject IProfileService ProfileService
 @inject Kokenz.Shared.Services.INotificationService Notifications
 
 <CreateProfileDialog IsOpen="@DialogState.IsOpen"

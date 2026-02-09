@@ -25,6 +25,10 @@
         <link rel="stylesheet" href="crafto/css/responsive.css" />
         <link rel="stylesheet" href="crafto/demos/application/application.css" />
     }
+    @if (!IsAppRoute && EnableDevConsoleAssets)
+    {
+        <link rel="stylesheet" href="_content/Kokenz.Shared/app.css" />
+    }
     <link rel="stylesheet" href="_content/Telerik.UI.for.Blazor/css/kendo-theme-default/all.css" />
     <link rel="stylesheet" href="css/app.css" />
     <link rel="stylesheet" href="Kokenz.Web.styles.css"/>
@@ -55,9 +59,34 @@
     </CascadingValue>
     <E2EReadyBeacon @rendermode="ReadyBeaconRenderMode" />
     <ReconnectModal/>
-    @if (IsAppRoute)
+    @if (EnableDevRenderModeTools)
+    {
+        <div class="dev-render-mode" role="region" aria-label="Developer render mode">
+            <span class="dev-render-mode__label">RM</span>
+            <a class="@GetDevRenderModeLinkClass(null)"
+               href="@GetDevRenderModeUrl(null)"
+               target="_top"
+               data-enhance-nav="false">Auto</a>
+            <a class="@GetDevRenderModeLinkClass("server")"
+               href="@GetDevRenderModeUrl("server")"
+               target="_top"
+               data-enhance-nav="false">Server</a>
+            <a class="@GetDevRenderModeLinkClass("wasm")"
+               href="@GetDevRenderModeUrl("wasm")"
+               target="_top"
+               data-enhance-nav="false">WASM</a>
+            <a class="@GetDevRenderModeLinkClass("static")"
+               href="@GetDevRenderModeUrl("static")"
+               target="_top"
+               data-enhance-nav="false">Static</a>
+        </div>
+    }
+    @if (EnableDevConsoleAssets)
     {
         <script src="_content/Kokenz.Shared/devconsole.js"></script>
+    }
+    @if (IsAppRoute)
+    {
         <script src="_content/Kokenz.Shared/appkit/ltr/scripts/bootstrap.min.js"></script>
         <script src="_content/Kokenz.Shared/appkit/ltr/scripts/custom.maui.js"></script>
     }
@@ -70,6 +99,10 @@
 
 @code {
     [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+    [Inject] private Microsoft.Extensions.Hosting.IHostEnvironment HostEnvironment { get; set; } = default!;
+
+    private const string RenderModeOverrideQueryKey = "rm";
+
     private static readonly IComponentRenderMode ReadyBeaconRenderMode =
         new Microsoft.AspNetCore.Components.Web.InteractiveServerRenderMode(prerender: false);
 
@@ -90,8 +123,123 @@
         ? "theme-light"
         : "custom-cursor no-animation app-hydrating";
 
-    private IComponentRenderMode? PageRenderMode =>
-        HttpContext.AcceptsInteractiveRouting() ? InteractiveAuto : null;
+    private IComponentRenderMode? PageRenderMode => ResolvePageRenderMode();
+
+#if DEBUG
+    private bool EnableDevRenderModeTools
+        => string.Equals(HostEnvironment.EnvironmentName, "Development", StringComparison.OrdinalIgnoreCase);
+
+    private const bool EnableDevConsoleAssets = true;
+#else
+    private bool EnableDevRenderModeTools => false;
+
+    private const bool EnableDevConsoleAssets = false;
+#endif
+
+    private IComponentRenderMode? ResolvePageRenderMode()
+    {
+        var defaultMode = HttpContext.AcceptsInteractiveRouting() ? InteractiveAuto : null;
+
+        // Dev-only escape hatch to force a specific render mode for debugging.
+        // Applies to all routes (including those excluded from interactive routing) when present.
+        if (EnableDevRenderModeTools && TryGetRenderModeOverride(out var overrideMode))
+        {
+            return overrideMode;
+        }
+
+        return defaultMode;
+    }
+
+    private bool TryGetRenderModeOverride(out IComponentRenderMode? mode)
+    {
+        mode = null;
+
+        if (!HttpContext.Request.Query.TryGetValue(RenderModeOverrideQueryKey, out var raw))
+        {
+            return false;
+        }
+
+        var value = raw.ToString().Trim();
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        if (string.Equals(value, "static", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(value, "ssr", StringComparison.OrdinalIgnoreCase))
+        {
+            mode = null;
+            return true;
+        }
+
+        if (string.Equals(value, "auto", StringComparison.OrdinalIgnoreCase))
+        {
+            mode = InteractiveAuto;
+            return true;
+        }
+
+        if (string.Equals(value, "server", StringComparison.OrdinalIgnoreCase))
+        {
+            mode = InteractiveServer;
+            return true;
+        }
+
+        if (string.Equals(value, "wasm", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(value, "webassembly", StringComparison.OrdinalIgnoreCase))
+        {
+            mode = InteractiveWebAssembly;
+            return true;
+        }
+
+        return false;
+    }
+
+    private string GetDevRenderModeUrl(string? renderMode)
+    {
+        var path = $"{HttpContext.Request.PathBase}{HttpContext.Request.Path}";
+        var query = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var pair in HttpContext.Request.Query)
+        {
+            if (string.Equals(pair.Key, RenderModeOverrideQueryKey, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            query[pair.Key] = pair.Value.ToString();
+        }
+
+        if (!string.IsNullOrWhiteSpace(renderMode))
+        {
+            query[RenderModeOverrideQueryKey] = renderMode;
+        }
+
+        return Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(path, query);
+    }
+
+    private string? GetDevRenderModeOverride()
+    {
+        if (!HttpContext.Request.Query.TryGetValue(RenderModeOverrideQueryKey, out var raw))
+        {
+            return null;
+        }
+
+        var value = raw.ToString().Trim();
+        return string.IsNullOrWhiteSpace(value) ? null : value;
+    }
+
+    private string GetDevRenderModeLinkClass(string? renderMode)
+    {
+        var current = GetDevRenderModeOverride();
+        // Treat "auto" and no override as equivalent for the purposes of the UI.
+        if (renderMode is null && string.Equals(current, "auto", StringComparison.OrdinalIgnoreCase))
+        {
+            current = null;
+        }
+        var active = string.Equals(current, renderMode, StringComparison.OrdinalIgnoreCase)
+                     || (current is null && renderMode is null);
+        return active ? "dev-render-mode__link dev-render-mode__link--active" : "dev-render-mode__link";
+    }
 
     private bool IsAppAuthShell
     {

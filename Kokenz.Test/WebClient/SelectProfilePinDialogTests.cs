@@ -1,5 +1,5 @@
 using Bunit;
-using Kokenz.Shared.Profiles;
+using Kokenz.Shared.App.Profiles;
 using Kokenz.Shared.Results;
 using Kokenz.Web.Client.Components.Profiles;
 using Microsoft.AspNetCore.Components;

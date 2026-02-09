@@ -1,12 +1,9 @@
-using System;
-using System.Threading;
-using System.Threading.Tasks;
-using Kokenz.Shared.Offline;
+using Kokenz.Shared.App.Profiles.Handlers;
+using Kokenz.Shared.App.Profiles.Stores;
 using Kokenz.Shared.Offline.Handlers;
-using Kokenz.Shared.Profiles.Handlers;
 using Kokenz.Shared.Results;
 
-namespace Kokenz.Shared.Profiles;
+namespace Kokenz.Shared.App.Profiles;
 
 internal sealed class ClientProfileService : IProfileService, IDisposable
 {

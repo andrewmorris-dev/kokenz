@@ -1,4 +1,4 @@
-namespace Kokenz.Shared.Profiles;
+namespace Kokenz.Shared.App.Profiles;
 
 internal static class ProfileCommandTypes
 {

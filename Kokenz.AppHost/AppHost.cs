@@ -23,6 +23,7 @@ var stripeUseTestStub = builder.Configuration["Billing:Stripe:UseTestStub"];
 var stripeCliEnabled = builder.Configuration.GetValue("Billing:Stripe:EnableCli", true);
 var postmarkServerToken = builder.Configuration.GetValue<string>("Messaging:Postmark:ServerToken");
 var postmarkMessageStream = builder.Configuration.GetValue<string>("Messaging:Postmark:MessageStream");
+var emailDeliveryEnabled = builder.Configuration.GetValue<bool?>("Messaging:Email:DeliveryEnabled");
 var enableMaui = builder.Configuration.GetValue("AppHost:EnableMaui", false);
 var mauiTargets = ResolveMauiTargets(builder.Configuration);
 var useAndroidRunnerWorkaround = builder.Configuration.GetValue("AppHost:UseAndroidRunnerWorkaround", true);
@@ -169,6 +170,11 @@ if (!string.IsNullOrWhiteSpace(postmarkServerToken))
 if (!string.IsNullOrWhiteSpace(postmarkMessageStream))
 {
     kokenzWeb.WithEnvironment("Messaging__Postmark__MessageStream", postmarkMessageStream);
+}
+
+if (emailDeliveryEnabled is not null)
+{
+    kokenzWeb.WithEnvironment("Messaging__Email__DeliveryEnabled", emailDeliveryEnabled.Value ? "true" : "false");
 }
 
 if (!executionContext.IsPublishMode && stripeCliEnabled && !string.IsNullOrWhiteSpace(stripeSecretKey))

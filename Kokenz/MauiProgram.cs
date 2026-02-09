@@ -10,9 +10,10 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Maui.Storage;
 using Kokenz.Offline;
 using Kokenz.Shared.Offline;
-using Kokenz.Shared.Profiles;
 using Kokenz.Shared.Services;
 using Kokenz.Services;
+using Kokenz.Shared.App.Profiles;
+using Kokenz.Shared.App.Profiles.Stores;
 using Telerik.Blazor.Services;
 
 namespace Kokenz;

@@ -1103,6 +1103,9 @@ namespace Kokenz.Web.Modules.Gateway.Data.Migrations
                     b.Property<Guid>("CreatedBy")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("CreatedByProfileId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset>("CreatedOn")
                         .HasColumnType("timestamp with time zone");
 
@@ -1111,6 +1114,9 @@ namespace Kokenz.Web.Modules.Gateway.Data.Migrations
 
                     b.Property<DateTimeOffset?>("DeletedOn")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("HouseholdId")
+                        .HasColumnType("uuid");
 
                     b.Property<Guid?>("ImageAssetId")
                         .HasColumnType("uuid");
@@ -1138,6 +1144,8 @@ namespace Kokenz.Web.Modules.Gateway.Data.Migrations
                         .HasColumnType("bytea");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("HouseholdId");
 
                     b.ToTable("Goals", "planning");
                 });

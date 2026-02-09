@@ -6,10 +6,25 @@ using Microsoft.AspNetCore.Http;
 
 namespace Kokenz.Web.Modules.Gateway.App.Goals;
 
+/// <summary>
+/// Gateway (BFF) HTTP endpoint for creating goals with an optional image upload.
+/// </summary>
 internal sealed class CreateGoalWithImage
 {
+    /// <summary>
+    /// Registers the Gateway endpoint <c>POST /api/gateway/goals</c>.
+    /// </summary>
+    /// <remarks>
+    /// Accepts multipart form data:
+    /// - <c>name</c>: the goal name
+    /// - <c>image</c> (or <c>file</c>): optional image file
+    /// Returns a <see cref="Result{T}"/> envelope so the client contract remains stable across Interactive Auto (server vs WASM).
+    /// </remarks>
     public sealed class Endpoint : IEndpointRegistrar
     {
+        /// <summary>
+        /// Maps the gateway route used by first-party clients to create goals.
+        /// </summary>
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
         {
             endpoints.MapPost("/api/gateway/goals", async (HttpRequest request, IGoalService goalService, CancellationToken cancellationToken) =>

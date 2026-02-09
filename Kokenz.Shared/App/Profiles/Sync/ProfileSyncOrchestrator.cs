@@ -1,14 +1,10 @@
-using System;
-using System.Collections.Generic;
-using System.Net.Http;
 using System.Text.Json;
-using System.Threading;
-using System.Threading.Tasks;
+using Kokenz.Shared.App.Profiles.Gateway;
+using Kokenz.Shared.App.Profiles.Stores;
 using Kokenz.Shared.Offline;
-using Kokenz.Shared.Profiles.Gateway;
 using Microsoft.Extensions.Logging;
 
-namespace Kokenz.Shared.Profiles.Sync;
+namespace Kokenz.Shared.App.Profiles.Sync;
 
 internal sealed class ProfileSyncOrchestrator : IProfileSyncOrchestrator
 {

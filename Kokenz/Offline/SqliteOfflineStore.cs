@@ -3,8 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Kokenz.Shared.App.Profiles;
+using Kokenz.Shared.App.Profiles.Stores;
 using Kokenz.Shared.Offline;
-using Kokenz.Shared.Profiles;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kokenz.Offline;

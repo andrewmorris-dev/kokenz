@@ -101,3 +101,59 @@ header.sticky .disable-fixed .navbar-brand {
   border: 2px solid rgba(120, 72, 220, 0.25);
   box-shadow: 0 10px 24px rgba(20, 10, 40, 0.15);
 }
+
+/* Dev-only render-mode bar (rendered by Kokenz.Web/Components/App.razor). */
+.dev-render-mode {
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 999px;
+  background: rgba(12, 12, 12, 0.92);
+  color: #fff;
+  font: 12px/1.2 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+.dev-render-mode__label {
+  opacity: 0.8;
+}
+
+.dev-render-mode__link {
+  color: #fff;
+  text-decoration: none;
+  opacity: 0.7;
+}
+
+.dev-render-mode__link:hover {
+  opacity: 1;
+  text-decoration: underline;
+}
+
+.dev-render-mode__link--active {
+  opacity: 1;
+  text-decoration: underline;
+}
+
+.dev-render-mode__status {
+  opacity: 0.7;
+  margin-left: 8px;
+  white-space: nowrap;
+}
+
+@media (max-width: 991.98px) {
+  .dev-render-mode {
+    right: 12px;
+    left: 12px;
+    bottom: 54px;
+    justify-content: space-between;
+  }
+
+  .dev-render-mode__status {
+    display: none;
+  }
+}

@@ -44,7 +44,8 @@ public sealed class PlaywrightAppFixture : IAsyncLifetime
                     ["DevTunnels:KokenzWebTunnelId"] = string.Empty,
                     [StripeWebhookSecretConfigKey] = StripeWebhookSecretValue,
                     [StripeUseTestStubConfigKey] = StripeUseTestStubValue,
-                    [FamilyMonthlyPriceConfigKey] = FamilyMonthlyPriceValue
+                    [FamilyMonthlyPriceConfigKey] = FamilyMonthlyPriceValue,
+                    ["Messaging:Email:DeliveryEnabled"] = "false"
                 });
             });
 

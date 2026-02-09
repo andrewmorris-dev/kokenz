@@ -29,6 +29,8 @@ public sealed class SeederTests
 
         goal.ShouldNotBeNull();
         goal!.Id.ShouldNotBe(Guid.Empty);
+        goal.HouseholdId.ShouldNotBe(Guid.Empty);
+        goal.CreatedByProfileId.ShouldNotBe(Guid.Empty);
     }
 
     [Fact]
@@ -59,7 +61,7 @@ public sealed class SeederTests
                 return;
             }
 
-            db.Goals.Add(Goal.Create(SeedGoalName));
+            db.Goals.Add(Goal.Create(SeedGoalName, Guid.CreateVersion7(), Guid.CreateVersion7()));
             await db.SaveChangesAsync(cancellationToken);
         }
     }

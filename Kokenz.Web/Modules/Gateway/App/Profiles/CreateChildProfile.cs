@@ -1,5 +1,5 @@
+using Kokenz.Shared.App.Profiles;
 using Kokenz.Shared.Results;
-using Kokenz.Shared.Profiles;
 using Kokenz.Web.Platform.Core.Endpoints;
 using Kokenz.Web.Platform.Core.Identity;
 using SharedCreateChildProfile = Kokenz.Web.Shared.Auth.Profiles.CreateChildProfile;

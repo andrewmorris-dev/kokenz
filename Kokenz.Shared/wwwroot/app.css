@@ -21,8 +21,26 @@
     border-bottom: 1px solid #333;
 }
 
+.dev-console__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+}
+
 .dev-console__body {
     padding: 8px 10px;
+}
+
+.dev-console__meta-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 10px;
+    border-bottom: 1px solid #333;
+    font: 11px/1.2 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    opacity: 0.9;
+    gap: 8px;
 }
 
 .dev-console__item {
@@ -41,6 +59,9 @@
     right: 12px;
     bottom: 12px;
     z-index: 999999;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
     padding: 6px 10px;
     border-radius: 6px;
     border: none;
@@ -49,6 +70,24 @@
     font-size: 12px;
 }
 
+.dev-console__toggle-label {
+    font: 12px/1.2 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+.dev-console__badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: rgba(220, 38, 38, 0.92);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+}
+
 .dev-console__actions button {
-    margin-left: 6px;
+    margin-left: 0;
 }

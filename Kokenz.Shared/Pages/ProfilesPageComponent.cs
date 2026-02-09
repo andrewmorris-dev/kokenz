@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using Kokenz.Shared.Profiles;
+using Kokenz.Shared.App.Profiles;
 using Kokenz.Shared.Results;
 using Microsoft.AspNetCore.Components;
 

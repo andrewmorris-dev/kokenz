@@ -29,7 +29,7 @@ public sealed class OutboxTests
         using var scope = _fixture.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDb>();
 
-        var goal = Goal.Create(goalName);
+        var goal = Goal.Create(goalName, Guid.CreateVersion7(), Guid.CreateVersion7());
         db.Goals.Add(goal);
 
         await db.SaveChangesAsync();

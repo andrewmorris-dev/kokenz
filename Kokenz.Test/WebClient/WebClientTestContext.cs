@@ -1,6 +1,6 @@
 using System.Security.Claims;
 using Bunit;
-using Kokenz.Shared.Profiles;
+using Kokenz.Shared.App.Profiles;
 using Kokenz.Shared.Results;
 using Kokenz.Shared.Services;
 using Kokenz.Test.Helpers;

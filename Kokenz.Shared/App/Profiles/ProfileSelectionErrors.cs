@@ -1,4 +1,4 @@
-namespace Kokenz.Shared.Profiles;
+namespace Kokenz.Shared.App.Profiles;
 
 /// <summary>
 /// Shared error codes used by the gateway profile-selection redirect flow (query string -> UI message).

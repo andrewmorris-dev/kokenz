@@ -1,16 +1,10 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Net.Http;
-using System.Threading;
-using System.Threading.Tasks;
-using Kokenz.Shared.Offline;
+using Kokenz.Shared.App.Profiles.Gateway;
+using Kokenz.Shared.App.Profiles.Stores;
+using Kokenz.Shared.App.Profiles.Sync;
 using Kokenz.Shared.Offline.Handlers;
-using Kokenz.Shared.Profiles.Gateway;
-using Kokenz.Shared.Profiles.Sync;
 using Microsoft.Extensions.Logging;
 
-namespace Kokenz.Shared.Profiles.Handlers;
+namespace Kokenz.Shared.App.Profiles.Handlers;
 
 internal sealed class GetProfilesHandler : IClientHandler<GetProfilesQuery, ProfileListResult>
 {

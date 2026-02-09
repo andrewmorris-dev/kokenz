@@ -106,6 +106,7 @@ Add settings in `Kokenz.Web/appsettings.json` (or user secrets):
 ```json
 "Messaging": {
   "Email": {
+    "DeliveryEnabled": true,
     "FromEmailAddress": "",
     "FromName": "",
     "ReplyToEmailAddress": "",
@@ -127,6 +128,10 @@ Add settings in `Kokenz.Web/appsettings.json` (or user secrets):
 ```
 
 AppHost will pass Postmark settings into the web app when configured.
+
+In Development, set `Messaging:Email:DeliveryEnabled=false` to prevent sending externally (for example, when running
+the automated test suite). When disabled, Kokenz uses the stub sender and still records messages as "submitted"
+without contacting Postmark.
 
 ## Adding a new email template
 
