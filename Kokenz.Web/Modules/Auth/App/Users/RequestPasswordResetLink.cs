@@ -9,8 +9,17 @@ using Microsoft.AspNetCore.WebUtilities;
 
 namespace Kokenz.Web.Modules.Auth.App.Users;
 
+/// <summary>
+/// Auth module use case for requesting a password reset link by email.
+/// </summary>
+/// <remarks>
+/// Returns a generic response even when the email does not exist or is not confirmed to prevent account enumeration.
+/// </remarks>
 internal class RequestPasswordResetLink : Kokenz.Web.Shared.Auth.Users.RequestPasswordResetLink
 {
+    /// <summary>
+    /// Generates a password reset token and enqueues an outbox email notification when applicable.
+    /// </summary>
     internal sealed class Handler(
         UserManager<AppUser> userManager,
         IModuleDb db,
@@ -18,6 +27,12 @@ internal class RequestPasswordResetLink : Kokenz.Web.Shared.Auth.Users.RequestPa
         IHandlerContextAccessor contextAccessor)
         : IHandler<Request, Response>
     {
+        /// <summary>
+        /// Creates a password reset URL and enqueues a <c>PasswordResetLinkRequested</c> outbox event when the user exists and has a confirmed email.
+        /// </summary>
+        /// <param name="request">The request containing the email and base URL.</param>
+        /// <param name="cancellationToken">Token used to cancel the operation.</param>
+        /// <returns>An empty response regardless of whether a matching account exists.</returns>
         public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var normalizedEmail = request.Email.Trim();
@@ -59,6 +74,9 @@ internal class RequestPasswordResetLink : Kokenz.Web.Shared.Auth.Users.RequestPa
         }
     }
 
+    /// <summary>
+    /// Validates a <see cref="Request"/> prior to handler execution.
+    /// </summary>
     internal sealed class Validator : AbstractValidator<Request>
     {
         public Validator()

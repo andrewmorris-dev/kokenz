@@ -5,8 +5,14 @@ using SharedPurchaseCompleted = Kokenz.Web.Shared.Billing.Purchases.Events.Purch
 
 namespace Kokenz.Web.Modules.Billing.App.Purchases.Events;
 
+/// <summary>
+/// Publishes an outbox integration event when a one-time purchase completes.
+/// </summary>
 public sealed class PurchaseCompleted(IOutboxQueue outbox) : IEventHandler<DomainPurchaseCompleted>
 {
+    /// <summary>
+    /// Enqueues the corresponding shared integration event for downstream processing.
+    /// </summary>
     public Task Handle(DomainPurchaseCompleted domainEvent, CancellationToken cancellationToken)
     {
         var integrationEvent = new SharedPurchaseCompleted(

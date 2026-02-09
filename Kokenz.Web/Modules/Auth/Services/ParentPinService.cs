@@ -5,18 +5,41 @@ using Microsoft.AspNetCore.Identity;
 
 namespace Kokenz.Web.Modules.Auth.Services;
 
+/// <summary>
+/// Outcome of verifying a parent PIN for a parent profile.
+/// </summary>
 public enum ParentPinVerificationStatus
 {
+    /// <summary>
+    /// PIN verification succeeded.
+    /// </summary>
     Success,
+    /// <summary>
+    /// The parent profile has not set a PIN yet.
+    /// </summary>
     NotSet,
+    /// <summary>
+    /// Verification is locked out due to too many failed attempts.
+    /// </summary>
     LockedOut,
+    /// <summary>
+    /// The provided PIN is invalid.
+    /// </summary>
     Invalid
 }
 
+/// <summary>
+/// Result of a parent PIN verification attempt.
+/// </summary>
+/// <param name="Status">The verification status.</param>
+/// <param name="LockedUntil">When the lockout ends (UTC) when <see cref="ParentPinVerificationStatus.LockedOut"/>.</param>
 public sealed record ParentPinVerificationResult(
     ParentPinVerificationStatus Status,
     DateTimeOffset? LockedUntil = null);
 
+/// <summary>
+/// Verifies and sets parent profile PINs, including lockout behavior and audit logging.
+/// </summary>
 public sealed class ParentPinService(
     AuthOptions.ParentPinOptions options,
     IPasswordHasher<Profile> hasher,
@@ -24,6 +47,9 @@ public sealed class ParentPinService(
     ILogger<ParentPinService> logger,
     IHandlerContextAccessor contextAccessor)
 {
+    /// <summary>
+    /// Verifies the provided PIN against the stored hash, applying lockout rules on failure.
+    /// </summary>
     public async Task<ParentPinVerificationResult> VerifyAsync(Profile profile, string pin, CancellationToken cancellationToken)
     {
         EnsureParentProfile(profile);
@@ -78,6 +104,9 @@ public sealed class ParentPinService(
         return new ParentPinVerificationResult(ParentPinVerificationStatus.Invalid);
     }
 
+    /// <summary>
+    /// Sets (or replaces) the stored PIN hash for the profile and records the change timestamp.
+    /// </summary>
     public async Task SetPinAsync(Profile profile, string pin, CancellationToken cancellationToken)
     {
         EnsureParentProfile(profile);

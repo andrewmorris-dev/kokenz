@@ -33,10 +33,9 @@ public static class E2EWaiters
         ArgumentNullException.ThrowIfNull(page);
 
         var waitTimeout = timeout ?? TimeSpan.FromSeconds(60);
-        // The E2E-ready beacon is rendered via an interactive server island (no prerender), so it can
-        // take longer than a few seconds to appear on cold starts. Keep a fallback for non-interactive
-        // pages, but wait long enough to make UI interactions reliable.
-        var beaconTimeout = TimeSpan.FromSeconds(Math.Min(20, waitTimeout.TotalSeconds));
+        // The E2E-ready beacon may only flip to ready after hydration (especially in InteractiveAuto
+        // when WASM is selected). Wait up to the caller's timeout to avoid flaky interactions under load.
+        var beaconTimeout = waitTimeout;
         IElementHandle? element = null;
 
         try

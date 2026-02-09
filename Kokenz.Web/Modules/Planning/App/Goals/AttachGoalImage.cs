@@ -60,6 +60,9 @@ internal class AttachGoalImage : Kokenz.Web.Shared.Planning.Goals.AttachGoalImag
     /// <summary>
     /// Attaches an image to an existing goal and persists the change.
     /// </summary>
+    /// <remarks>
+    /// The target goal is resolved within the active household context.
+    /// </remarks>
     internal sealed class Handler(PlanningDb db, IHandlerContextAccessor accessor) : HandlerBase(accessor), IHandler<Command, Response>
     {
         /// <summary>
@@ -69,6 +72,7 @@ internal class AttachGoalImage : Kokenz.Web.Shared.Planning.Goals.AttachGoalImag
         /// <param name="cancellationToken">Token used to cancel the operation.</param>
         /// <returns>The response identifying the goal and the attached media asset.</returns>
         /// <exception cref="ArgumentException">Thrown when the goal cannot be found.</exception>
+        /// <exception cref="InvalidOperationException">Thrown when required household context is not available.</exception>
         public async Task<Response> Execute(Command request, CancellationToken cancellationToken)
         {
             var householdId = RequireHouseholdId();

@@ -8,8 +8,19 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kokenz.Web.Modules.Billing.App.Plans;
 
+/// <summary>
+/// Returns plans along with their currently active prices and promotions.
+/// </summary>
+/// <remarks>
+/// Used by UI and checkout flows to render purchasable options. Results can be filtered by an optional channel
+/// (for example web vs mobile). Prices and promotions are filtered to those that are currently in effect based on
+/// their start/end windows.
+/// </remarks>
 internal class GetPlans : Kokenz.Web.Shared.Billing.Plans.GetPlans
 {
+    /// <summary>
+    /// API endpoint for listing plans.
+    /// </summary>
     public sealed class Endpoint : IEndpointRegistrar
     {
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -32,9 +43,19 @@ internal class GetPlans : Kokenz.Web.Shared.Billing.Plans.GetPlans
         }
     }
 
+    /// <summary>
+    /// Handler that builds plan summaries including active, provider-ready prices and promotions.
+    /// </summary>
     internal sealed class Handler(IModuleDbReadOnly db, IHandlerContextAccessor accessor)
         : HandlerBase(accessor), IHandler<Request, Response>
     {
+        /// <summary>
+        /// Loads plans, then hydrates each plan with its active prices and promotions for the requested channel.
+        /// </summary>
+        /// <remarks>
+        /// Provider-linked prices must be "complete" to be returned: non-provider prices are always included, and
+        /// provider prices require provider identifiers (and for Stripe, both product and price ids).
+        /// </remarks>
         public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var channel = ParseChannel(request.Channel);

@@ -5,8 +5,14 @@ using SharedPlanPriceProviderLinked = Kokenz.Web.Shared.Billing.Prices.Events.Pl
 
 namespace Kokenz.Web.Modules.Billing.App.Prices.Events;
 
+/// <summary>
+/// Publishes an outbox integration event when provider identifiers are linked to a plan price.
+/// </summary>
 public sealed class PlanPriceProviderLinked(IOutboxQueue outbox) : IEventHandler<DomainPlanPriceProviderLinked>
 {
+    /// <summary>
+    /// Enqueues the corresponding shared integration event for downstream processing.
+    /// </summary>
     public Task Handle(DomainPlanPriceProviderLinked domainEvent, CancellationToken cancellationToken)
     {
         var integrationEvent = new SharedPlanPriceProviderLinked(

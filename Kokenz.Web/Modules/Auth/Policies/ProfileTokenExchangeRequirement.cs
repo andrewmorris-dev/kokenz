@@ -6,11 +6,21 @@ using Microsoft.Extensions.Options;
 
 namespace Kokenz.Web.Modules.Auth.Policies;
 
+/// <summary>
+/// Authorization requirement for exchanging a selected profile into an API token.
+/// </summary>
 public sealed class ProfileTokenExchangeRequirement : IAuthorizationRequirement;
 
+/// <summary>
+/// Evaluates <see cref="ProfileTokenExchangeRequirement"/> by allowing either cookie-authenticated users or
+/// requests from the configured first-party application client.
+/// </summary>
 public sealed class ProfileTokenExchangeAuthorizationHandler(IOptions<AuthOptions> options)
     : AuthorizationHandler<ProfileTokenExchangeRequirement>
 {
+    /// <summary>
+    /// Succeeds when the user is cookie authenticated, or when the access token contains the expected scope and client id.
+    /// </summary>
     protected override Task HandleRequirementAsync(
         AuthorizationHandlerContext context,
         ProfileTokenExchangeRequirement requirement)

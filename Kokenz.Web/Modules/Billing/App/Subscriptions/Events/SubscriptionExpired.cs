@@ -5,8 +5,14 @@ using SharedSubscriptionExpired = Kokenz.Web.Shared.Billing.Subscriptions.Events
 
 namespace Kokenz.Web.Modules.Billing.App.Subscriptions.Events;
 
+/// <summary>
+/// Publishes an outbox integration event when a subscription expires.
+/// </summary>
 public sealed class SubscriptionExpired(IOutboxQueue outbox) : IEventHandler<DomainSubscriptionExpired>
 {
+    /// <summary>
+    /// Enqueues the corresponding shared integration event for downstream processing.
+    /// </summary>
     public Task Handle(DomainSubscriptionExpired domainEvent, CancellationToken cancellationToken)
     {
         var integrationEvent = new SharedSubscriptionExpired(

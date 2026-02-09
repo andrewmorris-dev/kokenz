@@ -10,6 +10,13 @@ using SharedPlanPriceActivated = Kokenz.Web.Shared.Billing.Prices.Events.PlanPri
 
 namespace Kokenz.Web.Modules.Billing.App.Prices.Integrations;
 
+/// <summary>
+/// Stripe integration handler that activates the corresponding Stripe price when a local plan price is activated.
+/// </summary>
+/// <remarks>
+/// This handler is gated by <see cref="StripeWebhookOptions.SyncPriceActiveState"/> and only applies to Stripe/web
+/// prices that already have a provider price id stored locally.
+/// </remarks>
 public sealed class StripePlanPriceActivatedHandler(
     IModuleDb db,
     StripeCatalogService catalog,
@@ -18,6 +25,9 @@ public sealed class StripePlanPriceActivatedHandler(
 {
     private readonly StripeWebhookOptions _options = optionsAccessor?.Value ?? new StripeWebhookOptions();
 
+    /// <summary>
+    /// Sets the remote Stripe price to active when configuration allows it.
+    /// </summary>
     public async Task Handle(SharedPlanPriceActivated @event, CancellationToken cancellationToken)
     {
         var price = await db.PlanPrices

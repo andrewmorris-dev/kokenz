@@ -1,5 +1,7 @@
 const DB_NAME = "kokenz.offline";
-const DB_VERSION = 1;
+// JS interop uses camelCase property names by default (System.Text.Json),
+// so IndexedDB key paths must match the JS object shape (e.g. `id`, not `Id`).
+const DB_VERSION = 2;
 const PROFILE_STORE = "profiles";
 const ACTIVE_STORE = "activeProfile";
 const COMMAND_STORE = "commands";
@@ -14,20 +16,35 @@ function openDb() {
     dbPromise = new Promise((resolve, reject) => {
         const request = indexedDB.open(DB_NAME, DB_VERSION);
 
-        request.onupgradeneeded = () => {
+        request.onupgradeneeded = (event) => {
             const db = request.result;
+            const oldVersion = event?.oldVersion ?? 0;
+
+            if (oldVersion < 2) {
+                // v1 schema used PascalCase key paths (Id/Status/CreatedOn) which don't match
+                // the JS objects we receive from .NET (camelCase). Recreate the stores.
+                if (db.objectStoreNames.contains(PROFILE_STORE)) {
+                    db.deleteObjectStore(PROFILE_STORE);
+                }
+
+                if (db.objectStoreNames.contains(COMMAND_STORE)) {
+                    db.deleteObjectStore(COMMAND_STORE);
+                }
+            }
+
             if (!db.objectStoreNames.contains(PROFILE_STORE)) {
-                db.createObjectStore(PROFILE_STORE, { keyPath: "Id" });
+                db.createObjectStore(PROFILE_STORE, { keyPath: "id" });
             }
 
             if (!db.objectStoreNames.contains(ACTIVE_STORE)) {
+                // Active profile is written/read entirely in JS, so PascalCase is OK here.
                 db.createObjectStore(ACTIVE_STORE, { keyPath: "Key" });
             }
 
             if (!db.objectStoreNames.contains(COMMAND_STORE)) {
-                const store = db.createObjectStore(COMMAND_STORE, { keyPath: "Id" });
-                store.createIndex("Status", "Status", { unique: false });
-                store.createIndex("CreatedOn", "CreatedOn", { unique: false });
+                const store = db.createObjectStore(COMMAND_STORE, { keyPath: "id" });
+                store.createIndex("status", "status", { unique: false });
+                store.createIndex("createdOn", "createdOn", { unique: false });
             }
         };
 
@@ -123,7 +140,7 @@ export async function getPendingCommands(maxCount) {
     const db = await openDb();
     const transaction = db.transaction(COMMAND_STORE, "readonly");
     const store = transaction.objectStore(COMMAND_STORE);
-    const index = store.index("Status");
+    const index = store.index("status");
     const request = index.getAll(IDBKeyRange.only(0), maxCount);
     const result = await new Promise((resolve, reject) => {
         request.onsuccess = () => resolve(request.result || []);

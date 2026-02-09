@@ -5,8 +5,14 @@ using SharedPromotionActivated = Kokenz.Web.Shared.Billing.Promotions.Events.Pro
 
 namespace Kokenz.Web.Modules.Billing.App.Promotions.Events;
 
+/// <summary>
+/// Publishes an outbox integration event when a promotion is activated.
+/// </summary>
 public sealed class PromotionActivated(IOutboxQueue outbox) : IEventHandler<DomainPromotionActivated>
 {
+    /// <summary>
+    /// Enqueues the corresponding shared integration event for downstream processing.
+    /// </summary>
     public Task Handle(DomainPromotionActivated domainEvent, CancellationToken cancellationToken)
     {
         var integrationEvent = new SharedPromotionActivated(

@@ -3,8 +3,21 @@ using Microsoft.AspNetCore.Http;
 
 namespace Kokenz.Web.Modules.Auth.App.Problems;
 
+/// <summary>
+/// Maps Auth module exceptions to HTTP problem descriptors for module API responses.
+/// </summary>
+/// <remarks>
+/// Used by the module API exception middleware to produce RFC7807 <c>ProblemDetails</c> and by the Gateway to translate
+/// in-process exceptions into result problems.
+/// </remarks>
 internal sealed class AuthExceptionProblemMapper : IExceptionProblemMapper
 {
+    /// <summary>
+    /// Attempts to map the supplied exception into a <see cref="ProblemDescriptor"/>.
+    /// </summary>
+    /// <param name="exception">The exception to map.</param>
+    /// <param name="problem">The mapped problem descriptor when successful.</param>
+    /// <returns><c>true</c> when a mapping was found; otherwise <c>false</c>.</returns>
     public bool TryMap(Exception exception, out ProblemDescriptor problem)
     {
         switch (exception)
@@ -142,4 +155,3 @@ internal sealed class AuthExceptionProblemMapper : IExceptionProblemMapper
             ["identifier"] = identifier
         };
 }
-

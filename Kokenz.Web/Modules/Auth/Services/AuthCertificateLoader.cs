@@ -3,8 +3,18 @@ using Kokenz.Web.Modules.Auth.Options;
 
 namespace Kokenz.Web.Modules.Auth.Services;
 
+/// <summary>
+/// Loads X.509 certificates from Auth module configuration.
+/// </summary>
+/// <remarks>
+/// Certificates are stored as base64-encoded PKCS#12 (PFX) blobs in configuration and loaded using an ephemeral key
+/// set to avoid persisting private keys to disk.
+/// </remarks>
 public static class AuthCertificateLoader
 {
+    /// <summary>
+    /// Loads the data protection certificate when configured; otherwise returns <c>null</c>.
+    /// </summary>
     public static X509Certificate2? LoadOptional(AuthOptions.DataProtectionOptions options)
     {
         if (string.IsNullOrWhiteSpace(options.CertificateBase64))
@@ -20,6 +30,9 @@ public static class AuthCertificateLoader
         return LoadOrThrow(options);
     }
 
+    /// <summary>
+    /// Loads the data protection certificate and throws when required configuration is missing or invalid.
+    /// </summary>
     public static X509Certificate2 LoadOrThrow(AuthOptions.DataProtectionOptions options)
     {
         if (string.IsNullOrWhiteSpace(options.CertificateBase64))
@@ -43,6 +56,9 @@ public static class AuthCertificateLoader
         }
     }
 
+    /// <summary>
+    /// Loads the signing certificate when configured; otherwise returns the provided fallback certificate.
+    /// </summary>
     public static X509Certificate2 LoadSigningOrFallback(
         AuthOptions.SigningCredentialOptions options,
         X509Certificate2 fallback)

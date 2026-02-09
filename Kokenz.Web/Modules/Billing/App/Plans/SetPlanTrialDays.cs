@@ -10,8 +10,18 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kokenz.Web.Modules.Billing.App.Plans;
 
+/// <summary>
+/// Updates the number of trial days for a plan.
+/// </summary>
+/// <remarks>
+/// This is an admin-only operation. Trial days are only supported for subscription plans; one-time plans must have
+/// a trial duration of zero.
+/// </remarks>
 internal class SetPlanTrialDays : Kokenz.Web.Shared.Billing.Plans.SetPlanTrialDays
 {
+    /// <summary>
+    /// API endpoint for setting plan trial days.
+    /// </summary>
     public sealed class Endpoint : IEndpointRegistrar
     {
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -34,9 +44,15 @@ internal class SetPlanTrialDays : Kokenz.Web.Shared.Billing.Plans.SetPlanTrialDa
         }
     }
 
+    /// <summary>
+    /// Handler that validates the plan type and persists the trial-days change.
+    /// </summary>
     internal sealed class Handler(IModuleDb db, IHandlerContextAccessor accessor)
         : HandlerBase(accessor), IHandler<Request, Response>
     {
+        /// <summary>
+        /// Applies the requested trial-days value and saves it.
+        /// </summary>
         public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var plan = await db.Plans
@@ -60,6 +76,9 @@ internal class SetPlanTrialDays : Kokenz.Web.Shared.Billing.Plans.SetPlanTrialDa
         }
     }
 
+    /// <summary>
+    /// Validates inputs for setting plan trial days.
+    /// </summary>
     internal sealed class Validator : AbstractValidator<Request>
     {
         public Validator()

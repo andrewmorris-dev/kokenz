@@ -5,8 +5,14 @@ using SharedPlanPriceDeactivated = Kokenz.Web.Shared.Billing.Prices.Events.PlanP
 
 namespace Kokenz.Web.Modules.Billing.App.Prices.Events;
 
+/// <summary>
+/// Publishes an outbox integration event when a plan price is deactivated.
+/// </summary>
 public sealed class PlanPriceDeactivated(IOutboxQueue outbox) : IEventHandler<DomainPlanPriceDeactivated>
 {
+    /// <summary>
+    /// Enqueues the corresponding shared integration event for downstream processing.
+    /// </summary>
     public Task Handle(DomainPlanPriceDeactivated domainEvent, CancellationToken cancellationToken)
     {
         var integrationEvent = new SharedPlanPriceDeactivated(

@@ -5,10 +5,19 @@ using Kokenz.Shared.Results;
 
 namespace Kokenz.Shared.App.Goals;
 
+/// <summary>
+/// HTTP transport implementation of <see cref="IGoalService"/>.
+/// </summary>
+/// <remarks>
+/// This implementation calls the Gateway BFF endpoints and expects <see cref="Result{T}"/> envelope responses.
+/// </remarks>
 internal sealed class HttpGoalService(HttpClient httpClient) : IGoalService
 {
     private const string GoalsEndpoint = "/api/gateway/goals";
 
+    /// <summary>
+    /// Creates a goal by posting multipart form data to the Gateway endpoint.
+    /// </summary>
     public async Task<Result<GoalCreateResponse>> Create(
         string name,
         GoalImageUpload? image,
@@ -19,6 +28,7 @@ internal sealed class HttpGoalService(HttpClient httpClient) : IGoalService
 
         if (image is not null)
         {
+            // Why: the content stream may have been read by prior validation and must be rewound for HTTP upload.
             if (image.Content.CanSeek)
             {
                 image.Content.Position = 0;
@@ -53,6 +63,9 @@ internal sealed class HttpGoalService(HttpClient httpClient) : IGoalService
         return Result<GoalCreateResponse>.Failure(problem);
     }
 
+    /// <summary>
+    /// Loads goals by calling the Gateway endpoint.
+    /// </summary>
     public async Task<Result<GoalsPageModel>> Get(CancellationToken cancellationToken = default)
     {
         using var response = await httpClient.GetAsync(GoalsEndpoint, cancellationToken);
@@ -75,4 +88,3 @@ internal sealed class HttpGoalService(HttpClient httpClient) : IGoalService
         return Result<GoalsPageModel>.Failure(problem);
     }
 }
-

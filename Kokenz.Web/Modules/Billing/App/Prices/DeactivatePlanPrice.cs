@@ -9,8 +9,18 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kokenz.Web.Modules.Billing.App.Prices;
 
+/// <summary>
+/// Deactivates a plan price so it is no longer offered for purchase.
+/// </summary>
+/// <remarks>
+/// This is an admin-only operation. Deactivating a provider-backed price can trigger downstream integrations
+/// (for example syncing the provider catalog active state).
+/// </remarks>
 internal class DeactivatePlanPrice : Kokenz.Web.Shared.Billing.Prices.DeactivatePlanPrice
 {
+    /// <summary>
+    /// API endpoint for deactivating a plan price.
+    /// </summary>
     public sealed class Endpoint : IEndpointRegistrar
     {
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -29,9 +39,15 @@ internal class DeactivatePlanPrice : Kokenz.Web.Shared.Billing.Prices.Deactivate
         }
     }
 
+    /// <summary>
+    /// Handler that deactivates the plan price and records the operator for auditing.
+    /// </summary>
     internal sealed class Handler(IModuleDb db, IHandlerContextAccessor accessor)
         : HandlerBase(accessor), IHandler<Request, Response>
     {
+        /// <summary>
+        /// Deactivates the plan price and persists the change.
+        /// </summary>
         public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var price = await db.PlanPrices
@@ -63,6 +79,9 @@ internal class DeactivatePlanPrice : Kokenz.Web.Shared.Billing.Prices.Deactivate
         }
     }
 
+    /// <summary>
+    /// Validates inputs for deactivating a plan price.
+    /// </summary>
     internal sealed class Validator : AbstractValidator<Request>
     {
         public Validator()

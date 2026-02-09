@@ -11,8 +11,18 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kokenz.Web.Modules.Billing.App.Plans;
 
+/// <summary>
+/// Creates a billing plan (subscription or one-time) and optionally marks it as the default plan.
+/// </summary>
+/// <remarks>
+/// This is an admin-only use case. The plan <c>Key</c> is treated as a stable identifier and is validated for
+/// uniqueness even across soft-deleted plans (query filters are ignored for the uniqueness check).
+/// </remarks>
 internal class CreatePlan : Kokenz.Web.Shared.Billing.Plans.CreatePlan
 {
+    /// <summary>
+    /// API endpoint for creating a plan.
+    /// </summary>
     public sealed class Endpoint : IEndpointRegistrar
     {
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -28,9 +38,19 @@ internal class CreatePlan : Kokenz.Web.Shared.Billing.Plans.CreatePlan
         }
     }
 
+    /// <summary>
+    /// Handler that persists a new <see cref="Plan"/> and records any default-plan changes.
+    /// </summary>
     internal sealed class Handler(IModuleDb db, IHandlerContextAccessor accessor)
         : HandlerBase(accessor), IHandler<Request, Response>
     {
+        /// <summary>
+        /// Creates and saves the plan.
+        /// </summary>
+        /// <remarks>
+        /// If <see cref="Request.IsDefault"/> is set, any existing default plan is cleared and a
+        /// <see cref="DefaultPlanChanged"/> domain event is raised for integration.
+        /// </remarks>
         public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var planType = ParsePlanType(request.Type);
@@ -76,6 +96,9 @@ internal class CreatePlan : Kokenz.Web.Shared.Billing.Plans.CreatePlan
         }
     }
 
+    /// <summary>
+    /// Validates inputs for plan creation.
+    /// </summary>
     internal sealed class Validator : AbstractValidator<Request>
     {
         public Validator()

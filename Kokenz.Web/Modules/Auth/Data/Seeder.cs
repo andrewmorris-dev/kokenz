@@ -6,6 +6,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kokenz.Web.Modules.Auth.Data;
 
+/// <summary>
+/// Seeds a development Auth dataset (user, household, profile, and access state).
+/// </summary>
+/// <remarks>
+/// This seeder is typically enabled only in development environments to simplify local testing.
+/// </remarks>
 public sealed class Seeder : KokenzDbSeeder<Seeder, IModuleDb>
 {
     public const string SeedEmail = "dev@kokenz.local";
@@ -18,6 +24,9 @@ public sealed class Seeder : KokenzDbSeeder<Seeder, IModuleDb>
     protected override Task ApplyViews(IModuleDb db, IServiceProvider serviceProvider, CancellationToken cancellationToken)
         => Task.CompletedTask;
 
+    /// <summary>
+    /// Ensures a seed user exists and has an active account access record, then creates a default household and parent profile.
+    /// </summary>
     protected override async Task SeedData(IModuleDb db, IServiceProvider serviceProvider, CancellationToken cancellationToken)
     {
         var userManager = serviceProvider.GetRequiredService<UserManager<AppUser>>();

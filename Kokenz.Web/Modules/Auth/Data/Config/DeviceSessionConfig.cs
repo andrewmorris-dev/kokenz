@@ -5,6 +5,9 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Kokenz.Web.Modules.Auth.Data.Config;
 
+/// <summary>
+/// EF Core configuration for the <see cref="DeviceSession"/> entity.
+/// </summary>
 public sealed class DeviceSessionConfig() : EntityConfig<DeviceSession>(nameof(IModuleDb.DeviceSessions), IModuleDb.SchemaName)
 {
     public override void Configure(EntityTypeBuilder<DeviceSession> builder)

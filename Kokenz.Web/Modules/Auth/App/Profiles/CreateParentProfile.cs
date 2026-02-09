@@ -13,10 +13,26 @@ using Microsoft.Extensions.Logging;
 
 namespace Kokenz.Web.Modules.Auth.App.Profiles;
 
+/// <summary>
+/// Auth module use case for creating a parent profile for the current user.
+/// </summary>
+/// <remarks>
+/// Creates the household (if missing) and ensures the user is a household member before creating the parent profile.
+/// </remarks>
 internal class CreateParentProfile : Kokenz.Web.Shared.Auth.Profiles.CreateParentProfile
 {
+    /// <summary>
+    /// Registers the Auth module HTTP endpoint for creating parent profiles.
+    /// </summary>
     public sealed class Endpoint : IEndpointRegistrar
     {
+        /// <summary>
+        /// Maps <c>POST /api/auth/profiles/parent</c>.
+        /// </summary>
+        /// <remarks>
+        /// This is a module API endpoint (not the Gateway BFF). Failures are mapped to RFC7807 <c>ProblemDetails</c>.
+        /// Returns <c>201 Created</c> when a new profile is created, otherwise <c>200 OK</c> when an existing profile is reused.
+        /// </remarks>
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
         {
             endpoints.MapPost("/api/auth/profiles/parent", async (HandlerInvoker handler, Request request, CancellationToken cancellationToken) =>
@@ -32,6 +48,13 @@ internal class CreateParentProfile : Kokenz.Web.Shared.Auth.Profiles.CreateParen
         }
     }
 
+    /// <summary>
+    /// Creates a parent profile and persists it to the Auth module database.
+    /// </summary>
+    /// <remarks>
+    /// Also attempts to record an onboarding milestone and enqueue an outbox event; failures in that secondary step are logged and
+    /// do not fail the profile creation.
+    /// </remarks>
     internal sealed class Handler(
         IModuleDb db,
         UserManager<AppUser> userManager,
@@ -40,6 +63,13 @@ internal class CreateParentProfile : Kokenz.Web.Shared.Auth.Profiles.CreateParen
         IHandlerContextAccessor accessor)
         : HandlerBase(accessor), IHandler<Request, Response>
     {
+        /// <summary>
+        /// Creates a parent profile for the authenticated user when one does not already exist with the same display name.
+        /// </summary>
+        /// <param name="request">The create request.</param>
+        /// <param name="cancellationToken">Token used to cancel the operation.</param>
+        /// <returns>The parent profile id and whether it was newly created.</returns>
+        /// <exception cref="InvalidOperationException">Thrown when the authenticated user cannot be resolved.</exception>
         public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var userId = RequireUserId();
@@ -157,6 +187,9 @@ internal class CreateParentProfile : Kokenz.Web.Shared.Auth.Profiles.CreateParen
         }
     }
 
+    /// <summary>
+    /// Validates a <see cref="Request"/> prior to handler execution.
+    /// </summary>
     internal sealed class Validator : AbstractValidator<Request>
     {
         public Validator()

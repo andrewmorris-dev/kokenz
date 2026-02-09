@@ -7,13 +7,25 @@ using Stripe.Checkout;
 
 namespace Kokenz.Web.Modules.Billing.App.Checkout;
 
+/// <summary>
+/// Billing module use case for retrieving a checkout session from the payment provider (Stripe).
+/// </summary>
 internal class GetCheckoutSession : Kokenz.Web.Shared.Billing.Checkout.GetCheckoutSession
 {
+    /// <summary>
+    /// Fetches checkout session details from the provider.
+    /// </summary>
     internal sealed class Handler(
         IStripeCheckoutClient stripeClient,
         IHandlerContextAccessor accessor)
         : HandlerBase(accessor), IHandler<Request, Response>
     {
+        /// <summary>
+        /// Retrieves checkout session details by provider session id.
+        /// </summary>
+        /// <param name="request">The session lookup request.</param>
+        /// <param name="cancellationToken">Token used to cancel the operation.</param>
+        /// <returns>The provider session details.</returns>
         public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             Session session;
@@ -55,6 +67,9 @@ internal class GetCheckoutSession : Kokenz.Web.Shared.Billing.Checkout.GetChecko
         }
     }
 
+    /// <summary>
+    /// Validates a <see cref="Request"/> prior to handler execution.
+    /// </summary>
     internal sealed class Validator : AbstractValidator<Request>
     {
         public Validator()

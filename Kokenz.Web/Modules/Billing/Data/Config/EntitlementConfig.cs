@@ -5,6 +5,9 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Kokenz.Web.Modules.Billing.Data.Config;
 
+/// <summary>
+/// EF Core configuration for the <see cref="Entitlement"/> entity.
+/// </summary>
 public sealed class EntitlementConfig() : EntityConfig<Entitlement>(nameof(IModuleDb.Entitlements), IModuleDb.SchemaName)
 {
     public override void Configure(EntityTypeBuilder<Entitlement> builder)

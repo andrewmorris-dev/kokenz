@@ -5,8 +5,14 @@ using SharedSubscriptionPlanChanged = Kokenz.Web.Shared.Billing.Subscriptions.Ev
 
 namespace Kokenz.Web.Modules.Billing.App.Subscriptions.Events;
 
+/// <summary>
+/// Publishes an outbox integration event when a subscription changes from one plan to another.
+/// </summary>
 public sealed class SubscriptionPlanChanged(IOutboxQueue outbox) : IEventHandler<DomainSubscriptionPlanChanged>
 {
+    /// <summary>
+    /// Enqueues the corresponding shared integration event for downstream processing.
+    /// </summary>
     public Task Handle(DomainSubscriptionPlanChanged domainEvent, CancellationToken cancellationToken)
     {
         var integrationEvent = new SharedSubscriptionPlanChanged(

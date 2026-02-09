@@ -3,8 +3,18 @@ using Microsoft.AspNetCore.Http;
 
 namespace Kokenz.Web.Modules.Billing.App.Problems;
 
+/// <summary>
+/// Maps billing module exceptions to API problem descriptors.
+/// </summary>
+/// <remarks>
+/// This mapper centralizes how billing use cases translate domain/application failures into stable HTTP status
+/// codes and error codes for clients.
+/// </remarks>
 internal sealed class BillingExceptionProblemMapper : IExceptionProblemMapper
 {
+    /// <summary>
+    /// Attempts to map a thrown exception into a <see cref="ProblemDescriptor"/>.
+    /// </summary>
     public bool TryMap(Exception exception, out ProblemDescriptor problem)
     {
         switch (exception)
@@ -209,4 +219,3 @@ internal sealed class BillingExceptionProblemMapper : IExceptionProblemMapper
             ["identifier"] = identifier
         };
 }
-

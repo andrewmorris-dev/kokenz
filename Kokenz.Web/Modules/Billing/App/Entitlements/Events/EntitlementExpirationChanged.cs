@@ -5,8 +5,14 @@ using SharedEntitlementExpirationChanged = Kokenz.Web.Shared.Billing.Entitlement
 
 namespace Kokenz.Web.Modules.Billing.App.Entitlements.Events;
 
+/// <summary>
+/// Publishes an outbox integration event when an entitlement's expiration date changes.
+/// </summary>
 public sealed class EntitlementExpirationChanged(IOutboxQueue outbox) : IEventHandler<DomainEntitlementExpirationChanged>
 {
+    /// <summary>
+    /// Enqueues the corresponding shared integration event for downstream processing.
+    /// </summary>
     public Task Handle(DomainEntitlementExpirationChanged domainEvent, CancellationToken cancellationToken)
     {
         var integrationEvent = new SharedEntitlementExpirationChanged(

@@ -5,8 +5,14 @@ using SharedEntitlementTrialStarted = Kokenz.Web.Shared.Billing.Entitlements.Eve
 
 namespace Kokenz.Web.Modules.Billing.App.Entitlements.Events;
 
+/// <summary>
+/// Publishes an outbox integration event when an entitlement trial starts.
+/// </summary>
 public sealed class EntitlementTrialStarted(IOutboxQueue outbox) : IEventHandler<DomainEntitlementTrialStarted>
 {
+    /// <summary>
+    /// Enqueues the corresponding shared integration event for downstream processing.
+    /// </summary>
     public Task Handle(DomainEntitlementTrialStarted domainEvent, CancellationToken cancellationToken)
     {
         var integrationEvent = new SharedEntitlementTrialStarted(

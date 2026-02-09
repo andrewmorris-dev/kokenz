@@ -8,10 +8,22 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kokenz.Web.Modules.Auth.App.Profiles;
 
+/// <summary>
+/// Auth module use case for locking the current device session's profile selection (idle lock).
+/// </summary>
 internal class LockProfileSelection : Kokenz.Web.Shared.Auth.Profiles.LockProfileSelection
 {
+    /// <summary>
+    /// Registers the Auth module HTTP endpoint for locking profile selection.
+    /// </summary>
     public sealed class Endpoint : IEndpointRegistrar
     {
+        /// <summary>
+        /// Maps <c>POST /api/auth/profiles/lock</c>.
+        /// </summary>
+        /// <remarks>
+        /// This is a module API endpoint (not the Gateway BFF). Failures are mapped to RFC7807 <c>ProblemDetails</c>.
+        /// </remarks>
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
         {
             endpoints.MapPost("/api/auth/profiles/lock",
@@ -26,12 +38,24 @@ internal class LockProfileSelection : Kokenz.Web.Shared.Auth.Profiles.LockProfil
         }
     }
 
+    /// <summary>
+    /// Clears the current selection from the device session identified by the incoming device session token.
+    /// </summary>
     internal sealed class Handler(
         IModuleDb db,
         IDeviceSessionTokenResolver tokenResolver,
         IHandlerContextAccessor accessor)
         : HandlerBase(accessor), IHandler<Request, Response>
     {
+        /// <summary>
+        /// Locks profile selection by clearing the device session's active profile.
+        /// </summary>
+        /// <remarks>
+        /// When no device session token is present, this operation is a no-op.
+        /// </remarks>
+        /// <param name="_">Unused request payload.</param>
+        /// <param name="cancellationToken">Token used to cancel the operation.</param>
+        /// <returns>An empty response.</returns>
         public async Task<Response> Execute(Request _, CancellationToken cancellationToken)
         {
             var userId = RequireUserId();
@@ -79,4 +103,3 @@ internal class LockProfileSelection : Kokenz.Web.Shared.Auth.Profiles.LockProfil
         }
     }
 }
-

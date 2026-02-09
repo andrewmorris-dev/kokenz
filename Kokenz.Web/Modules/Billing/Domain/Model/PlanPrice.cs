@@ -3,6 +3,13 @@ using Kokenz.Web.Platform.Core.Domain.Common;
 
 namespace Kokenz.Web.Modules.Billing.Domain.Model;
 
+/// <summary>
+/// Represents a purchasable offer for a plan (amount, currency, provider, and availability window).
+/// </summary>
+/// <remarks>
+/// Plan prices are constrained so that offers for the same plan/interval/channel/currency do not overlap in time.
+/// Provider identifiers (product/price ids) are stored when applicable to support checkout and catalog sync.
+/// </remarks>
 public sealed class PlanPrice : EntityWithAuditAndStatus<Guid>
 {
     public Guid PlanId { get; private set; }
@@ -16,6 +23,9 @@ public sealed class PlanPrice : EntityWithAuditAndStatus<Guid>
     public DateTimeOffset? StartsOn { get; private set; }
     public DateTimeOffset? EndsOn { get; private set; }
 
+    /// <summary>
+    /// Creates a new plan price with a generated id and emits a <see cref="PlanPriceCreated"/> domain event.
+    /// </summary>
     public static PlanPrice Create(
         Guid planId,
         PlanInterval interval,
@@ -42,6 +52,9 @@ public sealed class PlanPrice : EntityWithAuditAndStatus<Guid>
             endsOn);
     }
 
+    /// <summary>
+    /// Creates a seeded plan price with a known id (used by seeders/migrations).
+    /// </summary>
     internal static PlanPrice CreateSeeded(
         Guid id,
         Guid planId,
@@ -154,6 +167,9 @@ public sealed class PlanPrice : EntityWithAuditAndStatus<Guid>
         return this;
     }
 
+    /// <summary>
+    /// Updates the currency and amount for the offer.
+    /// </summary>
     public void UpdatePricing(string currency, int amountCents)
     {
         if (string.IsNullOrWhiteSpace(currency))
@@ -181,6 +197,9 @@ public sealed class PlanPrice : EntityWithAuditAndStatus<Guid>
         AmountCents = amountCents;
     }
 
+    /// <summary>
+    /// Updates provider identifiers for the plan price and emits a <see cref="PlanPriceProviderLinked"/> domain event when changed.
+    /// </summary>
     public void UpdateProviderIds(string? providerProductId, string? providerPriceId)
     {
         ValidateProviderIds(Provider, providerProductId, providerPriceId);
@@ -199,6 +218,9 @@ public sealed class PlanPrice : EntityWithAuditAndStatus<Guid>
         AddEvent(new PlanPriceProviderLinked(Id, PlanId, Provider, ProviderProductId, ProviderPriceId));
     }
 
+    /// <summary>
+    /// Updates the availability window and emits a <see cref="PlanPriceWindowChanged"/> domain event when changed.
+    /// </summary>
     public void UpdateDates(DateTimeOffset? startsOn, DateTimeOffset? endsOn)
     {
         if (startsOn.HasValue && endsOn.HasValue && startsOn > endsOn)
@@ -217,6 +239,9 @@ public sealed class PlanPrice : EntityWithAuditAndStatus<Guid>
         AddEvent(new PlanPriceWindowChanged(Id, PlanId, StartsOn, EndsOn));
     }
 
+    /// <summary>
+    /// Determines whether two start/end windows overlap.
+    /// </summary>
     public static bool WindowsOverlap(
         DateTimeOffset? startsOn,
         DateTimeOffset? endsOn,
@@ -236,6 +261,9 @@ public sealed class PlanPrice : EntityWithAuditAndStatus<Guid>
         return true;
     }
 
+    /// <summary>
+    /// Activates the plan price and emits a <see cref="PlanPriceActivated"/> domain event when transitioning from inactive to active.
+    /// </summary>
     public override void Activate(Guid? userId = null)
     {
         var wasInactive = InactivatedOn is not null;
@@ -247,6 +275,9 @@ public sealed class PlanPrice : EntityWithAuditAndStatus<Guid>
         }
     }
 
+    /// <summary>
+    /// Deactivates the plan price and emits a <see cref="PlanPriceDeactivated"/> domain event when transitioning from active to inactive.
+    /// </summary>
     public override void Deactivate(Guid? userId = null)
     {
         var wasActive = InactivatedOn is null;

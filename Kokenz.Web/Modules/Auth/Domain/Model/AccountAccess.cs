@@ -3,6 +3,13 @@ using Kokenz.Web.Shared.Auth.Signup;
 
 namespace Kokenz.Web.Modules.Auth.Domain.Model;
 
+/// <summary>
+/// Represents the current access state for a user account (for example active vs suspended).
+/// </summary>
+/// <remarks>
+/// Access status is influenced by billing/entitlement state and can be used by authentication/authorization policies
+/// to gate sign-in or API access.
+/// </remarks>
 public sealed class AccountAccess : EntityWithAudit<Guid>
 {
     public Guid UserId { get; private set; }
@@ -11,6 +18,9 @@ public sealed class AccountAccess : EntityWithAudit<Guid>
     public string? LastCheckoutSessionId { get; private set; }
     public DateTimeOffset? ActivatedOn { get; private set; }
 
+    /// <summary>
+    /// Creates a new access record for a user.
+    /// </summary>
     public static AccountAccess Create(
         Guid userId,
         AccountAccessStatus status,
@@ -37,6 +47,9 @@ public sealed class AccountAccess : EntityWithAudit<Guid>
         };
     }
 
+    /// <summary>
+    /// Updates the access status and stores optional context (reason and last checkout session id).
+    /// </summary>
     public void SetStatus(
         AccountAccessStatus status,
         string? reason,
@@ -69,6 +82,9 @@ public sealed class AccountAccess : EntityWithAudit<Guid>
         return trimmed;
     }
 
+    /// <summary>
+    /// Validation limits for account access fields.
+    /// </summary>
     public static class Rules
     {
         public const int ReasonMaxLength = 500;

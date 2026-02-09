@@ -5,6 +5,9 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Kokenz.Web.Modules.Auth.Data.Config;
 
+/// <summary>
+/// EF Core configuration for the <see cref="Profile"/> entity.
+/// </summary>
 public class ProfileConfig() : EntityConfig<Profile>(nameof(IModuleDb.Profiles), IModuleDb.SchemaName)
 {
     public override void Configure(EntityTypeBuilder<Profile> builder)

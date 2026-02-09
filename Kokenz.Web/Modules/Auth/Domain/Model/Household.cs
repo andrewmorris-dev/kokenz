@@ -2,11 +2,17 @@ using Kokenz.Web.Platform.Core.Domain.Common;
 
 namespace Kokenz.Web.Modules.Auth.Domain.Model;
 
+/// <summary>
+/// Represents a household (a group of profiles) owned by a user.
+/// </summary>
 public sealed class Household : EntityWithAuditAndStatus<Guid>
 {
     public Guid OwnerUserId { get; private set; }
     public string Name { get; private set; } = string.Empty;
 
+    /// <summary>
+    /// Creates a new household with an optional display name.
+    /// </summary>
     public static Household Create(Guid ownerUserId, string? name = null)
     {
         if (ownerUserId == Guid.Empty)
@@ -22,6 +28,9 @@ public sealed class Household : EntityWithAuditAndStatus<Guid>
         };
     }
 
+    /// <summary>
+    /// Renames the household.
+    /// </summary>
     public void Rename(string name)
     {
         Name = NormalizeName(name);
@@ -38,9 +47,11 @@ public sealed class Household : EntityWithAuditAndStatus<Guid>
         return trimmed;
     }
 
+    /// <summary>
+    /// Validation limits for household fields.
+    /// </summary>
     public static class Rules
     {
         public const int NameMaxLength = 80;
     }
 }
-

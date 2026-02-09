@@ -6,11 +6,20 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kokenz.Web.Modules.Auth.Policies;
 
+/// <summary>
+/// Authorization requirement that enforces the user has an active account (based on billing/entitlement state).
+/// </summary>
 public sealed class ActiveAccountRequirement : IAuthorizationRequirement;
 
+/// <summary>
+/// Evaluates <see cref="ActiveAccountRequirement"/> by reading the user's <see cref="AccountAccessStatus"/> record.
+/// </summary>
 public sealed class ActiveAccountAuthorizationHandler(IModuleDbReadOnly db, UserManager<AppUser> userManager)
     : AuthorizationHandler<ActiveAccountRequirement>
 {
+    /// <summary>
+    /// Succeeds when the user has no access record (default allow) or when their access status is active.
+    /// </summary>
     protected override async Task HandleRequirementAsync(
         AuthorizationHandlerContext context,
         ActiveAccountRequirement requirement)

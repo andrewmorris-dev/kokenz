@@ -9,10 +9,23 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kokenz.Web.Modules.Billing.App.Plans;
 
+/// <summary>
+/// Billing module use case for deactivating a plan.
+/// </summary>
 internal class DeactivatePlan : Kokenz.Web.Shared.Billing.Plans.DeactivatePlan
 {
-    public sealed class Endpoint : IEndpointRegistrar 
+    /// <summary>
+    /// Registers the Billing module HTTP endpoint for deactivating plans.
+    /// </summary>
+    public sealed class Endpoint : IEndpointRegistrar
     {
+        /// <summary>
+        /// Maps <c>POST /api/billing/plans/{planId}/deactivate</c>.
+        /// </summary>
+        /// <remarks>
+        /// This is a module API endpoint (not the Gateway BFF). Failures are mapped to RFC7807 <c>ProblemDetails</c>.
+        /// Requires admin authorization.
+        /// </remarks>
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
         {
             endpoints.MapPost("/api/billing/plans/{planId:guid}/deactivate", async (
@@ -32,9 +45,18 @@ internal class DeactivatePlan : Kokenz.Web.Shared.Billing.Plans.DeactivatePlan
         }
     }
 
+    /// <summary>
+    /// Deactivates a plan in the Billing module database.
+    /// </summary>
     internal sealed class Handler(IModuleDb db, IHandlerContextAccessor accessor)
         : HandlerBase(accessor), IHandler<Request, Response>
     {
+        /// <summary>
+        /// Marks the specified plan as inactive.
+        /// </summary>
+        /// <param name="request">The deactivate request.</param>
+        /// <param name="cancellationToken">Token used to cancel the operation.</param>
+        /// <returns>The plan id and active state.</returns>
         public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var plan = await db.Plans
@@ -72,6 +94,9 @@ internal class DeactivatePlan : Kokenz.Web.Shared.Billing.Plans.DeactivatePlan
         }
     }
 
+    /// <summary>
+    /// Validates a <see cref="Request"/> prior to handler execution.
+    /// </summary>
     internal sealed class Validator : AbstractValidator<Request>
     {
         public Validator()

@@ -5,6 +5,9 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Kokenz.Web.Modules.Billing.Data.Config;
 
+/// <summary>
+/// EF Core configuration for the <see cref="ProviderEvent"/> entity.
+/// </summary>
 public sealed class ProviderEventConfig() : EntityConfig<ProviderEvent>(nameof(IModuleDb.ProviderEvents), IModuleDb.SchemaName)
 {
     public override void Configure(EntityTypeBuilder<ProviderEvent> builder)

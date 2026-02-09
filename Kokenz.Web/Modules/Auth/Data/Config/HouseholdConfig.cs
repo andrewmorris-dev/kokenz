@@ -5,6 +5,9 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Kokenz.Web.Modules.Auth.Data.Config;
 
+/// <summary>
+/// EF Core configuration for the <see cref="Household"/> entity.
+/// </summary>
 public sealed class HouseholdConfig() : EntityConfig<Household>(nameof(IModuleDb.Households), IModuleDb.SchemaName)
 {
     public override void Configure(EntityTypeBuilder<Household> builder)
@@ -27,4 +30,3 @@ public sealed class HouseholdConfig() : EntityConfig<Household>(nameof(IModuleDb
         builder.HasIndex(household => household.OwnerUserId);
     }
 }
-

@@ -10,8 +10,21 @@ using System.Globalization;
 
 namespace Kokenz.Web.Modules.Billing.Services.Providers.Stripe;
 
+/// <summary>
+/// Represents Stripe catalog identifiers associated with a plan price.
+/// </summary>
+/// <param name="ProductId">The Stripe product id.</param>
+/// <param name="PriceId">The Stripe price id.</param>
 public sealed record StripeCatalogPriceIds(string ProductId, string PriceId);
 
+/// <summary>
+/// Synchronizes billing plans and prices to Stripe Products and Prices.
+/// </summary>
+/// <remarks>
+/// This service is used by outbox-driven integrations to keep Stripe's catalog aligned with the local billing
+/// catalog. In non-production environments, missing Stripe credentials will cause operations to be skipped with a
+/// warning. In production, missing credentials are treated as a non-retryable misconfiguration for outbox handlers.
+/// </remarks>
 public sealed class StripeCatalogService
 {
     private readonly StripeWebhookOptions _options;
@@ -28,6 +41,14 @@ public sealed class StripeCatalogService
         _environment = environment;
     }
 
+    /// <summary>
+    /// Ensures a Stripe Price exists for the given <paramref name="plan"/> and <paramref name="price"/>, returning the
+    /// Stripe product/price ids when successful.
+    /// </summary>
+    /// <remarks>
+    /// The service can optionally reuse existing Stripe prices matched via lookup keys and metadata. When configured,
+    /// it may reactivate an inactive matching Stripe price instead of creating a new one.
+    /// </remarks>
     public async Task<StripeCatalogPriceIds?> EnsurePriceAsync(
         BillingPlan plan,
         PlanPrice price,
@@ -88,6 +109,9 @@ public sealed class StripeCatalogService
         return new StripeCatalogPriceIds(productId, stripePrice.Id);
     }
 
+    /// <summary>
+    /// Resolves the Stripe product id for an existing Stripe price id.
+    /// </summary>
     public async Task<string?> ResolveProductIdFromPriceAsync(string providerPriceId, CancellationToken cancellationToken)
     {
         if (!TryCreateClient(out var client))
@@ -101,6 +125,12 @@ public sealed class StripeCatalogService
         return stripePrice.ProductId;
     }
 
+    /// <summary>
+    /// Sets the active state of a Stripe price.
+    /// </summary>
+    /// <remarks>
+    /// Uses an idempotency key derived from the operation and <paramref name="occurredOn"/> to make repeated calls safe.
+    /// </remarks>
     public async Task SetPriceActiveAsync(
         string providerPriceId,
         bool isActive,

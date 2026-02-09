@@ -4,14 +4,26 @@ using Kokenz.Web.Modules.Auth.Options;
 
 namespace Kokenz.Web.Modules.Auth.Services;
 
+/// <summary>
+/// Provides Duende IdentityServer resource and client configuration based on <see cref="AuthOptions"/>.
+/// </summary>
 public static class IdentityServerConfig
 {
+    /// <summary>
+    /// Standard identity resources exposed by the server (OpenID, profile, email).
+    /// </summary>
     public static IEnumerable<IdentityResource> IdentityResources =>
         [new IdentityResources.OpenId(), new IdentityResources.Profile(), new IdentityResources.Email()];
 
+    /// <summary>
+    /// API scopes supported by the Kokenz API.
+    /// </summary>
     public static IEnumerable<ApiScope> GetApiScopes(AuthOptions options) =>
         [new ApiScope(options.ApiScope, "Kokenz API")];
 
+    /// <summary>
+    /// Builds IdentityServer clients for configured web and app redirect URIs.
+    /// </summary>
     public static IEnumerable<DuendeClient> GetClients(AuthOptions options)
     {
         var clients = new List<DuendeClient>();

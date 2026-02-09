@@ -5,10 +5,22 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kokenz.Web.Modules.Auth.App.Signup;
 
+/// <summary>
+/// Auth module use case for retrieving a signup intent by id or email.
+/// </summary>
 internal class GetSignupIntent : Kokenz.Web.Shared.Auth.Signup.GetSignupIntent
 {
+    /// <summary>
+    /// Queries signup intents and returns the most relevant match.
+    /// </summary>
     internal sealed class Handler(IModuleDbReadOnly db) : IHandler<Request, Response?>
     {
+        /// <summary>
+        /// Loads a signup intent by id when provided, otherwise by the most recent intent for a given email.
+        /// </summary>
+        /// <param name="request">The lookup request.</param>
+        /// <param name="cancellationToken">Token used to cancel the operation.</param>
+        /// <returns>The signup intent response, or <c>null</c> when no match is found.</returns>
         public async Task<Response?> Execute(Request request, CancellationToken cancellationToken)
         {
             var intent = await FindIntentAsync(db, request, cancellationToken);

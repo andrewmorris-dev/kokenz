@@ -11,8 +11,14 @@ using Microsoft.Extensions.Hosting;
 
 namespace Kokenz.Web.Modules.Auth;
 
+/// <summary>
+/// Auth module registration for services, policies, and seed data.
+/// </summary>
 public class Module : IModule
 {
+    /// <summary>
+    /// Registers Auth module services with the host application.
+    /// </summary>
     public WebApplicationBuilder Build(WebApplicationBuilder builder)
     {
         builder.Services.AddRazorPages();
@@ -46,9 +52,11 @@ public class Module : IModule
         return builder;
     }
 
+    /// <summary>
+    /// Configures the host application pipeline for the Auth module.
+    /// </summary>
     public WebApplication Configure(WebApplication app)
     {
         return app;
     }
 }
-

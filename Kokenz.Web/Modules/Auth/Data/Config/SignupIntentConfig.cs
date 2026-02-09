@@ -5,6 +5,9 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Kokenz.Web.Modules.Auth.Data.Config;
 
+/// <summary>
+/// EF Core configuration for the <see cref="SignupIntent"/> entity.
+/// </summary>
 public sealed class SignupIntentConfig() : EntityConfig<SignupIntent>(nameof(IModuleDb.SignupIntents), IModuleDb.SchemaName)
 {
     public override void Configure(EntityTypeBuilder<SignupIntent> builder)

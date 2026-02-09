@@ -3,6 +3,13 @@ using Kokenz.Web.Platform.Core.Domain.Common;
 
 namespace Kokenz.Web.Modules.Billing.Domain.Model;
 
+/// <summary>
+/// Represents a promotion (display copy) associated with a plan for a given channel.
+/// </summary>
+/// <remarks>
+/// Promotions are used to display marketing copy (label + note) alongside plan pricing during selection and checkout.
+/// Promotions do not change pricing; they control what message is shown and when (via an optional start/end window).
+/// </remarks>
 public sealed class Promotion : EntityWithAuditAndStatus<Guid>
 {
     public Guid PlanId { get; private set; }
@@ -12,6 +19,9 @@ public sealed class Promotion : EntityWithAuditAndStatus<Guid>
     public DateTimeOffset? StartsOn { get; private set; }
     public DateTimeOffset? EndsOn { get; private set; }
 
+    /// <summary>
+    /// Creates a new promotion and emits a <see cref="PromotionCreated"/> domain event.
+    /// </summary>
     public static Promotion Create(
         Guid planId,
         PlanChannel channel,
@@ -121,6 +131,9 @@ public sealed class Promotion : EntityWithAuditAndStatus<Guid>
         return this;
     }
 
+    /// <summary>
+    /// Updates the promotion label/note and emits a <see cref="PromotionCopyUpdated"/> domain event when changed.
+    /// </summary>
     public void UpdateCopy(string label, string note)
     {
         if (string.IsNullOrWhiteSpace(label))
@@ -156,6 +169,9 @@ public sealed class Promotion : EntityWithAuditAndStatus<Guid>
         AddEvent(new PromotionCopyUpdated(Id, PlanId, Label, Note));
     }
 
+    /// <summary>
+    /// Updates the promotion availability window and emits a <see cref="PromotionWindowChanged"/> domain event when changed.
+    /// </summary>
     public void UpdateWindow(DateTimeOffset? startsOn, DateTimeOffset? endsOn)
     {
         if (startsOn.HasValue && endsOn.HasValue && startsOn > endsOn)
@@ -174,6 +190,9 @@ public sealed class Promotion : EntityWithAuditAndStatus<Guid>
         AddEvent(new PromotionWindowChanged(Id, PlanId, StartsOn, EndsOn));
     }
 
+    /// <summary>
+    /// Activates the promotion and emits a <see cref="PromotionActivated"/> domain event when transitioning from inactive to active.
+    /// </summary>
     public override void Activate(Guid? userId = null)
     {
         var wasInactive = InactivatedOn is not null;
@@ -185,6 +204,9 @@ public sealed class Promotion : EntityWithAuditAndStatus<Guid>
         }
     }
 
+    /// <summary>
+    /// Deactivates the promotion and emits a <see cref="PromotionDeactivated"/> domain event when transitioning from active to inactive.
+    /// </summary>
     public override void Deactivate(Guid? userId = null)
     {
         var wasActive = InactivatedOn is null;
@@ -196,6 +218,9 @@ public sealed class Promotion : EntityWithAuditAndStatus<Guid>
         }
     }
 
+    /// <summary>
+    /// Validation limits for promotion fields.
+    /// </summary>
     public static class Rules
     {
         public const int LabelMaxLength = 80;

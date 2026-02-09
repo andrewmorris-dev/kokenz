@@ -4,10 +4,19 @@ using Kokenz.Web.Platform.Core.Identity;
 
 namespace Kokenz.Web.Modules.Gateway.App.Goals;
 
+/// <summary>
+/// Gateway (BFF) HTTP endpoint for listing goals for the active household context.
+/// </summary>
 internal sealed class GetGoals
 {
+    /// <summary>
+    /// Registers the Gateway endpoint <c>GET /api/gateway/goals</c>.
+    /// </summary>
     public sealed class Endpoint : IEndpointRegistrar
     {
+        /// <summary>
+        /// Maps the gateway route used by first-party clients to list goals.
+        /// </summary>
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
         {
             endpoints.MapGet("/api/gateway/goals", async (
@@ -28,4 +37,3 @@ internal sealed class GetGoals
         }
     }
 }
-

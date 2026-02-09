@@ -5,8 +5,14 @@ using SharedEntitlementActivated = Kokenz.Web.Shared.Billing.Entitlements.Events
 
 namespace Kokenz.Web.Modules.Billing.App.Entitlements.Events;
 
+/// <summary>
+/// Publishes an outbox integration event when an entitlement becomes active.
+/// </summary>
 public sealed class EntitlementActivated(IOutboxQueue outbox) : IEventHandler<DomainEntitlementActivated>
 {
+    /// <summary>
+    /// Enqueues the corresponding shared integration event for downstream processing.
+    /// </summary>
     public Task Handle(DomainEntitlementActivated domainEvent, CancellationToken cancellationToken)
     {
         var integrationEvent = new SharedEntitlementActivated(

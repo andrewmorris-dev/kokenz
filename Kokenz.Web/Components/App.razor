@@ -50,14 +50,14 @@
         <div class="status-bar-safe-area"></div>
     }
     <CascadingValue Name="IsAppAuthShell" Value="@IsAppAuthShell">
-        <Kokenz.Shared.Routes @rendermode="PageRenderMode"
-                              AppAssemblyName="@AppAssemblyName"
-                              AdditionalAssemblyNames="@AdditionalAssemblyNames"
-                              FallbackLayoutTypeName="@FallbackLayoutTypeName"
-                              NotFoundPageTypeName="@NotFoundPageTypeName"
-                              NotAuthorizedComponentTypeName="@NotAuthorizedComponentTypeName"/>
+        <AppInteractiveRoot @rendermode="PageRenderMode"
+                            AppAssemblyName="@AppAssemblyName"
+                            AdditionalAssemblyNames="@AdditionalAssemblyNames"
+                            FallbackLayoutTypeName="@FallbackLayoutTypeName"
+                            NotFoundPageTypeName="@NotFoundPageTypeName"
+                            NotAuthorizedComponentTypeName="@NotAuthorizedComponentTypeName"
+                            ExpectInteractive="@(PageRenderMode is not null)" />
     </CascadingValue>
-    <E2EReadyBeacon @rendermode="ReadyBeaconRenderMode" />
     <ReconnectModal/>
     @if (EnableDevRenderModeTools)
     {
@@ -102,9 +102,6 @@
     [Inject] private Microsoft.Extensions.Hosting.IHostEnvironment HostEnvironment { get; set; } = default!;
 
     private const string RenderModeOverrideQueryKey = "rm";
-
-    private static readonly IComponentRenderMode ReadyBeaconRenderMode =
-        new Microsoft.AspNetCore.Components.Web.InteractiveServerRenderMode(prerender: false);
 
     private static readonly string AppAssemblyName = typeof(App).Assembly.GetName().Name!;
     private static readonly string[] AdditionalAssemblyNames =

@@ -5,8 +5,14 @@ using SharedPlanPriceWindowChanged = Kokenz.Web.Shared.Billing.Prices.Events.Pla
 
 namespace Kokenz.Web.Modules.Billing.App.Prices.Events;
 
+/// <summary>
+/// Publishes an outbox integration event when a plan price availability window changes.
+/// </summary>
 public sealed class PlanPriceWindowChanged(IOutboxQueue outbox) : IEventHandler<DomainPlanPriceWindowChanged>
 {
+    /// <summary>
+    /// Enqueues the corresponding shared integration event for downstream processing.
+    /// </summary>
     public Task Handle(DomainPlanPriceWindowChanged domainEvent, CancellationToken cancellationToken)
     {
         var integrationEvent = new SharedPlanPriceWindowChanged(

@@ -5,8 +5,14 @@ using SharedPurchaseRevoked = Kokenz.Web.Shared.Billing.Purchases.Events.Purchas
 
 namespace Kokenz.Web.Modules.Billing.App.Purchases.Events;
 
+/// <summary>
+/// Publishes an outbox integration event when a purchase is revoked.
+/// </summary>
 public sealed class PurchaseRevoked(IOutboxQueue outbox) : IEventHandler<DomainPurchaseRevoked>
 {
+    /// <summary>
+    /// Enqueues the corresponding shared integration event for downstream processing.
+    /// </summary>
     public Task Handle(DomainPurchaseRevoked domainEvent, CancellationToken cancellationToken)
     {
         var integrationEvent = new SharedPurchaseRevoked(

@@ -12,10 +12,22 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kokenz.Web.Modules.Auth.App.Users;
 
+/// <summary>
+/// Auth module use case for recording user onboarding milestones.
+/// </summary>
 internal class RecordOnboardingMilestone : Kokenz.Web.Shared.Auth.Users.RecordOnboardingMilestone
 {
+    /// <summary>
+    /// Registers the Auth module HTTP endpoint for recording onboarding milestones.
+    /// </summary>
     public sealed class Endpoint : IEndpointRegistrar
     {
+        /// <summary>
+        /// Maps <c>POST /api/auth/users/onboarding/milestones</c>.
+        /// </summary>
+        /// <remarks>
+        /// This is a module API endpoint (not the Gateway BFF). Failures are mapped to RFC7807 <c>ProblemDetails</c>.
+        /// </remarks>
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
         {
             endpoints.MapPost("/api/auth/users/onboarding/milestones", async (
@@ -32,6 +44,9 @@ internal class RecordOnboardingMilestone : Kokenz.Web.Shared.Auth.Users.RecordOn
         }
     }
 
+    /// <summary>
+    /// Records a milestone as a generic attribute and publishes corresponding outbox events.
+    /// </summary>
     internal sealed class Handler(
         IModuleDb db,
         UserManager<AppUser> userManager,
@@ -40,6 +55,17 @@ internal class RecordOnboardingMilestone : Kokenz.Web.Shared.Auth.Users.RecordOn
         ILogger<RecordOnboardingMilestone> logger)
         : HandlerBase(accessor), IHandler<Request, Response>
     {
+        /// <summary>
+        /// Records the supplied milestone for the authenticated user when it has not already been recorded.
+        /// </summary>
+        /// <remarks>
+        /// On success, enqueues a <c>UserOnboardingMilestoneReached</c> outbox event. For certain milestones (for example
+        /// <c>welcome</c>), additional events may be enqueued (for example welcome email request).
+        /// </remarks>
+        /// <param name="request">The milestone request.</param>
+        /// <param name="cancellationToken">Token used to cancel the operation.</param>
+        /// <returns>The normalized milestone and whether it was newly recorded.</returns>
+        /// <exception cref="InvalidOperationException">Thrown when the authenticated user id is not available.</exception>
         public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var userId = RequireUserId();
@@ -132,6 +158,9 @@ internal class RecordOnboardingMilestone : Kokenz.Web.Shared.Auth.Users.RecordOn
         }
     }
 
+    /// <summary>
+    /// Validates a <see cref="Request"/> prior to handler execution.
+    /// </summary>
     internal sealed class Validator : AbstractValidator<Request>
     {
         public Validator()

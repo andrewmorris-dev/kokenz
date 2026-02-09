@@ -9,11 +9,25 @@ using System.Text;
 
 namespace Kokenz.Web.Modules.Billing.Data;
 
+/// <summary>
+/// Seeds and maintains baseline billing catalog data (plans, prices, promotions) and supporting database constraints.
+/// </summary>
+/// <remarks>
+/// Seeding is controlled by configuration (for example <c>Billing:Seed:AllowUpdates</c>) to prevent unintended
+/// changes outside development/test environments. A database-level constraint is created to prevent overlapping
+/// active plan price windows.
+/// </remarks>
 public sealed class Seeder : KokenzDbSeeder<Seeder, IModuleDb>
 {
+    /// <summary>
+    /// Ensures database views/constraints required by the Billing module exist.
+    /// </summary>
     protected override Task ApplyViews(IModuleDb db, IServiceProvider serviceProvider, CancellationToken cancellationToken)
         => EnsurePlanPriceConstraintsAsync(db, cancellationToken);
 
+    /// <summary>
+    /// Seeds default plans, prices, and promotions used by the application.
+    /// </summary>
     protected override async Task SeedData(IModuleDb db, IServiceProvider serviceProvider, CancellationToken cancellationToken)
     {
         var configuration = serviceProvider.GetRequiredService<IConfiguration>();
@@ -159,6 +173,7 @@ public sealed class Seeder : KokenzDbSeeder<Seeder, IModuleDb>
 
     private static async Task EnsurePlanPriceConstraintsAsync(IModuleDb db, CancellationToken cancellationToken)
     {
+        // Why: the EXCLUDE constraint uses a GiST index on a date range to prevent overlapping active offers.
         await db.Database.ExecuteSqlRawAsync("CREATE EXTENSION IF NOT EXISTS btree_gist", cancellationToken);
 
         await db.Database.ExecuteSqlRawAsync("""

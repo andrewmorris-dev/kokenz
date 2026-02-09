@@ -8,10 +8,22 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kokenz.Web.Modules.Auth.App.Profiles;
 
+/// <summary>
+/// Auth module use case for listing profiles available to the authenticated user.
+/// </summary>
 internal class GetProfiles : Kokenz.Web.Shared.Auth.Profiles.GetProfiles
 {
+    /// <summary>
+    /// Registers the Auth module HTTP endpoint for listing profiles.
+    /// </summary>
     public sealed class Endpoint : IEndpointRegistrar
     {
+        /// <summary>
+        /// Maps <c>GET /api/auth/profiles</c>.
+        /// </summary>
+        /// <remarks>
+        /// This is a module API endpoint (not the Gateway BFF). Failures are mapped to RFC7807 <c>ProblemDetails</c>.
+        /// </remarks>
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
         {
             endpoints.MapGet("/api/auth/profiles", async (HandlerInvoker handler, CancellationToken cancellationToken) =>
@@ -25,12 +37,22 @@ internal class GetProfiles : Kokenz.Web.Shared.Auth.Profiles.GetProfiles
         }
     }
 
+    /// <summary>
+    /// Queries profiles and the current device session selection for the authenticated user.
+    /// </summary>
     internal sealed class Handler(
         IModuleDbReadOnly db,
         IDeviceSessionTokenResolver tokenResolver,
         IHandlerContextAccessor accessor)
         : HandlerBase(accessor), IHandler<Request, Response>
     {
+        /// <summary>
+        /// Loads the set of accessible profiles and the active profile id for the current device session (if any).
+        /// </summary>
+        /// <param name="_">Unused request payload.</param>
+        /// <param name="cancellationToken">Token used to cancel the operation.</param>
+        /// <returns>The response containing profile summaries and the active profile id.</returns>
+        /// <exception cref="InvalidOperationException">Thrown when the authenticated user id is not available.</exception>
         public async Task<Response> Execute(Request _, CancellationToken cancellationToken)
         {
             var userId = RequireUserId();

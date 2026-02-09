@@ -8,6 +8,14 @@ using Microsoft.Extensions.Options;
 
 namespace Kokenz.Web.Modules.Auth.Services;
 
+/// <summary>
+/// Resolves the active profile selection for a user/device-session token pair.
+/// </summary>
+/// <remarks>
+/// The resolved context is cached in <see cref="HttpContext.Items"/> for the lifetime of the request to avoid
+/// repeating database lookups. The resolver also performs guard checks (session revoked/expired, profile inactive,
+/// not a household member) and clears selection when invalid.
+/// </remarks>
 internal sealed class ActiveProfileContextResolver(
     IModuleDb db,
     IOptions<AuthOptions> options,
@@ -16,6 +24,13 @@ internal sealed class ActiveProfileContextResolver(
     private const string HttpContextCacheKey = "__kokenz_active_profile_context";
     private static readonly object NullSentinel = new();
 
+    /// <summary>
+    /// Resolves the active profile context for the given user and device session token.
+    /// </summary>
+    /// <param name="userId">The authenticated user id.</param>
+    /// <param name="deviceSessionToken">The device session token presented by the client.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The active profile context, or <c>null</c> when no valid selection exists.</returns>
     public async Task<ActiveProfileContext?> ResolveAsync(
         Guid userId,
         string deviceSessionToken,

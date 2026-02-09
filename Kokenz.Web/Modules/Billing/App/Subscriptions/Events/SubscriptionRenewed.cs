@@ -5,8 +5,14 @@ using SharedSubscriptionRenewed = Kokenz.Web.Shared.Billing.Subscriptions.Events
 
 namespace Kokenz.Web.Modules.Billing.App.Subscriptions.Events;
 
+/// <summary>
+/// Publishes an outbox integration event when a subscription renews into a new period.
+/// </summary>
 public sealed class SubscriptionRenewed(IOutboxQueue outbox) : IEventHandler<DomainSubscriptionRenewed>
 {
+    /// <summary>
+    /// Enqueues the corresponding shared integration event for downstream processing.
+    /// </summary>
     public Task Handle(DomainSubscriptionRenewed domainEvent, CancellationToken cancellationToken)
     {
         var integrationEvent = new SharedSubscriptionRenewed(

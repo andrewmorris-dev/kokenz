@@ -11,10 +11,22 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kokenz.Web.Modules.Auth.App.Profiles;
 
+/// <summary>
+/// Auth module use case for confirming a parent PIN reset and setting a new PIN.
+/// </summary>
 internal class ConfirmParentPinReset : Kokenz.Web.Shared.Auth.Profiles.ConfirmParentPinReset
 {
+    /// <summary>
+    /// Registers the Auth module HTTP endpoint for confirming a parent PIN reset.
+    /// </summary>
     public sealed class Endpoint : IEndpointRegistrar
     {
+        /// <summary>
+        /// Maps <c>POST /api/auth/profiles/parent/pin/confirm</c>.
+        /// </summary>
+        /// <remarks>
+        /// This is a module API endpoint (not the Gateway BFF). Failures are mapped to RFC7807 <c>ProblemDetails</c>.
+        /// </remarks>
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
         {
             endpoints.MapPost("/api/auth/profiles/parent/pin/confirm",
@@ -29,6 +41,9 @@ internal class ConfirmParentPinReset : Kokenz.Web.Shared.Auth.Profiles.ConfirmPa
         }
     }
 
+    /// <summary>
+    /// Verifies the reset token and updates the parent profile PIN.
+    /// </summary>
     internal sealed class Handler(
         UserManager<AppUser> userManager,
         IModuleDb db,
@@ -36,6 +51,12 @@ internal class ConfirmParentPinReset : Kokenz.Web.Shared.Auth.Profiles.ConfirmPa
         IHandlerContextAccessor contextAccessor)
         : IHandler<Request, Response>
     {
+        /// <summary>
+        /// Confirms the reset token and sets the supplied PIN for the parent's profile.
+        /// </summary>
+        /// <param name="request">The confirm request.</param>
+        /// <param name="cancellationToken">Token used to cancel the operation.</param>
+        /// <returns>The updated parent profile id.</returns>
         public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var user = await userManager.FindByEmailAsync(request.Email);
@@ -85,6 +106,9 @@ internal class ConfirmParentPinReset : Kokenz.Web.Shared.Auth.Profiles.ConfirmPa
         }
     }
 
+    /// <summary>
+    /// Validates a <see cref="Request"/> prior to handler execution.
+    /// </summary>
     internal sealed class Validator : AbstractValidator<Request>
     {
         private readonly int[] _allowedLengths;

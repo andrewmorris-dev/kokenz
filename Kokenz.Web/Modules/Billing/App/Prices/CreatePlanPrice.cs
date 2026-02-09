@@ -10,8 +10,18 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kokenz.Web.Modules.Billing.App.Prices;
 
+/// <summary>
+/// Creates a plan price (an offer) for a billing plan.
+/// </summary>
+/// <remarks>
+/// This is an admin-only operation. Prices are constrained so that offers for the same plan/interval/channel/currency
+/// do not have overlapping availability windows.
+/// </remarks>
 internal class CreatePlanPrice : Kokenz.Web.Shared.Billing.Prices.CreatePlanPrice
 {
+    /// <summary>
+    /// API endpoint for creating a plan price for a plan.
+    /// </summary>
     public sealed class Endpoint : IEndpointRegistrar
     {
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -44,9 +54,19 @@ internal class CreatePlanPrice : Kokenz.Web.Shared.Billing.Prices.CreatePlanPric
         }
     }
 
+    /// <summary>
+    /// Handler that validates the request against plan rules and persists the new <see cref="PlanPrice"/>.
+    /// </summary>
     internal sealed class Handler(IModuleDb db, IHandlerContextAccessor accessor)
         : HandlerBase(accessor), IHandler<Request, Response>
     {
+        /// <summary>
+        /// Creates and saves the plan price.
+        /// </summary>
+        /// <remarks>
+        /// The handler normalizes currency codes to uppercase and prevents overlapping price windows for the same
+        /// plan, interval, channel, and currency.
+        /// </remarks>
         public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var plan = await db.Plans
@@ -186,6 +206,9 @@ internal class CreatePlanPrice : Kokenz.Web.Shared.Billing.Prices.CreatePlanPric
         private sealed record PriceWindow(DateTimeOffset? StartsOn, DateTimeOffset? EndsOn);
     }
 
+    /// <summary>
+    /// Validates inputs for creating a plan price.
+    /// </summary>
     internal sealed class Validator : AbstractValidator<Request>
     {
         public Validator()

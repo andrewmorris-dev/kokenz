@@ -11,17 +11,22 @@ using Kokenz.Web.Shared.Planning.Goals;
 namespace Kokenz.Web.Modules.Gateway.Services;
 
 /// <summary>
-/// Gateway (BFF) implementation of <see cref="IGoalService"/> for creating goals with an optional image.
+/// Gateway (BFF) implementation of <see cref="IGoalService"/> for listing and creating goals.
 /// </summary>
 /// <remarks>
 /// Orchestrates cross-module work:
-/// - Creates the goal in the Planning module.
-/// - Optionally uploads the image via the Media module and attaches it to the goal.
+/// - Lists goals by querying the Planning module and mapping results into UI models.
+/// - Creates goals in the Planning module and optionally uploads the image via the Media module and attaches it back to the goal.
 /// Goal creation is treated as the primary operation; image upload/attach failures are surfaced in the response while still
 /// returning a successful goal create result.
 /// </remarks>
 public class GoalService(HandlerInvoker handler, IEnumerable<IExceptionProblemMapper> problemMappers) : IGoalService
 {
+    /// <summary>
+    /// Loads the goals for the active household context.
+    /// </summary>
+    /// <param name="cancellationToken">Token used to cancel the operation.</param>
+    /// <returns>A <see cref="Result{T}"/> containing a goals page model.</returns>
     public async Task<Result<GoalsPageModel>> Get(CancellationToken cancellationToken = default)
     {
         PlanningGetGoals.Response response;

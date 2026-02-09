@@ -6,11 +6,29 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kokenz.Web.Modules.Billing.App.Entitlements;
 
+/// <summary>
+/// Provisions an entitlement for a user from a free plan price without requiring checkout.
+/// </summary>
+/// <remarks>
+/// This is intended for "free tier" flows where access is granted directly by the system. If the resolved plan
+/// price is not free, the request is rejected with <see cref="ProvisionFreeEntitlementOutcome.NotFree"/>.
+/// </remarks>
 internal class ProvisionFreeEntitlement : Kokenz.Web.Shared.Billing.Entitlements.ProvisionFreeEntitlement
 {
+    /// <summary>
+    /// Handler that resolves a plan price and, if it is free, creates an active entitlement.
+    /// </summary>
     internal sealed class Handler(IModuleDb db, IHandlerContextAccessor accessor)
         : HandlerBase(accessor), IHandler<Request, Response>
     {
+        /// <summary>
+        /// Provisions a free entitlement when possible.
+        /// </summary>
+        /// <remarks>
+        /// The operation is effectively idempotent for a given user and plan: if an active (or trial) entitlement
+        /// already exists, the handler returns <see cref="ProvisionFreeEntitlementOutcome.AlreadyProvisioned"/>
+        /// without creating a duplicate record.
+        /// </remarks>
         public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             if (request.UserId == Guid.Empty)

@@ -11,8 +11,17 @@ namespace Kokenz.Web.Modules.Planning.App.Goals;
 /// </summary>
 internal class GetGoals : Kokenz.Web.Shared.Planning.Goals.GetGoals
 {
+    /// <summary>
+    /// Registers the Planning module HTTP endpoint for listing goals.
+    /// </summary>
     public sealed class Endpoint : IEndpointRegistrar
     {
+        /// <summary>
+        /// Maps <c>GET /api/planning/goals</c>.
+        /// </summary>
+        /// <remarks>
+        /// This is a module API endpoint (not the Gateway BFF). Failures are mapped to RFC7807 <c>ProblemDetails</c>.
+        /// </remarks>
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
         {
             endpoints.MapGet("/api/planning/goals", async (HandlerInvoker handler, CancellationToken cancellationToken) =>
@@ -29,6 +38,13 @@ internal class GetGoals : Kokenz.Web.Shared.Planning.Goals.GetGoals
     internal sealed class Handler(IModuleDb db, IHandlerContextAccessor accessor)
         : HandlerBase(accessor), IHandler<Request, Response>
     {
+        /// <summary>
+        /// Lists goals for the active household context.
+        /// </summary>
+        /// <param name="request">The list request.</param>
+        /// <param name="cancellationToken">Token used to cancel the operation.</param>
+        /// <returns>The response containing goal items.</returns>
+        /// <exception cref="InvalidOperationException">Thrown when required household context is not available.</exception>
         public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var householdId = RequireHouseholdId();
@@ -53,4 +69,3 @@ internal class GetGoals : Kokenz.Web.Shared.Planning.Goals.GetGoals
         }
     }
 }
-

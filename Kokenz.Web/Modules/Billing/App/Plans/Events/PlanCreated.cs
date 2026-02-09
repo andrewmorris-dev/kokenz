@@ -5,8 +5,14 @@ using SharedPlanCreated = Kokenz.Web.Shared.Billing.Plans.Events.PlanCreated;
 
 namespace Kokenz.Web.Modules.Billing.App.Plans.Events;
 
+/// <summary>
+/// Publishes an outbox integration event when a plan is created.
+/// </summary>
 public sealed class PlanCreated(IOutboxQueue outbox) : IEventHandler<DomainPlanCreated>
 {
+    /// <summary>
+    /// Enqueues the corresponding shared integration event for downstream processing.
+    /// </summary>
     public Task Handle(DomainPlanCreated domainEvent, CancellationToken cancellationToken)
     {
         var integrationEvent = new SharedPlanCreated(

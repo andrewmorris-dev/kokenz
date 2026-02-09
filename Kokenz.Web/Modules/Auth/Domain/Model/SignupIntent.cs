@@ -2,6 +2,13 @@ using Kokenz.Web.Platform.Core.Domain.Common;
 
 namespace Kokenz.Web.Modules.Auth.Domain.Model;
 
+/// <summary>
+/// Tracks a signup flow from initial intent through checkout and completion.
+/// </summary>
+/// <remarks>
+/// Signup intents capture marketing attribution (UTM parameters), client context (referrer/user agent), and the
+/// selected plan/price information used during onboarding.
+/// </remarks>
 public sealed class SignupIntent : EntityWithAudit<Guid>
 {
     public Guid? UserId { get; private set; }
@@ -22,6 +29,9 @@ public sealed class SignupIntent : EntityWithAudit<Guid>
     public string? UserAgent { get; private set; }
     public string? IpAddress { get; private set; }
 
+    /// <summary>
+    /// Creates a new signup intent in the <see cref="SignupIntentStatus.Pending"/> state.
+    /// </summary>
     public static SignupIntent Create(
         Guid? userId,
         string email,
@@ -72,6 +82,9 @@ public sealed class SignupIntent : EntityWithAudit<Guid>
         };
     }
 
+    /// <summary>
+    /// Marks checkout as started and stores the provider checkout session id/url.
+    /// </summary>
     public void MarkCheckoutStarted(string? checkoutSessionId, string? checkoutUrl)
     {
         Status = SignupIntentStatus.CheckoutStarted;
@@ -79,11 +92,17 @@ public sealed class SignupIntent : EntityWithAudit<Guid>
         CheckoutUrl = NormalizeOptional(checkoutUrl, Rules.CheckoutUrlMaxLength);
     }
 
+    /// <summary>
+    /// Marks the signup intent as completed.
+    /// </summary>
     public void MarkCompleted()
     {
         Status = SignupIntentStatus.Completed;
     }
 
+    /// <summary>
+    /// Marks the signup intent as abandoned.
+    /// </summary>
     public void MarkAbandoned()
     {
         Status = SignupIntentStatus.Abandoned;
@@ -116,6 +135,9 @@ public sealed class SignupIntent : EntityWithAudit<Guid>
         return trimmed;
     }
 
+    /// <summary>
+    /// Validation limits for signup intent fields.
+    /// </summary>
     public static class Rules
     {
         public const int EmailMaxLength = 320;

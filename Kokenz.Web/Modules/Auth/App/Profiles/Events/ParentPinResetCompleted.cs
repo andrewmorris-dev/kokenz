@@ -5,8 +5,16 @@ using SharedParentPinResetCompleted = Kokenz.Web.Shared.Auth.Profiles.Events.Par
 
 namespace Kokenz.Web.Modules.Auth.App.Profiles.Events;
 
+/// <summary>
+/// Enqueues an outbox integration event when a parent PIN reset is completed.
+/// </summary>
 public sealed class ParentPinResetCompleted(IOutboxQueue outbox) : IEventHandler<DomainParentPinResetCompleted>
 {
+    /// <summary>
+    /// Handles the domain event by translating it to an outbox integration event.
+    /// </summary>
+    /// <param name="domainEvent">The domain event to translate and enqueue.</param>
+    /// <param name="cancellationToken">Token used to cancel the operation.</param>
     public Task Handle(DomainParentPinResetCompleted domainEvent, CancellationToken cancellationToken)
     {
         var integrationEvent = new SharedParentPinResetCompleted(

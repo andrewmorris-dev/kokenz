@@ -9,8 +9,18 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kokenz.Web.Modules.Billing.App.Promotions;
 
+/// <summary>
+/// Deactivates a promotion so it is no longer shown to users during plan selection.
+/// </summary>
+/// <remarks>
+/// This is an admin-only operation. Deactivating a promotion does not change plan pricing; it affects what copy is
+/// displayed alongside pricing.
+/// </remarks>
 internal class DeactivatePromotion : Kokenz.Web.Shared.Billing.Promotions.DeactivatePromotion
 {
+    /// <summary>
+    /// API endpoint for deactivating a promotion.
+    /// </summary>
     public sealed class Endpoint : IEndpointRegistrar
     {
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -32,9 +42,15 @@ internal class DeactivatePromotion : Kokenz.Web.Shared.Billing.Promotions.Deacti
         }
     }
 
+    /// <summary>
+    /// Handler that deactivates the promotion and records the operator for auditing.
+    /// </summary>
     internal sealed class Handler(IModuleDb db, IHandlerContextAccessor accessor)
         : HandlerBase(accessor), IHandler<Request, Response>
     {
+        /// <summary>
+        /// Deactivates the promotion and persists the change.
+        /// </summary>
         public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var promotion = await db.Promotions
@@ -66,6 +82,9 @@ internal class DeactivatePromotion : Kokenz.Web.Shared.Billing.Promotions.Deacti
         }
     }
 
+    /// <summary>
+    /// Validates inputs for deactivating a promotion.
+    /// </summary>
     internal sealed class Validator : AbstractValidator<Request>
     {
         public Validator()

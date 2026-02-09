@@ -5,10 +5,20 @@ using Microsoft.AspNetCore.Authorization;
 
 namespace Kokenz.Web.Modules.Auth.Policies;
 
+/// <summary>
+/// Authorization handler that validates the caller has an active profile selection for the current device session.
+/// </summary>
+/// <remarks>
+/// Profile selection is resolved via a device session token. When a parent profile is required, the handler also
+/// enforces that the parent verification window (PIN verification) is still valid.
+/// </remarks>
 public sealed class ProfileAuthorizationHandler(
     IDeviceSessionTokenResolver tokenResolver,
     IActiveProfileContextResolver activeProfileResolver) : AuthorizationHandler<ProfileRequirement>
 {
+    /// <summary>
+    /// Resolves the active profile for the request and succeeds when it satisfies the requirement.
+    /// </summary>
     protected override async Task HandleRequirementAsync(AuthorizationHandlerContext context, ProfileRequirement requirement)
     {
         var userId = TryGetUserId(context.User);

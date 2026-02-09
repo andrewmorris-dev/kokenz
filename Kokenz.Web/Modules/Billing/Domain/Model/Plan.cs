@@ -3,6 +3,14 @@ using Kokenz.Web.Platform.Core.Domain.Common;
 
 namespace Kokenz.Web.Modules.Billing.Domain.Model;
 
+/// <summary>
+/// Represents a billing plan (subscription or one-time) that can be offered to users.
+/// </summary>
+/// <remarks>
+/// A plan is identified by a stable <see cref="Key"/> and has user-facing presentation data such as
+/// <see cref="DisplayName"/> and trial settings. Purchasable offers are represented separately as
+/// <see cref="PlanPrice"/> records.
+/// </remarks>
 public sealed class Plan : EntityWithAuditAndStatus<Guid>
 {
     public string Key { get; private set; } = string.Empty;
@@ -11,6 +19,9 @@ public sealed class Plan : EntityWithAuditAndStatus<Guid>
     public int TrialDays { get; private set; }
     public bool IsDefault { get; private set; }
 
+    /// <summary>
+    /// Creates a new plan with a generated id and emits a <see cref="PlanCreated"/> domain event.
+    /// </summary>
     public static Plan Create(string key, string displayName, PlanType type, int trialDays, bool isDefault)
     {
         return CreateInternal(Guid.CreateVersion7(), key, displayName, type, trialDays, isDefault);
@@ -82,6 +93,9 @@ public sealed class Plan : EntityWithAuditAndStatus<Guid>
         return plan;
     }
 
+    /// <summary>
+    /// Updates the plan display name and emits a <see cref="PlanRenamed"/> domain event when changed.
+    /// </summary>
     public void Rename(string displayName)
     {
         if (string.IsNullOrWhiteSpace(displayName))
@@ -105,6 +119,9 @@ public sealed class Plan : EntityWithAuditAndStatus<Guid>
         AddEvent(new PlanRenamed(Id, DisplayName));
     }
 
+    /// <summary>
+    /// Updates the plan trial-days setting and emits a <see cref="PlanTrialDaysChanged"/> domain event when changed.
+    /// </summary>
     public void SetTrialDays(int trialDays)
     {
         if (trialDays < 0)
@@ -122,11 +139,21 @@ public sealed class Plan : EntityWithAuditAndStatus<Guid>
         AddEvent(new PlanTrialDaysChanged(Id, TrialDays));
     }
 
+    /// <summary>
+    /// Marks the plan as default (or not default).
+    /// </summary>
+    /// <remarks>
+    /// This method does not emit a default-changed event on its own. The application layer coordinates default plan
+    /// updates to ensure only one active plan is default and emits <see cref="DefaultPlanChanged"/> when appropriate.
+    /// </remarks>
     public void MarkDefault(bool isDefault)
     {
         IsDefault = isDefault;
     }
 
+    /// <summary>
+    /// Activates the plan and emits a <see cref="PlanActivated"/> domain event when transitioning from inactive to active.
+    /// </summary>
     public override void Activate(Guid? userId = null)
     {
         var wasInactive = InactivatedOn is not null;
@@ -138,6 +165,9 @@ public sealed class Plan : EntityWithAuditAndStatus<Guid>
         }
     }
 
+    /// <summary>
+    /// Deactivates the plan and emits a <see cref="PlanDeactivated"/> domain event when transitioning from active to inactive.
+    /// </summary>
     public override void Deactivate(Guid? userId = null)
     {
         var wasActive = InactivatedOn is null;
@@ -149,6 +179,9 @@ public sealed class Plan : EntityWithAuditAndStatus<Guid>
         }
     }
 
+    /// <summary>
+    /// Validation limits for plan fields.
+    /// </summary>
     public static class Rules
     {
         public const int KeyMaxLength = 60;

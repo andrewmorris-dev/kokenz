@@ -3,6 +3,13 @@ using Kokenz.Web.Platform.Core.Domain.Common;
 
 namespace Kokenz.Web.Modules.Billing.Domain.Model;
 
+/// <summary>
+/// Represents a recurring subscription at a payment provider for a user and plan.
+/// </summary>
+/// <remarks>
+/// Subscriptions track provider identifiers, current billing period, and normalized status. Domain events emitted by
+/// this entity are typically used to keep entitlements in sync and to publish integration events.
+/// </remarks>
 public sealed class Subscription : EntityWithAudit<Guid>
 {
     public Guid UserId { get; private set; }
@@ -14,6 +21,9 @@ public sealed class Subscription : EntityWithAudit<Guid>
     public DateTimeOffset CurrentPeriodEndsOn { get; private set; }
     public DateTimeOffset? CanceledOn { get; private set; }
 
+    /// <summary>
+    /// Creates a new subscription and emits a status-specific domain event.
+    /// </summary>
     public static Subscription Create(
         Guid userId,
         Guid planId,
@@ -74,6 +84,9 @@ public sealed class Subscription : EntityWithAudit<Guid>
         return subscription;
     }
 
+    /// <summary>
+    /// Updates the subscription status and emits the corresponding domain event when changed.
+    /// </summary>
     public void UpdateStatus(SubscriptionStatus status, DateTimeOffset? canceledOn)
     {
         if (Status == status && CanceledOn == canceledOn)
@@ -87,6 +100,9 @@ public sealed class Subscription : EntityWithAudit<Guid>
         AddStatusEvent(Status);
     }
 
+    /// <summary>
+    /// Updates the subscription billing period and emits a <see cref="SubscriptionRenewed"/> domain event when changed.
+    /// </summary>
     public void UpdatePeriod(DateTimeOffset currentPeriodStartsOn, DateTimeOffset currentPeriodEndsOn)
     {
         if (currentPeriodEndsOn <= currentPeriodStartsOn)
@@ -112,6 +128,9 @@ public sealed class Subscription : EntityWithAudit<Guid>
             CurrentPeriodEndsOn));
     }
 
+    /// <summary>
+    /// Changes the plan associated with this subscription and emits a <see cref="SubscriptionPlanChanged"/> domain event when changed.
+    /// </summary>
     public void ChangePlan(Guid planId)
     {
         if (planId == Guid.Empty)
@@ -196,6 +215,9 @@ public sealed class Subscription : EntityWithAudit<Guid>
         }
     }
 
+    /// <summary>
+    /// Validation limits for subscription fields.
+    /// </summary>
     public static class Rules
     {
         public const int ProviderIdMaxLength = 128;

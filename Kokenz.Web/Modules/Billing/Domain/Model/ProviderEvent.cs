@@ -2,6 +2,13 @@ using Kokenz.Web.Platform.Core.Domain.Common;
 
 namespace Kokenz.Web.Modules.Billing.Domain.Model;
 
+/// <summary>
+/// Stores a raw payment-provider webhook event for idempotent processing and auditing.
+/// </summary>
+/// <remarks>
+/// Webhook receivers persist provider events so multiple workers can safely process the same incoming callback
+/// without double-applying side effects. The <see cref="Status"/> field is used to claim and track processing.
+/// </remarks>
 public sealed class ProviderEvent : EntityWithAudit<Guid>
 {
     public PaymentProvider Provider { get; private set; }
@@ -14,6 +21,9 @@ public sealed class ProviderEvent : EntityWithAudit<Guid>
     public DateTimeOffset? ProcessedOn { get; private set; }
     public string? Error { get; private set; }
 
+    /// <summary>
+    /// Creates a new provider event in the <see cref="ProviderEventStatus.Received"/> state.
+    /// </summary>
     public static ProviderEvent Receive(
         PaymentProvider provider,
         string providerEventId,
@@ -83,12 +93,18 @@ public sealed class ProviderEvent : EntityWithAudit<Guid>
         };
     }
 
+    /// <summary>
+    /// Marks the event as processing (typically after it has been claimed by a worker).
+    /// </summary>
     public void MarkProcessing()
     {
         Status = ProviderEventStatus.Processing;
         Error = null;
     }
 
+    /// <summary>
+    /// Marks the event as processed successfully.
+    /// </summary>
     public void MarkProcessed(DateTimeOffset processedOn)
     {
         if (processedOn == default)
@@ -101,6 +117,9 @@ public sealed class ProviderEvent : EntityWithAudit<Guid>
         Error = null;
     }
 
+    /// <summary>
+    /// Marks the event as ignored and stores an optional reason.
+    /// </summary>
     public void MarkIgnored(DateTimeOffset processedOn, string? reason)
     {
         if (processedOn == default)
@@ -113,6 +132,9 @@ public sealed class ProviderEvent : EntityWithAudit<Guid>
         Error = TrimError(reason);
     }
 
+    /// <summary>
+    /// Marks the event as failed and stores an error message.
+    /// </summary>
     public void MarkFailed(DateTimeOffset processedOn, string error)
     {
         if (processedOn == default)
@@ -146,6 +168,9 @@ public sealed class ProviderEvent : EntityWithAudit<Guid>
         return trimmed[..Rules.ErrorMaxLength];
     }
 
+    /// <summary>
+    /// Validation limits for provider event fields.
+    /// </summary>
     public static class Rules
     {
         public const int ProviderEventIdMaxLength = 128;

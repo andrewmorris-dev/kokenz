@@ -10,8 +10,18 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kokenz.Web.Modules.Billing.App.Prices;
 
+/// <summary>
+/// Updates the start/end availability window for a plan price.
+/// </summary>
+/// <remarks>
+/// This is an admin-only operation. The resulting window must not overlap other prices for the same
+/// plan/interval/channel/currency.
+/// </remarks>
 internal class SetPlanPriceWindow : Kokenz.Web.Shared.Billing.Prices.SetPlanPriceWindow
 {
+    /// <summary>
+    /// API endpoint for updating a plan price window.
+    /// </summary>
     public sealed class Endpoint : IEndpointRegistrar
     {
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -34,9 +44,15 @@ internal class SetPlanPriceWindow : Kokenz.Web.Shared.Billing.Prices.SetPlanPric
         }
     }
 
+    /// <summary>
+    /// Handler that validates window rules and persists the updated dates.
+    /// </summary>
     internal sealed class Handler(IModuleDb db, IHandlerContextAccessor accessor)
         : HandlerBase(accessor), IHandler<Request, Response>
     {
+        /// <summary>
+        /// Updates the plan price window and saves the change.
+        /// </summary>
         public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var price = await db.PlanPrices
@@ -108,6 +124,9 @@ internal class SetPlanPriceWindow : Kokenz.Web.Shared.Billing.Prices.SetPlanPric
         private sealed record PriceWindow(DateTimeOffset? StartsOn, DateTimeOffset? EndsOn);
     }
 
+    /// <summary>
+    /// Validates inputs for setting a plan price window.
+    /// </summary>
     internal sealed class Validator : AbstractValidator<Request>
     {
         public Validator()

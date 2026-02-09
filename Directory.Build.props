@@ -2,6 +2,9 @@
   <PropertyGroup>
     <!-- Prevent accidental compilation of custom build output folders created by ad-hoc build scripts/commands. -->
     <DefaultItemExcludes>$(DefaultItemExcludes);**\obj_build\**;**\bin_build\**</DefaultItemExcludes>
+
+    <!-- Opt-in: headless local Sonar-style analysis (see scripts/sonar-local.ps1). -->
+    <SonarAnalyzerCSharpVersion>10.19.0.132793</SonarAnalyzerCSharpVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -21,4 +24,16 @@
       <Value>Kokenz.Web/Modules/**/App/**/*.cs</Value>
     </SonarQubeSetting>
   </ItemGroup>
+
+  <!-- Opt-in: add Sonar analyzers without impacting normal builds. -->
+  <ItemGroup Condition="'$(RunLocalSonarAnalyzers)' == 'true'">
+    <PackageReference Include="SonarAnalyzer.CSharp" Version="$(SonarAnalyzerCSharpVersion)" PrivateAssets="all" />
+    <PackageReference Include="SonarAnalyzer.CSharp.Styling" Version="$(SonarAnalyzerCSharpVersion)" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- Opt-in: write analyzer diagnostics to SARIF so scripts can post-process results. -->
+  <PropertyGroup Condition="'$(SonarLocalReportDir)' != '' and '$(ErrorLog)' == ''">
+    <ErrorLog Condition="'$(TargetFramework)' != ''">$(SonarLocalReportDir)\$(MSBuildProjectName)-$(TargetFramework).sarif</ErrorLog>
+    <ErrorLog Condition="'$(TargetFramework)' == ''">$(SonarLocalReportDir)\$(MSBuildProjectName).sarif</ErrorLog>
+  </PropertyGroup>
 </Project>

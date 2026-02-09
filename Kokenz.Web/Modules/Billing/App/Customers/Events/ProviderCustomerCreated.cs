@@ -5,8 +5,14 @@ using SharedProviderCustomerCreated = Kokenz.Web.Shared.Billing.Customers.Events
 
 namespace Kokenz.Web.Modules.Billing.App.Customers.Events;
 
+/// <summary>
+/// Publishes an outbox integration event when a provider customer record is created.
+/// </summary>
 public sealed class ProviderCustomerCreated(IOutboxQueue outbox) : IEventHandler<DomainProviderCustomerCreated>
 {
+    /// <summary>
+    /// Enqueues the corresponding shared integration event for downstream processing.
+    /// </summary>
     public Task Handle(DomainProviderCustomerCreated domainEvent, CancellationToken cancellationToken)
     {
         var integrationEvent = new SharedProviderCustomerCreated(

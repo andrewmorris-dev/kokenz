@@ -1,34 +1,101 @@
 @implements IDisposable
 
 <div id="e2e-ready"
-     data-e2e-ready="true"
-     data-mode="server"
+     data-e2e-ready="@readyAttribute"
+     data-mode="@mode"
      data-path="@path"
      data-ts="@timestamp"
      hidden></div>
 
 @code {
+    [Parameter] public bool ExpectInteractive { get; set; } = true;
+
     [Inject] private NavigationManager Navigation { get; set; } = default!;
 
     private string path = string.Empty;
     private long timestamp;
+    private string readyAttribute = "false";
+    private string mode = "unknown";
 
     protected override void OnInitialized()
     {
         UpdateBeacon(Navigation.Uri);
         Navigation.LocationChanged += OnLocationChanged;
+        _ = RefreshReadyState();
     }
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs args)
     {
         UpdateBeacon(args.Location);
+        RefreshReadyState();
         _ = InvokeAsync(StateHasChanged);
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        // When prerender is enabled for interactive routes, this component renders once during the
+        // prerender pass and again when the app becomes interactive. Update the readiness flags
+        // so E2E can reliably wait for hydration without false positives.
+        if (RefreshReadyState())
+        {
+            StateHasChanged();
+        }
     }
 
     private void UpdateBeacon(string location)
     {
         path = Navigation.ToBaseRelativePath(location);
         timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+    }
+
+    private bool RefreshReadyState()
+    {
+        var isInteractive = RendererInfo?.IsInteractive == true;
+        var isReady = !ExpectInteractive || isInteractive;
+
+        var nextReady = isReady ? "true" : "false";
+        var nextMode = mode;
+
+        if (!ExpectInteractive)
+        {
+            nextMode = "static";
+        }
+        else if (!isInteractive)
+        {
+            nextMode = "prerender";
+        }
+        else
+        {
+            nextMode = NormalizeRendererName(RendererInfo?.Name);
+        }
+
+        var changed = !string.Equals(readyAttribute, nextReady, StringComparison.Ordinal)
+                      || !string.Equals(mode, nextMode, StringComparison.Ordinal);
+
+        readyAttribute = nextReady;
+        mode = nextMode;
+
+        return changed;
+    }
+
+    private static string NormalizeRendererName(string? rendererName)
+    {
+        if (string.IsNullOrWhiteSpace(rendererName))
+        {
+            return "interactive";
+        }
+
+        if (rendererName.Contains("webassembly", StringComparison.OrdinalIgnoreCase))
+        {
+            return "wasm";
+        }
+
+        if (rendererName.Contains("server", StringComparison.OrdinalIgnoreCase))
+        {
+            return "server";
+        }
+
+        return rendererName;
     }
 
     public void Dispose()

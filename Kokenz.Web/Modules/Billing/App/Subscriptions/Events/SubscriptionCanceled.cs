@@ -5,8 +5,14 @@ using SharedSubscriptionCanceled = Kokenz.Web.Shared.Billing.Subscriptions.Event
 
 namespace Kokenz.Web.Modules.Billing.App.Subscriptions.Events;
 
+/// <summary>
+/// Publishes an outbox integration event when a subscription is canceled.
+/// </summary>
 public sealed class SubscriptionCanceled(IOutboxQueue outbox) : IEventHandler<DomainSubscriptionCanceled>
 {
+    /// <summary>
+    /// Enqueues the corresponding shared integration event for downstream processing.
+    /// </summary>
     public Task Handle(DomainSubscriptionCanceled domainEvent, CancellationToken cancellationToken)
     {
         var integrationEvent = new SharedSubscriptionCanceled(

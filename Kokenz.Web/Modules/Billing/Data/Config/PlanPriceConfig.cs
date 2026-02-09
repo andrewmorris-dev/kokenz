@@ -6,6 +6,9 @@ using NpgsqlTypes;
 
 namespace Kokenz.Web.Modules.Billing.Data.Config;
 
+/// <summary>
+/// EF Core configuration for the <see cref="PlanPrice"/> entity.
+/// </summary>
 public sealed class PlanPriceConfig() : EntityConfig<PlanPrice>(nameof(IModuleDb.PlanPrices), IModuleDb.SchemaName)
 {
     public override void Configure(EntityTypeBuilder<PlanPrice> builder)

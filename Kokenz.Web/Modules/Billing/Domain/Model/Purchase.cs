@@ -3,6 +3,12 @@ using Kokenz.Web.Platform.Core.Domain.Common;
 
 namespace Kokenz.Web.Modules.Billing.Domain.Model;
 
+/// <summary>
+/// Represents a completed one-time purchase for a user and plan.
+/// </summary>
+/// <remarks>
+/// Purchases are sourced from a payment provider and can later be revoked (for example due to refunds).
+/// </remarks>
 public sealed class Purchase : EntityWithAudit<Guid>
 {
     public Guid UserId { get; private set; }
@@ -12,6 +18,9 @@ public sealed class Purchase : EntityWithAudit<Guid>
     public DateTimeOffset PurchasedOn { get; private set; }
     public DateTimeOffset? RevokedOn { get; private set; }
 
+    /// <summary>
+    /// Creates a new purchase and emits a <see cref="PurchaseCompleted"/> domain event.
+    /// </summary>
     public static Purchase Create(
         Guid userId,
         Guid planId,
@@ -65,6 +74,9 @@ public sealed class Purchase : EntityWithAudit<Guid>
         return purchase;
     }
 
+    /// <summary>
+    /// Marks the purchase as revoked and emits a <see cref="PurchaseRevoked"/> domain event.
+    /// </summary>
     public void Revoke(DateTimeOffset revokedOn)
     {
         if (revokedOn == default)
@@ -77,6 +89,9 @@ public sealed class Purchase : EntityWithAudit<Guid>
         AddEvent(new PurchaseRevoked(Id, RevokedOn.Value));
     }
 
+    /// <summary>
+    /// Validation limits for purchase fields.
+    /// </summary>
     public static class Rules
     {
         public const int ProviderIdMaxLength = 128;

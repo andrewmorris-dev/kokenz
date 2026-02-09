@@ -8,11 +8,21 @@ using SharedPlanPriceCreated = Kokenz.Web.Shared.Billing.Prices.Events.PlanPrice
 
 namespace Kokenz.Web.Modules.Billing.App.Prices.Integrations;
 
+/// <summary>
+/// Stripe integration handler that ensures newly created Stripe-backed plan prices exist in the Stripe catalog.
+/// </summary>
+/// <remarks>
+/// Consumes the shared outbox <c>billing.plan-prices.created</c> event and performs best-effort synchronization:
+/// if the local price no longer exists (or is not a Stripe/web price), the event is ignored.
+/// </remarks>
 public sealed class StripePlanPriceCreatedHandler(
     IModuleDb db,
     StripeCatalogService catalog,
     ILogger<StripePlanPriceCreatedHandler> logger) : IEventHandler<SharedPlanPriceCreated>
 {
+    /// <summary>
+    /// Creates or reconciles the Stripe product/price and stores provider identifiers on the local plan price.
+    /// </summary>
     public async Task Handle(SharedPlanPriceCreated @event, CancellationToken cancellationToken)
     {
         var price = await db.PlanPrices

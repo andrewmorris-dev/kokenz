@@ -10,8 +10,18 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kokenz.Web.Modules.Billing.App.Prices;
 
+/// <summary>
+/// Links a plan price to payment-provider identifiers (product/price ids).
+/// </summary>
+/// <remarks>
+/// This is an admin-only operation. Provider identifiers are only valid for provider-backed prices (not
+/// <see cref="PaymentProvider.None"/>).
+/// </remarks>
 internal class LinkPlanPriceProvider : Kokenz.Web.Shared.Billing.Prices.LinkPlanPriceProvider
 {
+    /// <summary>
+    /// API endpoint for linking provider identifiers to a plan price.
+    /// </summary>
     public sealed class Endpoint : IEndpointRegistrar
     {
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -34,9 +44,15 @@ internal class LinkPlanPriceProvider : Kokenz.Web.Shared.Billing.Prices.LinkPlan
         }
     }
 
+    /// <summary>
+    /// Handler that validates provider rules and updates the stored provider identifiers.
+    /// </summary>
     internal sealed class Handler(IModuleDb db, IHandlerContextAccessor accessor)
         : HandlerBase(accessor), IHandler<Request, Response>
     {
+        /// <summary>
+        /// Updates the provider identifiers for the plan price and saves the change.
+        /// </summary>
         public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var price = await db.PlanPrices
@@ -65,6 +81,9 @@ internal class LinkPlanPriceProvider : Kokenz.Web.Shared.Billing.Prices.LinkPlan
         }
     }
 
+    /// <summary>
+    /// Validates inputs for linking provider identifiers.
+    /// </summary>
     internal sealed class Validator : AbstractValidator<Request>
     {
         public Validator()

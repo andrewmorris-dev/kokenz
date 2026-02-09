@@ -9,8 +9,14 @@ using Microsoft.AspNetCore.WebUtilities;
 
 namespace Kokenz.Web.Modules.Auth.App.Users;
 
+/// <summary>
+/// Auth module use case for requesting an email change confirmation link for the authenticated user.
+/// </summary>
 internal class RequestEmailChangeConfirmation : Kokenz.Web.Shared.Auth.Users.RequestEmailChangeConfirmation
 {
+    /// <summary>
+    /// Generates a confirmation token and enqueues an outbox email notification.
+    /// </summary>
     internal sealed class Handler(
         UserManager<AppUser> userManager,
         IModuleDb db,
@@ -18,6 +24,12 @@ internal class RequestEmailChangeConfirmation : Kokenz.Web.Shared.Auth.Users.Req
         IHandlerContextAccessor contextAccessor)
         : HandlerBase(contextAccessor), IHandler<Request, Response>
     {
+        /// <summary>
+        /// Creates an email change confirmation URL and enqueues an <c>EmailConfirmationRequested</c> outbox event.
+        /// </summary>
+        /// <param name="request">The request containing the new email and base URL.</param>
+        /// <param name="cancellationToken">Token used to cancel the operation.</param>
+        /// <returns>An empty response.</returns>
         public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var userId = RequireUserId();
@@ -71,6 +83,9 @@ internal class RequestEmailChangeConfirmation : Kokenz.Web.Shared.Auth.Users.Req
         }
     }
 
+    /// <summary>
+    /// Validates a <see cref="Request"/> prior to handler execution.
+    /// </summary>
     internal sealed class Validator : AbstractValidator<Request>
     {
         public Validator()

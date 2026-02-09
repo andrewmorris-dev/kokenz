@@ -5,8 +5,14 @@ using SharedSubscriptionTrialStarted = Kokenz.Web.Shared.Billing.Subscriptions.E
 
 namespace Kokenz.Web.Modules.Billing.App.Subscriptions.Events;
 
+/// <summary>
+/// Publishes an outbox integration event when a subscription trial starts.
+/// </summary>
 public sealed class SubscriptionTrialStarted(IOutboxQueue outbox) : IEventHandler<DomainSubscriptionTrialStarted>
 {
+    /// <summary>
+    /// Enqueues the corresponding shared integration event for downstream processing.
+    /// </summary>
     public Task Handle(DomainSubscriptionTrialStarted domainEvent, CancellationToken cancellationToken)
     {
         var integrationEvent = new SharedSubscriptionTrialStarted(

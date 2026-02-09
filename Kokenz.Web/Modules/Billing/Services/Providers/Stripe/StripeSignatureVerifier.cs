@@ -7,8 +7,21 @@ using Microsoft.Extensions.Options;
 
 namespace Kokenz.Web.Modules.Billing.Services.Providers.Stripe;
 
+/// <summary>
+/// Result of validating a Stripe webhook signature.
+/// </summary>
+/// <param name="IsValid">Whether the signature is valid.</param>
+/// <param name="Error">Optional validation error when <paramref name="IsValid"/> is <c>false</c>.</param>
+/// <param name="Timestamp">The parsed signature timestamp when available (UTC).</param>
 public sealed record StripeSignatureValidationResult(bool IsValid, string? Error, DateTimeOffset? Timestamp);
 
+/// <summary>
+/// Verifies Stripe webhook signatures using the configured webhook secret.
+/// </summary>
+/// <remarks>
+/// In Development/Testing, signature verification is treated as optional when no webhook secret is configured, to
+/// support local iteration. Outside local environments, a missing secret causes validation to fail.
+/// </remarks>
 public sealed class StripeSignatureVerifier
 {
     private readonly StripeWebhookOptions _options;
@@ -26,6 +39,12 @@ public sealed class StripeSignatureVerifier
         _logger = logger;
     }
 
+    /// <summary>
+    /// Validates the Stripe signature header for the given payload.
+    /// </summary>
+    /// <param name="payload">The raw request body.</param>
+    /// <param name="signatureHeader">The <c>Stripe-Signature</c> header value.</param>
+    /// <returns>A validation result indicating whether the signature is valid.</returns>
     public StripeSignatureValidationResult Validate(string payload, string signatureHeader)
     {
         if (string.IsNullOrWhiteSpace(_options.WebhookSecret))

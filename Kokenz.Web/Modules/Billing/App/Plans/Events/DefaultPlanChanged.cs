@@ -5,8 +5,14 @@ using SharedDefaultPlanChanged = Kokenz.Web.Shared.Billing.Plans.Events.DefaultP
 
 namespace Kokenz.Web.Modules.Billing.App.Plans.Events;
 
+/// <summary>
+/// Publishes an outbox integration event when the default billing plan changes.
+/// </summary>
 public sealed class DefaultPlanChanged(IOutboxQueue outbox) : IEventHandler<DomainDefaultPlanChanged>
 {
+    /// <summary>
+    /// Enqueues the corresponding shared integration event for downstream processing.
+    /// </summary>
     public Task Handle(DomainDefaultPlanChanged domainEvent, CancellationToken cancellationToken)
     {
         var integrationEvent = new SharedDefaultPlanChanged(

@@ -3,6 +3,9 @@ using Kokenz.Web.Modules.Billing.Domain.Model;
 
 namespace Kokenz.Web.Modules.Billing.Domain.Events;
 
+/// <summary>
+/// Domain event raised when an entitlement enters a trial state.
+/// </summary>
 public sealed record EntitlementTrialStarted(
     Guid EntitlementId,
     Guid UserId,
@@ -14,6 +17,9 @@ public sealed record EntitlementTrialStarted(
     DateTimeOffset? ExpiresOn,
     bool IsLifetime) : Event;
 
+/// <summary>
+/// Domain event raised when an entitlement becomes active.
+/// </summary>
 public sealed record EntitlementActivated(
     Guid EntitlementId,
     Guid UserId,
@@ -25,6 +31,9 @@ public sealed record EntitlementActivated(
     DateTimeOffset? ExpiresOn,
     bool IsLifetime) : Event;
 
+/// <summary>
+/// Domain event raised when an entitlement expires.
+/// </summary>
 public sealed record EntitlementExpired(
     Guid EntitlementId,
     Guid UserId,
@@ -36,6 +45,9 @@ public sealed record EntitlementExpired(
     DateTimeOffset? ExpiresOn,
     bool IsLifetime) : Event;
 
+/// <summary>
+/// Domain event raised when an entitlement is revoked.
+/// </summary>
 public sealed record EntitlementRevoked(
     Guid EntitlementId,
     Guid UserId,
@@ -47,6 +59,9 @@ public sealed record EntitlementRevoked(
     DateTimeOffset? ExpiresOn,
     bool IsLifetime) : Event;
 
+/// <summary>
+/// Domain event raised when an entitlement expiration date changes without changing the status.
+/// </summary>
 public sealed record EntitlementExpirationChanged(
     Guid EntitlementId,
     Guid UserId,

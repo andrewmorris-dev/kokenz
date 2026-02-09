@@ -5,6 +5,9 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Kokenz.Web.Modules.Billing.Data.Config;
 
+/// <summary>
+/// EF Core configuration for the <see cref="Purchase"/> entity.
+/// </summary>
 public sealed class PurchaseConfig() : EntityConfig<Purchase>(nameof(IModuleDb.Purchases), IModuleDb.SchemaName)
 {
     public override void Configure(EntityTypeBuilder<Purchase> builder)

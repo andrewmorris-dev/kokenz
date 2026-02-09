@@ -1,0 +1,17 @@
+<Kokenz.Shared.Routes AppAssemblyName="@AppAssemblyName"
+                      AdditionalAssemblyNames="@AdditionalAssemblyNames"
+                      FallbackLayoutTypeName="@FallbackLayoutTypeName"
+                      NotFoundPageTypeName="@NotFoundPageTypeName"
+                      NotAuthorizedComponentTypeName="@NotAuthorizedComponentTypeName" />
+
+<E2EReadyBeacon ExpectInteractive="@ExpectInteractive" />
+
+@code {
+    [Parameter] public string AppAssemblyName { get; set; } = string.Empty;
+    [Parameter] public IEnumerable<string>? AdditionalAssemblyNames { get; set; }
+    [Parameter] public string? FallbackLayoutTypeName { get; set; }
+    [Parameter] public string? NotFoundPageTypeName { get; set; }
+    [Parameter] public string? NotAuthorizedComponentTypeName { get; set; }
+    [Parameter] public bool ExpectInteractive { get; set; } = true;
+}
+

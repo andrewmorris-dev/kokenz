@@ -11,14 +11,30 @@ using BillingPlan = Kokenz.Web.Modules.Billing.Domain.Model.Plan;
 
 namespace Kokenz.Web.Modules.Billing.App.Checkout;
 
+/// <summary>
+/// Billing module use case for creating a payment provider checkout session for a plan price.
+/// </summary>
 internal class CreateCheckoutSession : Kokenz.Web.Shared.Billing.Checkout.CreateCheckoutSession
 {
+    /// <summary>
+    /// Validates the plan/price state and creates a provider checkout session (Stripe).
+    /// </summary>
     internal sealed class Handler(
         IModuleDb db,
         IStripeCheckoutClient stripeClient,
         IHandlerContextAccessor accessor)
         : HandlerBase(accessor), IHandler<Request, Response>
     {
+        /// <summary>
+        /// Creates a checkout session URL for the requested plan price.
+        /// </summary>
+        /// <remarks>
+        /// Ensures the plan price exists and is available for web checkout, ensures a provider customer exists (when required),
+        /// and uses idempotency keys to avoid duplicate provider resources.
+        /// </remarks>
+        /// <param name="request">The checkout request.</param>
+        /// <param name="cancellationToken">Token used to cancel the operation.</param>
+        /// <returns>The provider checkout URL and identifiers.</returns>
         public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var now = DateTimeOffset.UtcNow;
@@ -210,6 +226,9 @@ internal class CreateCheckoutSession : Kokenz.Web.Shared.Billing.Checkout.Create
         }
     }
 
+    /// <summary>
+    /// Validates a <see cref="Request"/> prior to handler execution.
+    /// </summary>
     internal sealed class Validator : AbstractValidator<Request>
     {
         public Validator()

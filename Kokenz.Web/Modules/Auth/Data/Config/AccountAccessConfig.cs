@@ -5,6 +5,9 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Kokenz.Web.Modules.Auth.Data.Config;
 
+/// <summary>
+/// EF Core configuration for the <see cref="AccountAccess"/> entity.
+/// </summary>
 public sealed class AccountAccessConfig() : EntityConfig<AccountAccess>(nameof(IModuleDb.AccountAccesses), IModuleDb.SchemaName)
 {
     public override void Configure(EntityTypeBuilder<AccountAccess> builder)

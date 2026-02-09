@@ -5,8 +5,14 @@ using SharedPromotionDeactivated = Kokenz.Web.Shared.Billing.Promotions.Events.P
 
 namespace Kokenz.Web.Modules.Billing.App.Promotions.Events;
 
+/// <summary>
+/// Publishes an outbox integration event when a promotion is deactivated.
+/// </summary>
 public sealed class PromotionDeactivated(IOutboxQueue outbox) : IEventHandler<DomainPromotionDeactivated>
 {
+    /// <summary>
+    /// Enqueues the corresponding shared integration event for downstream processing.
+    /// </summary>
     public Task Handle(DomainPromotionDeactivated domainEvent, CancellationToken cancellationToken)
     {
         var integrationEvent = new SharedPromotionDeactivated(

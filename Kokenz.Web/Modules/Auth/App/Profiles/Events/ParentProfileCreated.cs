@@ -5,8 +5,16 @@ using SharedParentProfileCreated = Kokenz.Web.Shared.Auth.Profiles.Events.Parent
 
 namespace Kokenz.Web.Modules.Auth.App.Profiles.Events;
 
+/// <summary>
+/// Enqueues an outbox integration event when a parent profile is created.
+/// </summary>
 public sealed class ParentProfileCreated(IOutboxQueue outbox) : IEventHandler<DomainParentProfileCreated>
 {
+    /// <summary>
+    /// Handles the domain event by translating it to an outbox integration event.
+    /// </summary>
+    /// <param name="domainEvent">The domain event to translate and enqueue.</param>
+    /// <param name="cancellationToken">Token used to cancel the operation.</param>
     public Task Handle(DomainParentProfileCreated domainEvent, CancellationToken cancellationToken)
     {
         var integrationEvent = new SharedParentProfileCreated(

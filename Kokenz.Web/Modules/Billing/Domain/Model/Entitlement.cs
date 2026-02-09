@@ -3,6 +3,13 @@ using Kokenz.Web.Platform.Core.Domain.Common;
 
 namespace Kokenz.Web.Modules.Billing.Domain.Model;
 
+/// <summary>
+/// Represents an effective access grant for a user to a plan.
+/// </summary>
+/// <remarks>
+/// Entitlements are derived from sources such as subscriptions, one-time purchases, or system-provisioned free tiers.
+/// They are the canonical record used to decide whether a user has access to plan features.
+/// </remarks>
 public sealed class Entitlement : EntityWithAudit<Guid>
 {
     public Guid UserId { get; private set; }
@@ -14,6 +21,14 @@ public sealed class Entitlement : EntityWithAudit<Guid>
     public DateTimeOffset? ExpiresOn { get; private set; }
     public bool IsLifetime { get; private set; }
 
+    /// <summary>
+    /// Creates a new entitlement and emits a status-specific domain event.
+    /// </summary>
+    /// <remarks>
+    /// Depending on <paramref name="status"/>, the entitlement raises one of:
+    /// <see cref="EntitlementTrialStarted"/>, <see cref="EntitlementActivated"/>, <see cref="EntitlementExpired"/>, or
+    /// <see cref="EntitlementRevoked"/>.
+    /// </remarks>
     public static Entitlement Create(
         Guid userId,
         Guid planId,
@@ -72,6 +87,13 @@ public sealed class Entitlement : EntityWithAudit<Guid>
         return entitlement;
     }
 
+    /// <summary>
+    /// Updates the entitlement status and/or expiration date, emitting the appropriate domain event.
+    /// </summary>
+    /// <remarks>
+    /// When the status changes, a status-specific event is emitted. When only the expiration date changes,
+    /// <see cref="EntitlementExpirationChanged"/> is emitted.
+    /// </remarks>
     public void UpdateStatus(EntitlementStatus status, DateTimeOffset? expiresOn)
     {
         if (expiresOn.HasValue && expiresOn <= EffectiveOn)
@@ -159,6 +181,9 @@ public sealed class Entitlement : EntityWithAudit<Guid>
         }
     }
 
+    /// <summary>
+    /// Validation limits for entitlement fields.
+    /// </summary>
     public static class Rules
     {
         public const int SourceIdMaxLength = 128;

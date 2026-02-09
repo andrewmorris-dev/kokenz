@@ -10,8 +10,17 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kokenz.Web.Modules.Billing.App.Plans;
 
+/// <summary>
+/// Renames an existing billing plan.
+/// </summary>
+/// <remarks>
+/// This is an admin-only operation. Soft-deleted plans are treated as not found.
+/// </remarks>
 internal class RenamePlan : Kokenz.Web.Shared.Billing.Plans.RenamePlan
 {
+    /// <summary>
+    /// API endpoint for renaming a plan.
+    /// </summary>
     public sealed class Endpoint : IEndpointRegistrar
     {
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -34,9 +43,15 @@ internal class RenamePlan : Kokenz.Web.Shared.Billing.Plans.RenamePlan
         }
     }
 
+    /// <summary>
+    /// Handler that loads the plan and applies the new display name.
+    /// </summary>
     internal sealed class Handler(IModuleDb db, IHandlerContextAccessor accessor)
         : HandlerBase(accessor), IHandler<Request, Response>
     {
+        /// <summary>
+        /// Renames the plan and persists the change.
+        /// </summary>
         public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var plan = await db.Plans
@@ -55,6 +70,9 @@ internal class RenamePlan : Kokenz.Web.Shared.Billing.Plans.RenamePlan
         }
     }
 
+    /// <summary>
+    /// Validates inputs for renaming a plan.
+    /// </summary>
     internal sealed class Validator : AbstractValidator<Request>
     {
         public Validator()

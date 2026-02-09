@@ -10,8 +10,14 @@ using Microsoft.Extensions.Options;
 
 namespace Kokenz.Web.Modules.Billing;
 
+/// <summary>
+/// Billing module registration for checkout, catalog, webhook processing, and provider integrations.
+/// </summary>
 public sealed class Module : IModule
 {
+    /// <summary>
+    /// Registers Billing module services and options with the host application.
+    /// </summary>
     public WebApplicationBuilder Build(WebApplicationBuilder builder)
     {
         builder.Services.AddSeeder<Data.Seeder>(RunMode.RunAlways);
@@ -44,6 +50,9 @@ public sealed class Module : IModule
         return builder;
     }
 
+    /// <summary>
+    /// Configures the host application pipeline for the Billing module.
+    /// </summary>
     public WebApplication Configure(WebApplication app)
     {
         return app;

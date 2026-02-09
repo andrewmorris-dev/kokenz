@@ -5,8 +5,14 @@ using SharedSubscriptionPastDue = Kokenz.Web.Shared.Billing.Subscriptions.Events
 
 namespace Kokenz.Web.Modules.Billing.App.Subscriptions.Events;
 
+/// <summary>
+/// Publishes an outbox integration event when a subscription enters a past-due state.
+/// </summary>
 public sealed class SubscriptionPastDue(IOutboxQueue outbox) : IEventHandler<DomainSubscriptionPastDue>
 {
+    /// <summary>
+    /// Enqueues the corresponding shared integration event for downstream processing.
+    /// </summary>
     public Task Handle(DomainSubscriptionPastDue domainEvent, CancellationToken cancellationToken)
     {
         var integrationEvent = new SharedSubscriptionPastDue(

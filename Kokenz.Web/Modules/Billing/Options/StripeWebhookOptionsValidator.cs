@@ -3,8 +3,14 @@ using Microsoft.Extensions.Options;
 
 namespace Kokenz.Web.Modules.Billing.Options;
 
+/// <summary>
+/// Validates that required Stripe webhook options are configured for the current environment.
+/// </summary>
 public sealed class StripeWebhookOptionsValidator(IHostEnvironment environment) : IValidateOptions<StripeWebhookOptions>
 {
+    /// <summary>
+    /// Validates the options and returns a success/failure result.
+    /// </summary>
     public ValidateOptionsResult Validate(string? name, StripeWebhookOptions options)
     {
         if (options is null)

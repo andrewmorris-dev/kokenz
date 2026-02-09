@@ -9,8 +9,17 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kokenz.Web.Modules.Billing.App.Promotions;
 
+/// <summary>
+/// Updates the start/end window that controls when a promotion is active.
+/// </summary>
+/// <remarks>
+/// This is an admin-only operation. The window controls visibility of the promotion but does not change pricing.
+/// </remarks>
 internal class UpdatePromotionWindow : Kokenz.Web.Shared.Billing.Promotions.UpdatePromotionWindow
 {
+    /// <summary>
+    /// API endpoint for updating a promotion window.
+    /// </summary>
     public sealed class Endpoint : IEndpointRegistrar
     {
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -33,9 +42,15 @@ internal class UpdatePromotionWindow : Kokenz.Web.Shared.Billing.Promotions.Upda
         }
     }
 
+    /// <summary>
+    /// Handler that updates the promotion window and persists the change.
+    /// </summary>
     internal sealed class Handler(IModuleDb db, IHandlerContextAccessor accessor)
         : HandlerBase(accessor), IHandler<Request, Response>
     {
+        /// <summary>
+        /// Updates the promotion start/end dates and saves them.
+        /// </summary>
         public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var promotion = await db.Promotions
@@ -54,6 +69,9 @@ internal class UpdatePromotionWindow : Kokenz.Web.Shared.Billing.Promotions.Upda
         }
     }
 
+    /// <summary>
+    /// Validates inputs for updating a promotion window.
+    /// </summary>
     internal sealed class Validator : AbstractValidator<Request>
     {
         public Validator()

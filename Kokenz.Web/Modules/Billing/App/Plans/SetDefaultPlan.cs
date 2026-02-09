@@ -10,8 +10,18 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kokenz.Web.Modules.Billing.App.Plans;
 
+/// <summary>
+/// Marks a plan as the default plan used by plan listings and purchase flows.
+/// </summary>
+/// <remarks>
+/// This is an admin-only operation. The target plan must be active. The operation is idempotent when the plan is
+/// already the default.
+/// </remarks>
 internal class SetDefaultPlan : Kokenz.Web.Shared.Billing.Plans.SetDefaultPlan
 {
+    /// <summary>
+    /// API endpoint for setting the default plan.
+    /// </summary>
     public sealed class Endpoint : IEndpointRegistrar
     {
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -33,9 +43,19 @@ internal class SetDefaultPlan : Kokenz.Web.Shared.Billing.Plans.SetDefaultPlan
         }
     }
 
+    /// <summary>
+    /// Handler that ensures only one plan is marked as default and emits a default-changed event.
+    /// </summary>
     internal sealed class Handler(IModuleDb db, IHandlerContextAccessor accessor)
         : HandlerBase(accessor), IHandler<Request, Response>
     {
+        /// <summary>
+        /// Sets the specified plan as default, clearing any previous default.
+        /// </summary>
+        /// <remarks>
+        /// Updates are performed within a transaction to avoid ending up with zero or multiple defaults if a
+        /// persistence step fails mid-operation.
+        /// </remarks>
         public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var plan = await db.Plans
@@ -85,6 +105,9 @@ internal class SetDefaultPlan : Kokenz.Web.Shared.Billing.Plans.SetDefaultPlan
         }
     }
 
+    /// <summary>
+    /// Validates inputs for setting the default plan.
+    /// </summary>
     internal sealed class Validator : AbstractValidator<Request>
     {
         public Validator()

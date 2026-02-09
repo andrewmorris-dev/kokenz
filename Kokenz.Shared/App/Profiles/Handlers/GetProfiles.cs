@@ -12,6 +12,7 @@ internal sealed class GetProfilesHandler : IClientHandler<GetProfilesQuery, Prof
     private readonly IProfilesGatewayClient _api;
     private readonly IProfileSyncOrchestrator _sync;
     private readonly ILogger<GetProfilesHandler> _logger;
+    private int _backgroundRefreshInProgress;
 
     // Keep the constructor public so DI can instantiate this internal type.
     public GetProfilesHandler(
@@ -33,7 +34,7 @@ internal sealed class GetProfilesHandler : IClientHandler<GetProfilesQuery, Prof
 
         if (!request.ForceRefresh && localProfiles.Count > 0)
         {
-            _ = RefreshFromServerAsync(localProfiles, activeProfileId);
+            TryStartBackgroundRefresh();
             _ = _sync.TriggerSyncAsync(CancellationToken.None);
             return new ProfileListResult(localProfiles, activeProfileId, true);
         }
@@ -42,14 +43,9 @@ internal sealed class GetProfilesHandler : IClientHandler<GetProfilesQuery, Prof
         {
             var remote = await _api.GetProfilesAsync(cancellationToken);
             var merged = MergeProfiles(localProfiles, remote.Profiles);
-            await RemoveMissingProfilesAsync(localProfiles, merged, cancellationToken);
-            await _store.UpsertProfilesAsync(merged, cancellationToken);
 
             var resolvedActive = remote.ActiveProfileId ?? activeProfileId;
-            if (resolvedActive.HasValue)
-            {
-                await _store.SetActiveProfileAsync(resolvedActive, DateTimeOffset.UtcNow, cancellationToken);
-            }
+            await ApplySnapshotAsync(localProfiles, merged, activeProfileId, resolvedActive, cancellationToken);
 
             _ = _sync.TriggerSyncAsync(CancellationToken.None);
             return new ProfileListResult(merged, resolvedActive, false);
@@ -69,24 +65,55 @@ internal sealed class GetProfilesHandler : IClientHandler<GetProfilesQuery, Prof
         }
     }
 
-    private async Task RefreshFromServerAsync(IReadOnlyList<ProfileSummary> localProfiles, Guid? activeProfileId)
+    private void TryStartBackgroundRefresh()
+    {
+        if (System.Threading.Interlocked.Exchange(ref _backgroundRefreshInProgress, 1) == 1)
+        {
+            return;
+        }
+
+        _ = RefreshFromServerAsync()
+            .ContinueWith(
+                _ => System.Threading.Interlocked.Exchange(ref _backgroundRefreshInProgress, 0),
+                TaskScheduler.Default);
+    }
+
+    private async Task RefreshFromServerAsync()
     {
         try
         {
+            var localProfiles = await _store.GetProfilesAsync(CancellationToken.None);
+            var activeProfileId = await _store.GetActiveProfileIdAsync(CancellationToken.None);
             var remote = await _api.GetProfilesAsync(CancellationToken.None);
             var merged = MergeProfiles(localProfiles, remote.Profiles);
-            await RemoveMissingProfilesAsync(localProfiles, merged, CancellationToken.None);
-            await _store.UpsertProfilesAsync(merged, CancellationToken.None);
 
             var resolvedActive = remote.ActiveProfileId ?? activeProfileId;
-            if (resolvedActive.HasValue)
-            {
-                await _store.SetActiveProfileAsync(resolvedActive, DateTimeOffset.UtcNow, CancellationToken.None);
-            }
+            await ApplySnapshotAsync(localProfiles, merged, activeProfileId, resolvedActive, CancellationToken.None);
         }
         catch
         {
             // Ignore background refresh failures.
+        }
+    }
+
+    private async Task ApplySnapshotAsync(
+        IReadOnlyList<ProfileSummary> localProfiles,
+        IReadOnlyList<ProfileSummary> mergedProfiles,
+        Guid? currentActiveProfileId,
+        Guid? resolvedActiveProfileId,
+        CancellationToken cancellationToken)
+    {
+        await RemoveMissingProfilesAsync(localProfiles, mergedProfiles, cancellationToken);
+
+        var profilesToUpsert = GetProfilesToUpsert(localProfiles, mergedProfiles);
+        if (profilesToUpsert.Count > 0)
+        {
+            await _store.UpsertProfilesAsync(profilesToUpsert, cancellationToken);
+        }
+
+        if (resolvedActiveProfileId != currentActiveProfileId)
+        {
+            await _store.SetActiveProfileAsync(resolvedActiveProfileId, DateTimeOffset.UtcNow, cancellationToken);
         }
     }
 
@@ -105,14 +132,60 @@ internal sealed class GetProfilesHandler : IClientHandler<GetProfilesQuery, Prof
         }
     }
 
+    private static IReadOnlyList<ProfileSummary> GetProfilesToUpsert(
+        IReadOnlyList<ProfileSummary> localProfiles,
+        IReadOnlyList<ProfileSummary> mergedProfiles)
+    {
+        if (mergedProfiles.Count == 0)
+        {
+            return Array.Empty<ProfileSummary>();
+        }
+
+        var localById = localProfiles.ToDictionary(profile => profile.Id);
+        var changed = new List<ProfileSummary>();
+        foreach (var merged in mergedProfiles)
+        {
+            if (!localById.TryGetValue(merged.Id, out var existing) || existing != merged)
+            {
+                changed.Add(merged);
+            }
+        }
+
+        return changed;
+    }
+
+    private static bool IsSameServerSnapshot(ProfileSummary local, ProfileSummary remote)
+    {
+        return local.Id == remote.Id
+               && local.Name == remote.Name
+               && local.Type == remote.Type
+               && local.IsActive == remote.IsActive
+               && local.RequiresPin == remote.RequiresPin
+               && local.IsPinLocked == remote.IsPinLocked;
+    }
+
     private static IReadOnlyList<ProfileSummary> MergeProfiles(
         IReadOnlyList<ProfileSummary> local,
         IReadOnlyList<ProfileSummary> remote)
     {
         var merged = new Dictionary<Guid, ProfileSummary>();
+        var localById = local.ToDictionary(profile => profile.Id);
         foreach (var profile in remote)
         {
-            merged[profile.Id] = profile with { SyncStatus = SyncStatus.Synced };
+            var syncedRemote = profile with { SyncStatus = SyncStatus.Synced };
+
+            // The gateway does not supply timestamps, so avoid mutating LastModifiedOn on every fetch.
+            // If the server snapshot is unchanged, keep the locally stored record as-is.
+            if (localById.TryGetValue(profile.Id, out var localProfile)
+                && localProfile.SyncStatus == SyncStatus.Synced
+                && IsSameServerSnapshot(localProfile, syncedRemote))
+            {
+                merged[profile.Id] = localProfile;
+            }
+            else
+            {
+                merged[profile.Id] = syncedRemote;
+            }
         }
 
         foreach (var profile in local)

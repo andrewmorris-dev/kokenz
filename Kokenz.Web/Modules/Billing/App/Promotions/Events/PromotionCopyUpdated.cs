@@ -5,8 +5,14 @@ using SharedPromotionCopyUpdated = Kokenz.Web.Shared.Billing.Promotions.Events.P
 
 namespace Kokenz.Web.Modules.Billing.App.Promotions.Events;
 
+/// <summary>
+/// Publishes an outbox integration event when a promotion's display text changes.
+/// </summary>
 public sealed class PromotionCopyUpdated(IOutboxQueue outbox) : IEventHandler<DomainPromotionCopyUpdated>
 {
+    /// <summary>
+    /// Enqueues the corresponding shared integration event for downstream processing.
+    /// </summary>
     public Task Handle(DomainPromotionCopyUpdated domainEvent, CancellationToken cancellationToken)
     {
         var integrationEvent = new SharedPromotionCopyUpdated(

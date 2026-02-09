@@ -3,8 +3,14 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kokenz.Web.Modules.Auth.Data;
 
-public static class   AuthModelBuilderExtensions
+/// <summary>
+/// Extension methods for configuring Auth module EF Core model mappings.
+/// </summary>
+public static class AuthModelBuilderExtensions
 {
+    /// <summary>
+    /// Configures Identity tables to use the Auth schema and module-specific table names.
+    /// </summary>
     public static void ConfigureAuthSchema(this ModelBuilder builder)
     {
         var schema = IModuleDb.SchemaName;

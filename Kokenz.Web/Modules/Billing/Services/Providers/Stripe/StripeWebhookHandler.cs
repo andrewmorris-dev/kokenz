@@ -7,6 +7,14 @@ using Microsoft.Extensions.Logging;
 
 namespace Kokenz.Web.Modules.Billing.Services.Providers.Stripe;
 
+/// <summary>
+/// Stripe webhook handler that verifies signatures, deduplicates events, and applies subscription/customer updates.
+/// </summary>
+/// <remarks>
+/// Webhook processing is designed to be idempotent. Events are stored as <see cref="ProviderEvent"/> records and
+/// claimed via an atomic status update so multiple workers can receive the same Stripe event without double-applying
+/// effects.
+/// </remarks>
 internal sealed class StripeWebhookHandler(
     IModuleDb db,
     StripeSignatureVerifier signatureVerifier,
@@ -26,6 +34,9 @@ internal sealed class StripeWebhookHandler(
 
     public PaymentProvider Provider => PaymentProvider.Stripe;
 
+    /// <summary>
+    /// Processes a Stripe webhook request and returns a normalized result for the API receiver.
+    /// </summary>
     public async Task<ProviderWebhookResult> HandleAsync(ProviderWebhookRequest request, CancellationToken cancellationToken)
     {
         if (request.Provider != PaymentProvider.Stripe)

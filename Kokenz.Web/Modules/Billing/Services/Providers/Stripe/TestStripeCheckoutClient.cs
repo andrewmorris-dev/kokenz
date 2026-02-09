@@ -4,10 +4,18 @@ using Stripe.Checkout;
 
 namespace Kokenz.Web.Modules.Billing.Services.Providers.Stripe;
 
+/// <summary>
+/// In-memory test stub for <see cref="IStripeCheckoutClient"/> used when Stripe API calls are disabled.
+/// </summary>
+/// <remarks>
+/// Generates synthetic session/customer ids and stores created sessions in memory so they can be retrieved later in
+/// the same process.
+/// </remarks>
 internal sealed class TestStripeCheckoutClient : IStripeCheckoutClient
 {
     private readonly ConcurrentDictionary<string, Session> _sessions = new(StringComparer.Ordinal);
 
+    /// <inheritdoc />
     public Task<Session> CreateSessionAsync(
         SessionCreateOptions options,
         RequestOptions? requestOptions = null,
@@ -37,6 +45,7 @@ internal sealed class TestStripeCheckoutClient : IStripeCheckoutClient
         return Task.FromResult(session);
     }
 
+    /// <inheritdoc />
     public Task<Session> GetSessionAsync(
         string sessionId,
         SessionGetOptions? options = null,
@@ -53,6 +62,7 @@ internal sealed class TestStripeCheckoutClient : IStripeCheckoutClient
         throw new InvalidOperationException($"Stripe test session '{sessionId}' was not found.");
     }
 
+    /// <inheritdoc />
     public Task<Customer> CreateCustomerAsync(
         CustomerCreateOptions options,
         RequestOptions? requestOptions = null,

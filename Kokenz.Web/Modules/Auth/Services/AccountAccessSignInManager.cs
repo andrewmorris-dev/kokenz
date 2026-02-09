@@ -7,6 +7,9 @@ using Microsoft.Extensions.Options;
 
 namespace Kokenz.Web.Modules.Auth.Services;
 
+/// <summary>
+/// Sign-in manager that consults account access state when determining whether a user can sign in.
+/// </summary>
 public sealed class AccountAccessSignInManager : SignInManager<AppUser>
 {
     private readonly IModuleDbReadOnly _db;
@@ -25,6 +28,9 @@ public sealed class AccountAccessSignInManager : SignInManager<AppUser>
         _db = db;
     }
 
+    /// <summary>
+    /// Extends the default identity checks with account access rules.
+    /// </summary>
     public override async Task<bool> CanSignInAsync(AppUser user)
     {
         if (!await base.CanSignInAsync(user))

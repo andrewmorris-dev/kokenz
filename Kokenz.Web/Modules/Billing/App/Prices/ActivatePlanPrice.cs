@@ -9,8 +9,18 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kokenz.Web.Modules.Billing.App.Prices;
 
+/// <summary>
+/// Activates a plan price so it can be offered for purchase.
+/// </summary>
+/// <remarks>
+/// This is an admin-only operation. Activating a provider-backed price can trigger downstream integrations
+/// (for example syncing the provider catalog active state).
+/// </remarks>
 internal class ActivatePlanPrice : Kokenz.Web.Shared.Billing.Prices.ActivatePlanPrice
 {
+    /// <summary>
+    /// API endpoint for activating a plan price.
+    /// </summary>
     public sealed class Endpoint : IEndpointRegistrar
     {
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -29,9 +39,15 @@ internal class ActivatePlanPrice : Kokenz.Web.Shared.Billing.Prices.ActivatePlan
         }
     }
 
+    /// <summary>
+    /// Handler that activates the plan price and records the operator for auditing.
+    /// </summary>
     internal sealed class Handler(IModuleDb db, IHandlerContextAccessor accessor)
         : HandlerBase(accessor), IHandler<Request, Response>
     {
+        /// <summary>
+        /// Activates the plan price and persists the change.
+        /// </summary>
         public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var price = await db.PlanPrices
@@ -62,6 +78,9 @@ internal class ActivatePlanPrice : Kokenz.Web.Shared.Billing.Prices.ActivatePlan
         }
     }
 
+    /// <summary>
+    /// Validates inputs for activating a plan price.
+    /// </summary>
     internal sealed class Validator : AbstractValidator<Request>
     {
         public Validator()

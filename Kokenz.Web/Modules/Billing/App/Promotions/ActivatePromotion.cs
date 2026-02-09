@@ -9,8 +9,18 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kokenz.Web.Modules.Billing.App.Promotions;
 
+/// <summary>
+/// Activates a promotion so it can be shown to users during plan selection.
+/// </summary>
+/// <remarks>
+/// This is an admin-only operation. Activating a promotion does not change plan pricing; it affects what copy is
+/// displayed alongside pricing.
+/// </remarks>
 internal class ActivatePromotion : Kokenz.Web.Shared.Billing.Promotions.ActivatePromotion
 {
+    /// <summary>
+    /// API endpoint for activating a promotion.
+    /// </summary>
     public sealed class Endpoint : IEndpointRegistrar
     {
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -29,9 +39,15 @@ internal class ActivatePromotion : Kokenz.Web.Shared.Billing.Promotions.Activate
         }
     }
 
+    /// <summary>
+    /// Handler that activates the promotion and records the operator for auditing.
+    /// </summary>
     internal sealed class Handler(IModuleDb db, IHandlerContextAccessor accessor)
         : HandlerBase(accessor), IHandler<Request, Response>
     {
+        /// <summary>
+        /// Activates the promotion and persists the change.
+        /// </summary>
         public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var promotion = await db.Promotions
@@ -62,6 +78,9 @@ internal class ActivatePromotion : Kokenz.Web.Shared.Billing.Promotions.Activate
         }
     }
 
+    /// <summary>
+    /// Validates inputs for activating a promotion.
+    /// </summary>
     internal sealed class Validator : AbstractValidator<Request>
     {
         public Validator()

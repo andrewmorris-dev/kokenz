@@ -5,6 +5,9 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Kokenz.Web.Modules.Billing.Data.Config;
 
+/// <summary>
+/// EF Core configuration for the <see cref="Plan"/> entity.
+/// </summary>
 public sealed class PlanConfig() : EntityConfig<Plan>(nameof(IModuleDb.Plans), IModuleDb.SchemaName)
 {
     public override void Configure(EntityTypeBuilder<Plan> builder)

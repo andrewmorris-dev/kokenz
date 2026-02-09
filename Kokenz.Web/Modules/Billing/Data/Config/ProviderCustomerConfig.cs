@@ -5,6 +5,9 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Kokenz.Web.Modules.Billing.Data.Config;
 
+/// <summary>
+/// EF Core configuration for the <see cref="ProviderCustomer"/> entity.
+/// </summary>
 public sealed class ProviderCustomerConfig() : EntityConfig<ProviderCustomer>(nameof(IModuleDb.ProviderCustomers), IModuleDb.SchemaName)
 {
     public override void Configure(EntityTypeBuilder<ProviderCustomer> builder)

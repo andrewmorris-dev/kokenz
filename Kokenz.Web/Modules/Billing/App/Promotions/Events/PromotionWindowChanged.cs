@@ -5,8 +5,14 @@ using SharedPromotionWindowChanged = Kokenz.Web.Shared.Billing.Promotions.Events
 
 namespace Kokenz.Web.Modules.Billing.App.Promotions.Events;
 
+/// <summary>
+/// Publishes an outbox integration event when a promotion availability window changes.
+/// </summary>
 public sealed class PromotionWindowChanged(IOutboxQueue outbox) : IEventHandler<DomainPromotionWindowChanged>
 {
+    /// <summary>
+    /// Enqueues the corresponding shared integration event for downstream processing.
+    /// </summary>
     public Task Handle(DomainPromotionWindowChanged domainEvent, CancellationToken cancellationToken)
     {
         var integrationEvent = new SharedPromotionWindowChanged(

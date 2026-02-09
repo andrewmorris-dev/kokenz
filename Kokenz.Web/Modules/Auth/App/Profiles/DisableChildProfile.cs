@@ -10,10 +10,22 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kokenz.Web.Modules.Auth.App.Profiles;
 
+/// <summary>
+/// Auth module use case for disabling a child profile.
+/// </summary>
 internal class DisableChildProfile : Kokenz.Web.Shared.Auth.Profiles.DisableChildProfile
 {
+    /// <summary>
+    /// Registers the Auth module HTTP endpoint for disabling child profiles.
+    /// </summary>
     public sealed class Endpoint : IEndpointRegistrar
     {
+        /// <summary>
+        /// Maps <c>POST /api/auth/profiles/{profileId}/disable</c>.
+        /// </summary>
+        /// <remarks>
+        /// This is a module API endpoint (not the Gateway BFF). Failures are mapped to RFC7807 <c>ProblemDetails</c>.
+        /// </remarks>
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
         {
             endpoints.MapPost("/api/auth/profiles/{profileId:guid}/disable",
@@ -31,9 +43,19 @@ internal class DisableChildProfile : Kokenz.Web.Shared.Auth.Profiles.DisableChil
         }
     }
 
+    /// <summary>
+    /// Deactivates the requested child profile within the active household context.
+    /// </summary>
     internal sealed class Handler(IModuleDb db, IHandlerContextAccessor accessor)
         : HandlerBase(accessor), IHandler<Request, Response>
     {
+        /// <summary>
+        /// Disables the specified child profile.
+        /// </summary>
+        /// <param name="request">The disable request.</param>
+        /// <param name="cancellationToken">Token used to cancel the operation.</param>
+        /// <returns>The updated profile id and active status.</returns>
+        /// <exception cref="InvalidOperationException">Thrown when required authentication/household context is not available.</exception>
         public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var userId = RequireUserId();
@@ -81,6 +103,9 @@ internal class DisableChildProfile : Kokenz.Web.Shared.Auth.Profiles.DisableChil
         }
     }
 
+    /// <summary>
+    /// Validates a <see cref="Request"/> prior to handler execution.
+    /// </summary>
     internal sealed class Validator : AbstractValidator<Request>
     {
         public Validator()

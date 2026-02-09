@@ -45,6 +45,7 @@ internal class CreateGoal : Kokenz.Web.Shared.Planning.Goals.CreateGoal
     /// </summary>
     /// <remarks>
     /// Uses <see cref="Goal.Create"/> to enforce invariants and raise the <c>GoalCreated</c> domain event.
+    /// The created goal is associated with the active household and profile context resolved for the current request.
     /// </remarks>
     internal sealed class Handler(IModuleDb db, IHandlerContextAccessor accessor) : HandlerBase(accessor), IHandler<Request, Response>
     {
@@ -54,6 +55,7 @@ internal class CreateGoal : Kokenz.Web.Shared.Planning.Goals.CreateGoal
         /// <param name="request">The create request.</param>
         /// <param name="cancellationToken">Token used to cancel the operation.</param>
         /// <returns>The create response containing the new goal id.</returns>
+        /// <exception cref="InvalidOperationException">Thrown when required household/profile context is not available.</exception>
         public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var householdId = RequireHouseholdId();

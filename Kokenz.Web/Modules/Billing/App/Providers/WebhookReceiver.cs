@@ -9,8 +9,19 @@ using Microsoft.Extensions.Hosting;
 
 namespace Kokenz.Web.Modules.Billing.App.Providers;
 
+/// <summary>
+/// Receives payment-provider webhook callbacks and routes them to the appropriate provider-specific handler.
+/// </summary>
+/// <remarks>
+/// The receiver reads the raw request body and passes a header dictionary through to the provider handler so it can
+/// perform signature verification. The endpoint intentionally disables antiforgery because providers cannot send CSRF
+/// tokens.
+/// </remarks>
 internal class WebhookReceiver : Kokenz.Web.Shared.Billing.Providers.ProviderWebhook
 {
+    /// <summary>
+    /// API endpoint for provider webhooks.
+    /// </summary>
     public sealed class Endpoint : IEndpointRegistrar
     {
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -59,9 +70,15 @@ internal class WebhookReceiver : Kokenz.Web.Shared.Billing.Providers.ProviderWeb
         }
     }
 
+    /// <summary>
+    /// Handler that validates the provider name and forwards the request to the matching webhook handler.
+    /// </summary>
     internal sealed class Handler(IEnumerable<IPaymentProviderWebhookHandler> handlers)
         : IHandler<Request, ProviderWebhookResult>
     {
+        /// <summary>
+        /// Selects a provider handler and executes it, returning a normalized webhook result.
+        /// </summary>
         public Task<ProviderWebhookResult> Execute(Request request, CancellationToken cancellationToken)
         {
             var providerName = request.Provider?.Trim();

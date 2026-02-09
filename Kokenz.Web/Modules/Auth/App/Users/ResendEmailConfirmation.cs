@@ -9,8 +9,17 @@ using Microsoft.AspNetCore.WebUtilities;
 
 namespace Kokenz.Web.Modules.Auth.App.Users;
 
+/// <summary>
+/// Auth module use case for resending an email confirmation link.
+/// </summary>
+/// <remarks>
+/// Returns a generic response even when the email does not exist to prevent account enumeration.
+/// </remarks>
 internal class ResendEmailConfirmation : Kokenz.Web.Shared.Auth.Users.ResendEmailConfirmation
 {
+    /// <summary>
+    /// Generates an email confirmation token and enqueues an outbox email notification when applicable.
+    /// </summary>
     internal sealed class Handler(
         UserManager<AppUser> userManager,
         IModuleDb db,
@@ -18,6 +27,12 @@ internal class ResendEmailConfirmation : Kokenz.Web.Shared.Auth.Users.ResendEmai
         IHandlerContextAccessor contextAccessor)
         : IHandler<Request, Response>
     {
+        /// <summary>
+        /// Creates an email confirmation URL and enqueues an <c>EmailConfirmationRequested</c> outbox event when the user exists.
+        /// </summary>
+        /// <param name="request">The request containing the email and base URL.</param>
+        /// <param name="cancellationToken">Token used to cancel the operation.</param>
+        /// <returns>An empty response regardless of whether a matching account exists.</returns>
         public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var normalizedEmail = request.Email.Trim();
@@ -61,6 +76,9 @@ internal class ResendEmailConfirmation : Kokenz.Web.Shared.Auth.Users.ResendEmai
         }
     }
 
+    /// <summary>
+    /// Validates a <see cref="Request"/> prior to handler execution.
+    /// </summary>
     internal sealed class Validator : AbstractValidator<Request>
     {
         public Validator()
