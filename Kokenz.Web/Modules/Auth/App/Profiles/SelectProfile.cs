@@ -1,59 +1,28 @@
-using System.Security.Claims;
 using Kokenz.Web.Modules.Auth.Data;
+using Kokenz.Web.Modules.Auth.App.Problems;
 using Kokenz.Web.Modules.Auth.Domain.Model;
 using Kokenz.Web.Modules.Auth.Policies;
 using Kokenz.Web.Modules.Auth.Services;
 using Kokenz.Web.Platform.Core.Endpoints;
 using Kokenz.Web.Platform.Core.Handler;
+using Kokenz.Web.Platform.Core.Identity;
 using FluentValidation;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Kokenz.Web.Modules.Auth.App.Profiles;
 
 internal class SelectProfile : Kokenz.Web.Shared.Auth.Profiles.SelectProfile
 {
-    internal enum Outcome
-    {
-        Success,
-        NotFound,
-        Inactive,
-        PinNotSet,
-        PinRequired,
-        LockedOut,
-        InvalidPin
-    }
-
-    internal sealed record Result(Outcome Outcome, Response? Response = null);
-
     public sealed class Endpoint : IEndpointRegistrar
     {
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
         {
             endpoints.MapPost("/api/auth/profiles/select", async (HandlerInvoker handler, Request request, CancellationToken cancellationToken) =>
                 {
-                    Result result;
-                    try
-                    {
-                        result = await handler.Execute<Request, Result>(request, cancellationToken);
-                    }
-                    catch (ArgumentException ex)
-                    {
-                        return Results.BadRequest(new { error = ex.Message });
-                    }
-
-                    return result.Outcome switch
-                    {
-                        Outcome.NotFound => Results.NotFound(),
-                        Outcome.Inactive => Results.Conflict(new { error = "Profile is inactive." }),
-                        Outcome.PinNotSet => Results.Conflict(new { error = "Parent profile PIN is not set." }),
-                        Outcome.PinRequired => Results.BadRequest(new { error = "PIN is required for parent profiles." }),
-                        Outcome.LockedOut => Results.StatusCode(StatusCodes.Status423Locked),
-                        Outcome.InvalidPin => Results.Forbid(),
-                        _ => Results.Ok(result.Response!)
-                    };
+                    var response = await handler.Execute<Request, Response>(request, cancellationToken);
+                    return Results.Ok(response);
                 })
                 .WithModuleName<SelectProfile>()
                 .WithTags("Auth")
@@ -63,70 +32,105 @@ internal class SelectProfile : Kokenz.Web.Shared.Auth.Profiles.SelectProfile
 
     internal sealed class Handler(
         IModuleDb db,
-        UserManager<AppUser> userManager,
         ParentPinService pinService,
-        SignInManager<AppUser> signInManager,
-        IHttpContextAccessor httpContextAccessor,
+        IDeviceSessionTokenResolver tokenResolver,
+        IOptions<Kokenz.Web.Modules.Auth.Options.AuthOptions> options,
         IHandlerContextAccessor accessor)
-        : HandlerBase(accessor), IHandler<Request, Result>
+        : HandlerBase(accessor), IHandler<Request, Response>
     {
-        public async Task<Result> Execute(Request request, CancellationToken cancellationToken)
+        public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var userId = RequireUserId();
-            var currentUser = await RequireUserAsync(userId);
             var profile = await db.Profiles
-                .SingleOrDefaultAsync(candidate => candidate.UserId == userId && candidate.Id == request.ProfileId, cancellationToken);
+                .IgnoreQueryFilters()
+                .SingleOrDefaultAsync(candidate => candidate.Id == request.ProfileId, cancellationToken);
 
             if (profile is null)
             {
-                return new Result(Outcome.NotFound);
+                throw new ProfileNotFoundException(request.ProfileId);
             }
 
             if (profile.InactivatedOn is not null || profile.DeletedOn is not null)
             {
-                return new Result(Outcome.Inactive);
+                throw new ProfileInactiveException(request.ProfileId);
             }
 
+            var hasAccess = await db.HouseholdMembers.AnyAsync(
+                candidate => candidate.UserId == userId && candidate.HouseholdId == profile.HouseholdId,
+                cancellationToken);
+
+            if (!hasAccess)
+            {
+                throw new ProfileNotFoundException(request.ProfileId);
+            }
+
+            DateTimeOffset? parentVerifiedUntilUtc = null;
             if (profile.Type == ProfileType.Parent)
             {
                 if (string.IsNullOrWhiteSpace(profile.PinHash))
                 {
-                    return new Result(Outcome.PinNotSet);
+                    throw new ParentPinNotSetException(profile.Id);
                 }
 
                 if (string.IsNullOrWhiteSpace(request.Pin))
                 {
-                    return new Result(Outcome.PinRequired);
+                    throw new ParentPinRequiredException();
                 }
 
                 var pinResult = await pinService.VerifyAsync(profile, request.Pin, cancellationToken);
                 if (pinResult.Status == ParentPinVerificationStatus.LockedOut)
                 {
-                    return new Result(Outcome.LockedOut);
+                    throw new PinLockedException();
                 }
 
                 if (pinResult.Status != ParentPinVerificationStatus.Success)
                 {
-                    return new Result(Outcome.InvalidPin);
+                    throw new InvalidParentPinException();
                 }
+
+                var idleMinutes = options.Value.DeviceSession.ParentVerifiedIdleMinutes;
+                parentVerifiedUntilUtc = idleMinutes > 0
+                    ? DateTimeOffset.UtcNow.AddMinutes(idleMinutes)
+                    : DateTimeOffset.UtcNow.AddMinutes(5);
             }
 
-            var httpContext = httpContextAccessor.HttpContext
-                ?? throw new InvalidOperationException("HTTP context is not available for profile sign-in.");
+            var now = DateTimeOffset.UtcNow;
+            var existingToken = tokenResolver.ResolveToken();
 
-            var authResult = await httpContext.AuthenticateAsync(IdentityConstants.ApplicationScheme);
-            var isPersistent = authResult.Properties?.IsPersistent ?? false;
+            DeviceSession? session = null;
+            string token;
 
-            var claims = new[]
+            if (!string.IsNullOrWhiteSpace(existingToken))
             {
-                new Claim(AuthClaimTypes.ProfileId, profile.Id.ToString("N")),
-                new Claim(AuthClaimTypes.ProfileType, profile.Type.ToString().ToLowerInvariant())
-            };
+                token = existingToken.Trim();
+                var tokenHash = DeviceSessionTokens.HashToken(token);
+                session = await db.DeviceSessions.SingleOrDefaultAsync(candidate =>
+                        candidate.UserId == userId
+                        && candidate.TokenHash == tokenHash
+                        && candidate.RevokedOnUtc == null,
+                    cancellationToken);
+            }
+            else
+            {
+                token = string.Empty;
+            }
 
-            await signInManager.SignInWithClaimsAsync(currentUser, isPersistent, claims);
+            if (session is null)
+            {
+                token = DeviceSessionTokens.CreateToken();
+                var tokenHash = DeviceSessionTokens.HashToken(token);
+                session = DeviceSession.Create(userId, tokenHash, now);
+                db.DeviceSessions.Add(session);
+            }
 
-            var response = new Response(profile.Id, profile.Type.ToString().ToLowerInvariant());
-            return new Result(Outcome.Success, response);
+            session.SelectProfile(profile.Id, now, parentVerifiedUntilUtc);
+            await db.SaveChangesAsync(cancellationToken);
+
+            return new Response(
+                profile.Id,
+                profile.Type.ToString().ToLowerInvariant(),
+                token,
+                parentVerifiedUntilUtc);
         }
 
         private Guid RequireUserId()
@@ -137,17 +141,6 @@ internal class SelectProfile : Kokenz.Web.Shared.Auth.Profiles.SelectProfile
             }
 
             return userId;
-        }
-
-        private async Task<AppUser> RequireUserAsync(Guid userId)
-        {
-            var currentUser = await userManager.FindByIdAsync(userId.ToString());
-            if (currentUser is null)
-            {
-                throw new InvalidOperationException("Authenticated user could not be resolved.");
-            }
-
-            return currentUser;
         }
     }
 

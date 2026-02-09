@@ -3,7 +3,7 @@ using Kokenz.Web.Modules.Auth.Domain.Model;
 
 namespace Kokenz.Test.Unit.Modules.Auth.Domain.Model;
 
-public static class UserProfileTests
+public static class ProfileTests
 {
     [Trait(TraitName.Category, TraitCategory.Unit)]
     public sealed class CreateParentShould
@@ -11,12 +11,12 @@ public static class UserProfileTests
         [Fact]
         public void TrimInputInitializeStateAndRaiseEvent()
         {
-            var userId = Guid.NewGuid();
+            var householdId = Guid.NewGuid();
 
-            var profile = UserProfile.CreateParent(userId, "  Parent  ");
+            var profile = Profile.CreateParent(householdId, "  Parent  ");
 
             profile.Id.ShouldNotBe(Guid.Empty);
-            profile.UserId.ShouldBe(userId);
+            profile.HouseholdId.ShouldBe(householdId);
             profile.DisplayName.ShouldBe("Parent");
             profile.Type.ShouldBe(ProfileType.Parent);
 
@@ -24,29 +24,29 @@ public static class UserProfileTests
                 .ShouldSatisfyAllConditions(evt =>
                 {
                     evt.ProfileId.ShouldBe(profile.Id);
-                    evt.UserId.ShouldBe(userId);
+                    evt.HouseholdId.ShouldBe(householdId);
                     evt.DisplayName.ShouldBe("Parent");
                 });
         }
 
         [Fact]
-        public void ThrowWhenUserIdIsEmpty()
+        public void ThrowWhenHouseholdIdIsEmpty()
         {
-            Should.Throw<ArgumentException>(() => UserProfile.CreateParent(Guid.Empty, "Parent"));
+            Should.Throw<ArgumentException>(() => Profile.CreateParent(Guid.Empty, "Parent"));
         }
 
         [Fact]
         public void ThrowWhenNameIsWhitespace()
         {
-            Should.Throw<ArgumentException>(() => UserProfile.CreateParent(Guid.NewGuid(), "   "));
+            Should.Throw<ArgumentException>(() => Profile.CreateParent(Guid.NewGuid(), "   "));
         }
 
         [Fact]
         public void ThrowWhenNameIsTooLong()
         {
-            var longName = new string('a', UserProfile.Rules.NameMaxLength + 1);
+            var longName = new string('a', Profile.Rules.NameMaxLength + 1);
 
-            Should.Throw<ArgumentException>(() => UserProfile.CreateParent(Guid.NewGuid(), longName));
+            Should.Throw<ArgumentException>(() => Profile.CreateParent(Guid.NewGuid(), longName));
         }
     }
 
@@ -56,16 +56,16 @@ public static class UserProfileTests
         [Fact]
         public void RaiseChildCreatedEvent()
         {
-            var userId = Guid.NewGuid();
+            var householdId = Guid.NewGuid();
 
-            var profile = UserProfile.CreateChild(userId, "Kid");
+            var profile = Profile.CreateChild(householdId, "Kid");
 
             profile.Type.ShouldBe(ProfileType.Child);
             profile.Events.OfType<ChildProfileCreated>().ShouldHaveSingleItem()
                 .ShouldSatisfyAllConditions(evt =>
                 {
                     evt.ProfileId.ShouldBe(profile.Id);
-                    evt.UserId.ShouldBe(userId);
+                    evt.HouseholdId.ShouldBe(householdId);
                     evt.DisplayName.ShouldBe("Kid");
                 });
         }
@@ -77,8 +77,9 @@ public static class UserProfileTests
         [Fact]
         public void RaiseEventsWhenChildIsDisabledAndEnabled()
         {
+            var householdId = Guid.NewGuid();
             var userId = Guid.NewGuid();
-            var profile = UserProfile.CreateChild(userId, "Kid");
+            var profile = Profile.CreateChild(householdId, "Kid");
             profile.ClearEvents();
 
             profile.Deactivate(userId);
@@ -102,7 +103,7 @@ public static class UserProfileTests
         [Fact]
         public void RaiseSetAndChangeEvents()
         {
-            var profile = UserProfile.CreateParent(Guid.NewGuid(), "Parent");
+            var profile = Profile.CreateParent(Guid.NewGuid(), "Parent");
             profile.ClearEvents();
 
             profile.SetPinHash("hash-one", DateTimeOffset.UtcNow);
@@ -122,8 +123,8 @@ public static class UserProfileTests
         [Fact]
         public void ThrowWhenHashIsTooLong()
         {
-            var profile = UserProfile.CreateParent(Guid.NewGuid(), "Parent");
-            var longHash = new string('x', UserProfile.Rules.PinHashMaxLength + 1);
+            var profile = Profile.CreateParent(Guid.NewGuid(), "Parent");
+            var longHash = new string('x', Profile.Rules.PinHashMaxLength + 1);
 
             Should.Throw<ArgumentException>(() => profile.SetPinHash(longHash, DateTimeOffset.UtcNow));
         }
@@ -135,7 +136,7 @@ public static class UserProfileTests
         [Fact]
         public void RaiseRequestedEventForParentProfile()
         {
-            var profile = UserProfile.CreateParent(Guid.NewGuid(), "Parent");
+            var profile = Profile.CreateParent(Guid.NewGuid(), "Parent");
             profile.ClearEvents();
             var requestId = Guid.NewGuid();
 
@@ -153,7 +154,7 @@ public static class UserProfileTests
         [Fact]
         public void ThrowWhenProfileIsNotParent()
         {
-            var profile = UserProfile.CreateChild(Guid.NewGuid(), "Kid");
+            var profile = Profile.CreateChild(Guid.NewGuid(), "Kid");
 
             Should.Throw<InvalidOperationException>(() =>
                 profile.RequestParentPinReset("parent@kokenz.local", "token", Guid.NewGuid()));
@@ -162,7 +163,7 @@ public static class UserProfileTests
         [Fact]
         public void ThrowWhenEmailIsBlank()
         {
-            var profile = UserProfile.CreateParent(Guid.NewGuid(), "Parent");
+            var profile = Profile.CreateParent(Guid.NewGuid(), "Parent");
 
             Should.Throw<ArgumentException>(() =>
                 profile.RequestParentPinReset("  ", "token", Guid.NewGuid()));
@@ -171,7 +172,7 @@ public static class UserProfileTests
         [Fact]
         public void ThrowWhenTokenIsBlank()
         {
-            var profile = UserProfile.CreateParent(Guid.NewGuid(), "Parent");
+            var profile = Profile.CreateParent(Guid.NewGuid(), "Parent");
 
             Should.Throw<ArgumentException>(() =>
                 profile.RequestParentPinReset("parent@kokenz.local", " ", Guid.NewGuid()));
@@ -180,7 +181,7 @@ public static class UserProfileTests
         [Fact]
         public void ThrowWhenRequestIdIsEmpty()
         {
-            var profile = UserProfile.CreateParent(Guid.NewGuid(), "Parent");
+            var profile = Profile.CreateParent(Guid.NewGuid(), "Parent");
 
             Should.Throw<ArgumentException>(() =>
                 profile.RequestParentPinReset("parent@kokenz.local", "token", Guid.Empty));
@@ -193,7 +194,7 @@ public static class UserProfileTests
         [Fact]
         public void RaiseCompletedEventForParentProfile()
         {
-            var profile = UserProfile.CreateParent(Guid.NewGuid(), "Parent");
+            var profile = Profile.CreateParent(Guid.NewGuid(), "Parent");
             profile.ClearEvents();
             var requestId = Guid.NewGuid();
 
@@ -203,7 +204,7 @@ public static class UserProfileTests
                 .ShouldSatisfyAllConditions(evt =>
                 {
                     evt.ProfileId.ShouldBe(profile.Id);
-                    evt.UserId.ShouldBe(profile.UserId);
+                    evt.HouseholdId.ShouldBe(profile.HouseholdId);
                     evt.Email.ShouldBe("parent@kokenz.local");
                     evt.RequestId.ShouldBe(requestId);
                 });
@@ -212,7 +213,7 @@ public static class UserProfileTests
         [Fact]
         public void ThrowWhenProfileIsNotParent()
         {
-            var profile = UserProfile.CreateChild(Guid.NewGuid(), "Kid");
+            var profile = Profile.CreateChild(Guid.NewGuid(), "Kid");
 
             Should.Throw<InvalidOperationException>(() =>
                 profile.CompleteParentPinReset("parent@kokenz.local", Guid.NewGuid()));
@@ -221,7 +222,7 @@ public static class UserProfileTests
         [Fact]
         public void ThrowWhenEmailIsBlank()
         {
-            var profile = UserProfile.CreateParent(Guid.NewGuid(), "Parent");
+            var profile = Profile.CreateParent(Guid.NewGuid(), "Parent");
 
             Should.Throw<ArgumentException>(() =>
                 profile.CompleteParentPinReset("  ", Guid.NewGuid()));
@@ -230,7 +231,7 @@ public static class UserProfileTests
         [Fact]
         public void ThrowWhenRequestIdIsEmpty()
         {
-            var profile = UserProfile.CreateParent(Guid.NewGuid(), "Parent");
+            var profile = Profile.CreateParent(Guid.NewGuid(), "Parent");
 
             Should.Throw<ArgumentException>(() =>
                 profile.CompleteParentPinReset("parent@kokenz.local", Guid.Empty));

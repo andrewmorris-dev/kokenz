@@ -1,5 +1,6 @@
 using FluentValidation;
 using Kokenz.Web.Platform.Core.Identity;
+using Kokenz.Web.Modules.Billing.App.Problems;
 using Kokenz.Web.Modules.Billing.Data;
 using Kokenz.Web.Modules.Billing.Domain.Model;
 using Kokenz.Web.Platform.Core.Endpoints;
@@ -11,16 +12,6 @@ namespace Kokenz.Web.Modules.Billing.App.Prices;
 
 internal class CreatePlanPrice : Kokenz.Web.Shared.Billing.Prices.CreatePlanPrice
 {
-    internal enum Outcome
-    {
-        Created,
-        PlanNotFound,
-        InvalidInterval,
-        OverlappingWindow
-    }
-
-    internal sealed record Result(Outcome Outcome, Response? Response = null);
-
     public sealed class Endpoint : IEndpointRegistrar
     {
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -31,7 +22,7 @@ internal class CreatePlanPrice : Kokenz.Web.Shared.Billing.Prices.CreatePlanPric
                     Request request,
                     CancellationToken cancellationToken) =>
                 {
-                    var result = await handler.Execute<Request, Result>(
+                    var response = await handler.Execute<Request, Response>(
                         new Request(
                             planId,
                             request.Interval,
@@ -45,14 +36,7 @@ internal class CreatePlanPrice : Kokenz.Web.Shared.Billing.Prices.CreatePlanPric
                             request.EndsOn),
                         cancellationToken);
 
-                    return result.Outcome switch
-                    {
-                        Outcome.Created => Results.Created($"/api/billing/prices/{result.Response!.PlanPriceId:N}", result.Response),
-                        Outcome.PlanNotFound => Results.NotFound(),
-                        Outcome.InvalidInterval => Results.BadRequest(new { error = "Price interval does not match plan type." }),
-                        Outcome.OverlappingWindow => Results.Conflict(new { error = "Price window overlaps an existing offerable price." }),
-                        _ => Results.BadRequest()
-                    };
+                    return Results.Created($"/api/billing/prices/{response.PlanPriceId:N}", response);
                 })
                 .WithModuleName<CreatePlanPrice>()
                 .WithTags("Billing")
@@ -61,9 +45,9 @@ internal class CreatePlanPrice : Kokenz.Web.Shared.Billing.Prices.CreatePlanPric
     }
 
     internal sealed class Handler(IModuleDb db, IHandlerContextAccessor accessor)
-        : HandlerBase(accessor), IHandler<Request, Result>
+        : HandlerBase(accessor), IHandler<Request, Response>
     {
-        public async Task<Result> Execute(Request request, CancellationToken cancellationToken)
+        public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var plan = await db.Plans
                 .IgnoreQueryFilters()
@@ -71,13 +55,15 @@ internal class CreatePlanPrice : Kokenz.Web.Shared.Billing.Prices.CreatePlanPric
 
             if (plan is null || plan.DeletedOn is not null)
             {
-                return new Result(Outcome.PlanNotFound);
+                throw new PlanNotFoundException(request.PlanId);
             }
 
             var interval = ParseInterval(request.Interval);
             if (!IsIntervalValid(plan.Type, interval))
             {
-                return new Result(Outcome.InvalidInterval);
+                throw new InvalidPriceIntervalException(
+                    plan.Id,
+                    interval.ToString().ToLowerInvariant());
             }
 
             var channel = ParseChannel(request.Channel);
@@ -94,7 +80,11 @@ internal class CreatePlanPrice : Kokenz.Web.Shared.Billing.Prices.CreatePlanPric
                     null,
                     cancellationToken))
             {
-                return new Result(Outcome.OverlappingWindow);
+                throw new PriceWindowOverlapException(
+                    plan.Id,
+                    interval.ToString().ToLowerInvariant(),
+                    channel.ToString().ToLowerInvariant(),
+                    currency);
             }
 
             var price = PlanPrice.Create(
@@ -112,7 +102,7 @@ internal class CreatePlanPrice : Kokenz.Web.Shared.Billing.Prices.CreatePlanPric
             db.PlanPrices.Add(price);
             await db.SaveChangesAsync(cancellationToken);
 
-            return new Result(Outcome.Created, new Response(price.Id));
+            return new Response(price.Id);
         }
 
         private static bool IsIntervalValid(PlanType planType, PlanInterval interval)

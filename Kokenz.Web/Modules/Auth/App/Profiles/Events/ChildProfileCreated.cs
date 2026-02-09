@@ -11,7 +11,7 @@ public sealed class ChildProfileCreated(IOutboxQueue outbox) : IEventHandler<Dom
     {
         var integrationEvent = new SharedChildProfileCreated(
             domainEvent.ProfileId,
-            domainEvent.UserId,
+            domainEvent.HouseholdId,
             domainEvent.DisplayName,
             "child",
             domainEvent.DateOccurred);

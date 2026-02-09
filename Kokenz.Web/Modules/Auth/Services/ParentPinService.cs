@@ -19,12 +19,12 @@ public sealed record ParentPinVerificationResult(
 
 public sealed class ParentPinService(
     AuthOptions.ParentPinOptions options,
-    IPasswordHasher<UserProfile> hasher,
+    IPasswordHasher<Profile> hasher,
     Data.IModuleDb db,
     ILogger<ParentPinService> logger,
     IHandlerContextAccessor contextAccessor)
 {
-    public async Task<ParentPinVerificationResult> VerifyAsync(UserProfile profile, string pin, CancellationToken cancellationToken)
+    public async Task<ParentPinVerificationResult> VerifyAsync(Profile profile, string pin, CancellationToken cancellationToken)
     {
         EnsureParentProfile(profile);
         EnsureValidPin(pin);
@@ -78,7 +78,7 @@ public sealed class ParentPinService(
         return new ParentPinVerificationResult(ParentPinVerificationStatus.Invalid);
     }
 
-    public async Task SetPinAsync(UserProfile profile, string pin, CancellationToken cancellationToken)
+    public async Task SetPinAsync(Profile profile, string pin, CancellationToken cancellationToken)
     {
         EnsureParentProfile(profile);
         EnsureValidPin(pin);
@@ -89,7 +89,7 @@ public sealed class ParentPinService(
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    private void EnsureParentProfile(UserProfile profile)
+    private void EnsureParentProfile(Profile profile)
     {
         if (profile.Type != ProfileType.Parent)
         {
@@ -114,14 +114,15 @@ public sealed class ParentPinService(
         }
     }
 
-    private IDisposable? BeginPinScope(UserProfile profile)
+    private IDisposable? BeginPinScope(Profile profile)
     {
         var context = contextAccessor.Current;
         return logger.BeginScope(new Dictionary<string, object?>
         {
             ["CorrelationId"] = context?.CorrelationId,
             ["RequestId"] = context?.RequestId,
-            ["UserId"] = context?.UserId ?? profile.UserId.ToString("N"),
+            ["UserId"] = context?.UserId,
+            ["HouseholdId"] = profile.HouseholdId.ToString("N"),
             ["ProfileId"] = profile.Id.ToString("N"),
             ["ProfileType"] = profile.Type.ToString().ToLowerInvariant()
         });

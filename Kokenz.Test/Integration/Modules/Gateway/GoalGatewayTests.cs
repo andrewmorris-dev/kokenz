@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Azure.Storage.Blobs;
 using Kokenz.Test.Helpers;
+using Kokenz.Shared.Results;
 using Kokenz.Web.Client.Services;
 using Kokenz.Web.Modules.Gateway.Data;
 using Microsoft.EntityFrameworkCore;
@@ -25,6 +26,11 @@ public sealed class GoalGatewayTests
     public async Task CreateGoalWithImageStoresGoalAndImage()
     {
         var client = _fixture.CreateClient();
+        await ProfileTestHelper.EnsureTestUserAsync(_fixture);
+        var parentProfileId = await ProfileTestHelper.CreateParentProfileAsync(_fixture, client, $"Parent {Guid.NewGuid():N}");
+        await ProfileTestHelper.SetParentPinHashAsync(_fixture, parentProfileId, "1234");
+        await ProfileTestHelper.SelectParentProfileAndAttachDeviceSessionAsync(client, parentProfileId, "1234");
+
         var goalName = $"Trip {Guid.NewGuid():N}";
         var payload = new byte[] { 0x6C, 0x65, 0x67, 0x6F };
 
@@ -42,16 +48,20 @@ public sealed class GoalGatewayTests
             var response = await client.PostAsync("/api/gateway/goals", form);
             response.StatusCode.ShouldBe(HttpStatusCode.Created);
 
-            var result = await response.Content.ReadFromJsonAsync<GoalCreateResult>();
+            var result = await response.Content.ReadFromJsonAsync<Result<GoalCreateResponse>>();
             result.ShouldNotBeNull();
-            goalId = result!.GoalId;
-            goalId.ShouldNotBe(Guid.Empty);
-            result.ImageStatus.ShouldBe(GoalImageStatus.Attached);
-            result.ImageError.ShouldBeNull();
+            result!.IsSuccess.ShouldBeTrue();
+            result.Value.ShouldNotBeNull();
 
-            assetId = result.MediaAssetId;
+            var value = result.Value!;
+            goalId = value.GoalId;
+            goalId.ShouldNotBe(Guid.Empty);
+            value.ImageStatus.ShouldBe(GoalImageStatus.Attached);
+            value.ImageError.ShouldBeNull();
+
+            assetId = value.MediaAssetId;
             assetId.ShouldNotBeNull();
-            result.MediaDownloadUrl.ShouldNotBeNullOrWhiteSpace();
+            value.MediaDownloadUrl.ShouldNotBeNullOrWhiteSpace();
 
             using var scope = _fixture.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDb>();
@@ -63,6 +73,7 @@ public sealed class GoalGatewayTests
         finally
         {
             await CleanupAsync(goalId, assetId);
+            await CleanupProfileAsync(parentProfileId);
         }
     }
 
@@ -71,6 +82,11 @@ public sealed class GoalGatewayTests
     public async Task CreateGoalWithoutImageReturnsGoalOnly()
     {
         var client = _fixture.CreateClient();
+        await ProfileTestHelper.EnsureTestUserAsync(_fixture);
+        var parentProfileId = await ProfileTestHelper.CreateParentProfileAsync(_fixture, client, $"Parent {Guid.NewGuid():N}");
+        await ProfileTestHelper.SetParentPinHashAsync(_fixture, parentProfileId, "1234");
+        await ProfileTestHelper.SelectParentProfileAndAttachDeviceSessionAsync(client, parentProfileId, "1234");
+
         var goalName = $"Trip {Guid.NewGuid():N}";
 
         using var form = new MultipartFormDataContent();
@@ -83,13 +99,17 @@ public sealed class GoalGatewayTests
             var response = await client.PostAsync("/api/gateway/goals", form);
             response.StatusCode.ShouldBe(HttpStatusCode.Created);
 
-            var result = await response.Content.ReadFromJsonAsync<GoalCreateResult>();
+            var result = await response.Content.ReadFromJsonAsync<Result<GoalCreateResponse>>();
             result.ShouldNotBeNull();
-            goalId = result!.GoalId;
+            result!.IsSuccess.ShouldBeTrue();
+            result.Value.ShouldNotBeNull();
+
+            var value = result.Value!;
+            goalId = value.GoalId;
             goalId.ShouldNotBe(Guid.Empty);
-            result.ImageStatus.ShouldBe(GoalImageStatus.None);
-            result.ImageError.ShouldBeNull();
-            result.MediaAssetId.ShouldBeNull();
+            value.ImageStatus.ShouldBe(GoalImageStatus.None);
+            value.ImageError.ShouldBeNull();
+            value.MediaAssetId.ShouldBeNull();
 
             using var scope = _fixture.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDb>();
@@ -101,6 +121,7 @@ public sealed class GoalGatewayTests
         finally
         {
             await CleanupAsync(goalId, null);
+            await CleanupProfileAsync(parentProfileId);
         }
     }
 
@@ -109,6 +130,11 @@ public sealed class GoalGatewayTests
     public async Task CreateGoalWithInvalidImageStillCreatesGoal()
     {
         var client = _fixture.CreateClient();
+        await ProfileTestHelper.EnsureTestUserAsync(_fixture);
+        var parentProfileId = await ProfileTestHelper.CreateParentProfileAsync(_fixture, client, $"Parent {Guid.NewGuid():N}");
+        await ProfileTestHelper.SetParentPinHashAsync(_fixture, parentProfileId, "1234");
+        await ProfileTestHelper.SelectParentProfileAndAttachDeviceSessionAsync(client, parentProfileId, "1234");
+
         var goalName = $"Trip {Guid.NewGuid():N}";
         var payload = new byte[] { 0x6C, 0x65, 0x67, 0x6F };
 
@@ -125,13 +151,17 @@ public sealed class GoalGatewayTests
             var response = await client.PostAsync("/api/gateway/goals", form);
             response.StatusCode.ShouldBe(HttpStatusCode.Created);
 
-            var result = await response.Content.ReadFromJsonAsync<GoalCreateResult>();
+            var result = await response.Content.ReadFromJsonAsync<Result<GoalCreateResponse>>();
             result.ShouldNotBeNull();
-            goalId = result!.GoalId;
+            result!.IsSuccess.ShouldBeTrue();
+            result.Value.ShouldNotBeNull();
+
+            var value = result.Value!;
+            goalId = value.GoalId;
             goalId.ShouldNotBe(Guid.Empty);
-            result.ImageStatus.ShouldBe(GoalImageStatus.Failed);
-            result.ImageError.ShouldNotBeNullOrWhiteSpace();
-            result.MediaAssetId.ShouldBeNull();
+            value.ImageStatus.ShouldBe(GoalImageStatus.Failed);
+            value.ImageError.ShouldNotBeNullOrWhiteSpace();
+            value.MediaAssetId.ShouldBeNull();
 
             using var scope = _fixture.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDb>();
@@ -143,6 +173,27 @@ public sealed class GoalGatewayTests
         finally
         {
             await CleanupAsync(goalId, null);
+            await CleanupProfileAsync(parentProfileId);
+        }
+    }
+
+    private async Task CleanupProfileAsync(Guid? profileId)
+    {
+        if (!profileId.HasValue || profileId.Value == Guid.Empty)
+        {
+            return;
+        }
+
+        using var scope = _fixture.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDb>();
+
+        var profile = await db.Profiles.IgnoreQueryFilters()
+            .SingleOrDefaultAsync(candidate => candidate.Id == profileId.Value);
+
+        if (profile is not null)
+        {
+            db.Profiles.Remove(profile);
+            await db.SaveChangesAsync();
         }
     }
 

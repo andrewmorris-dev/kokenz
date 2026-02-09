@@ -11,7 +11,7 @@ public sealed class ChildProfileEnabled(IOutboxQueue outbox) : IEventHandler<Dom
     {
         var integrationEvent = new SharedChildProfileEnabled(
             domainEvent.ProfileId,
-            domainEvent.UserId,
+            domainEvent.HouseholdId,
             domainEvent.DateOccurred);
 
         outbox.Enqueue(integrationEvent, domainEvent.EventId.ToString("N"));

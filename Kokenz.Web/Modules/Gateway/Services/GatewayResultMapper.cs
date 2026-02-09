@@ -2,21 +2,54 @@ using System.Diagnostics;
 using FluentValidation;
 using Kokenz.Shared.Results;
 using Kokenz.Web.Platform.Core.Domain.Exceptions;
+using Kokenz.Web.Platform.Core.Endpoints;
 
 namespace Kokenz.Web.Modules.Gateway.Services;
 
 internal static class GatewayResultMapper
 {
-    public static Result<T> FromException<T>(Exception exception, string? fallbackTitle = null)
-        => Result<T>.Failure(FromException(exception, fallbackTitle));
+    public static Result<T> FromException<T>(
+        Exception exception,
+        IEnumerable<IExceptionProblemMapper> problemMappers,
+        string? fallbackTitle = null)
+        => Result<T>.Failure(FromException(exception, problemMappers, fallbackTitle));
 
-    public static ResultProblem FromException(Exception exception, string? fallbackTitle = null)
+    public static ResultProblem FromException(
+        Exception exception,
+        IEnumerable<IExceptionProblemMapper> problemMappers,
+        string? fallbackTitle = null)
     {
         var traceId = Activity.Current?.Id;
 
+        if (exception is ValidationException validationException)
+        {
+            return BuildValidationProblem(validationException, traceId);
+        }
+
+        if (exception is ApiProblemException apiProblemException)
+        {
+            return new ResultProblem(
+                apiProblemException.Title,
+                apiProblemException.Message,
+                apiProblemException.StatusCode,
+                Code: apiProblemException.Code,
+                Errors: apiProblemException.Errors,
+                TraceId: traceId);
+        }
+
+        if (TryMapException(exception, problemMappers, out var mappedProblem))
+        {
+            return new ResultProblem(
+                mappedProblem.Title,
+                mappedProblem.Detail,
+                mappedProblem.StatusCode,
+                Code: mappedProblem.Code,
+                Errors: mappedProblem.Errors,
+                TraceId: traceId);
+        }
+
         return exception switch
         {
-            ValidationException validationException => BuildValidationProblem(validationException, traceId),
             ConcurrencyException concurrencyException => new ResultProblem(
                 "Request conflict.",
                 concurrencyException.Message,
@@ -59,5 +92,22 @@ internal static class GatewayResultMapper
             Code: "validation_failed",
             Errors: errors,
             TraceId: traceId);
+    }
+
+    private static bool TryMapException(
+        Exception exception,
+        IEnumerable<IExceptionProblemMapper> problemMappers,
+        out ProblemDescriptor problem)
+    {
+        foreach (var mapper in problemMappers)
+        {
+            if (mapper.TryMap(exception, out problem))
+            {
+                return true;
+            }
+        }
+
+        problem = default!;
+        return false;
     }
 }

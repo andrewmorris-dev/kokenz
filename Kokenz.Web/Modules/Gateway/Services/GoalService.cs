@@ -1,22 +1,45 @@
 using FluentValidation;
+using Kokenz.Shared.Results;
 using Kokenz.Web.Client.Services;
 using PlanningAttachGoalImage = Kokenz.Web.Modules.Planning.App.Goals.AttachGoalImage;
+using Kokenz.Web.Platform.Core.Endpoints;
 using Kokenz.Web.Platform.Core.Handler;
 using Kokenz.Web.Shared.Media.Assets;
 using Kokenz.Web.Shared.Planning.Goals;
 
 namespace Kokenz.Web.Modules.Gateway.Services;
 
-public class GoalService(HandlerInvoker handler) : IGoalService
+public class GoalService(HandlerInvoker handler, IEnumerable<IExceptionProblemMapper> problemMappers) : IGoalService
 {
-    public async Task<GoalCreateResult> Create(string name, GoalImageUpload? image, CancellationToken cancellationToken = default)
+    public async Task<Result<GoalCreateResponse>> Create(
+        string name,
+        GoalImageUpload? image,
+        CancellationToken cancellationToken = default)
     {
-        var goalResponse = await handler.Execute<CreateGoal.Request, CreateGoal.Response>(
-            new CreateGoal.Request(name), cancellationToken);
+        CreateGoal.Response goalResponse;
+
+        try
+        {
+            goalResponse = await handler.Execute<CreateGoal.Request, CreateGoal.Response>(
+                new CreateGoal.Request(name),
+                cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return GatewayResultMapper.FromException<GoalCreateResponse>(
+                ex,
+                problemMappers,
+                fallbackTitle: "Failed to create goal.");
+        }
 
         if (image is null)
         {
-            return new GoalCreateResult(goalResponse.Id, null, null, GoalImageStatus.None, null);
+            return Result<GoalCreateResponse>.Success(new GoalCreateResponse(
+                goalResponse.Id,
+                MediaAssetId: null,
+                MediaDownloadUrl: null,
+                ImageStatus: GoalImageStatus.None,
+                ImageError: null));
         }
 
         Guid? mediaAssetId = null;
@@ -52,7 +75,12 @@ public class GoalService(HandlerInvoker handler) : IGoalService
             imageError = BuildImageError("Image upload failed.", ex);
         }
 
-        return new GoalCreateResult(goalResponse.Id, mediaAssetId, mediaDownloadUrl, imageStatus, imageError);
+        return Result<GoalCreateResponse>.Success(new GoalCreateResponse(
+            goalResponse.Id,
+            mediaAssetId,
+            mediaDownloadUrl,
+            imageStatus,
+            imageError));
     }
 
     private static IFormFile CreateFormFile(GoalImageUpload image)

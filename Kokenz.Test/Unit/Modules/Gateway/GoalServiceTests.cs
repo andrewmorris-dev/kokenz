@@ -2,6 +2,7 @@ using Kokenz.Web.Client.Services;
 using GatewayGoalService = Kokenz.Web.Modules.Gateway.Services.GoalService;
 using Kokenz.Web.Platform.Core.Handler;
 using Kokenz.Web.Platform.Core.Handler.Decorators;
+using Kokenz.Web.Platform.Core.Endpoints;
 using Kokenz.Web.Shared.Media.Assets;
 using Kokenz.Web.Shared.Planning.Goals;
 using Microsoft.AspNetCore.Http;
@@ -26,20 +27,24 @@ public sealed class GoalServiceTests
 
         var provider = services.BuildServiceProvider();
         var invoker = new HandlerInvoker(Array.Empty<IHandlerDecorator>(), provider);
-        var goalService = new GatewayGoalService(invoker);
+        var goalService = new GatewayGoalService(invoker, Array.Empty<IExceptionProblemMapper>());
 
         await using var stream = new MemoryStream(new byte[] { 0x6C, 0x65 });
         var upload = new GoalImageUpload("lego.png", "image/png", stream, stream.Length);
 
         var result = await goalService.Create("Trip", upload, CancellationToken.None);
 
-        result.GoalId.ShouldBe(createHandler.GoalId);
-        result.MediaAssetId.ShouldBe(uploadHandler.AssetId);
-        result.ImageStatus.ShouldBe(GoalImageStatus.Uploaded);
-        result.ImageError.ShouldNotBeNull();
-        result.ImageError.ShouldContain("Image uploaded but could not be attached.");
-        result.ImageError.ShouldContain("Attach failed.");
-        result.MediaDownloadUrl.ShouldBe(uploadHandler.DownloadUrl);
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.ShouldNotBeNull();
+
+        var value = result.Value!;
+        value.GoalId.ShouldBe(createHandler.GoalId);
+        value.MediaAssetId.ShouldBe(uploadHandler.AssetId);
+        value.ImageStatus.ShouldBe(GoalImageStatus.Uploaded);
+        value.ImageError.ShouldNotBeNull();
+        value.ImageError.ShouldContain("Image uploaded but could not be attached.");
+        value.ImageError.ShouldContain("Attach failed.");
+        value.MediaDownloadUrl.ShouldBe(uploadHandler.DownloadUrl);
     }
 
     private sealed class CreateGoalHandler : IHandler<CreateGoal.Request, CreateGoal.Response>

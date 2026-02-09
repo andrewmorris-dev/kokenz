@@ -66,7 +66,10 @@ public class AppDb : KokenzDb<AppUser, AppRole>,
     public DbSet<MessagingMessage> MessagingMessages => Set<MessagingMessage>();
 
     // Auth Module
-    public DbSet<UserProfile> Profiles => Set<UserProfile>();
+    public DbSet<Household> Households => Set<Household>();
+    public DbSet<HouseholdMember> HouseholdMembers => Set<HouseholdMember>();
+    public DbSet<DeviceSession> DeviceSessions => Set<DeviceSession>();
+    public DbSet<Profile> Profiles => Set<Profile>();
     public DbSet<SignupIntent> SignupIntents => Set<SignupIntent>();
     public DbSet<AccountAccess> AccountAccesses => Set<AccountAccess>();
 

@@ -1,24 +1,17 @@
 using Kokenz.Web.Modules.Auth.Data;
+using Kokenz.Web.Modules.Auth.App.Problems;
 using Kokenz.Web.Modules.Auth.Domain.Model;
 using Kokenz.Web.Platform.Core.Identity;
 using Kokenz.Web.Platform.Core.Endpoints;
 using Kokenz.Web.Platform.Core.Handler;
 using FluentValidation;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kokenz.Web.Modules.Auth.App.Profiles;
 
 internal class DisableChildProfile : Kokenz.Web.Shared.Auth.Profiles.DisableChildProfile
 {
-    internal enum Outcome
-    {
-        Updated,
-        NotFound,
-        WrongType
-    }
-
-    internal sealed record Result(Outcome Outcome, Response? Response = null);
-
     public sealed class Endpoint : IEndpointRegistrar
     {
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -26,21 +19,11 @@ internal class DisableChildProfile : Kokenz.Web.Shared.Auth.Profiles.DisableChil
             endpoints.MapPost("/api/auth/profiles/{profileId:guid}/disable",
                     async (HandlerInvoker handler, Guid profileId, CancellationToken cancellationToken) =>
                     {
-                        var result = await handler.Execute<Request, Result>(
+                        var response = await handler.Execute<Request, Response>(
                             new Request(profileId),
                             cancellationToken);
 
-                        if (result.Outcome == Outcome.NotFound)
-                        {
-                            return Results.NotFound();
-                        }
-
-                        if (result.Outcome == Outcome.WrongType)
-                        {
-                            return Results.BadRequest(new { error = "Only child profiles can be disabled." });
-                        }
-
-                        return Results.Ok(result.Response);
+                        return Results.Ok(response);
                     })
                 .WithModuleName<DisableChildProfile>()
                 .WithTags("Auth")
@@ -49,31 +32,32 @@ internal class DisableChildProfile : Kokenz.Web.Shared.Auth.Profiles.DisableChil
     }
 
     internal sealed class Handler(IModuleDb db, IHandlerContextAccessor accessor)
-        : HandlerBase(accessor), IHandler<Request, Result>
+        : HandlerBase(accessor), IHandler<Request, Response>
     {
-        public async Task<Result> Execute(Request request, CancellationToken cancellationToken)
+        public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var userId = RequireUserId();
+            var householdId = RequireHouseholdId();
             var profile = await db.Profiles
                 .IgnoreQueryFilters()
                 .SingleOrDefaultAsync(
-                    candidate => candidate.UserId == userId && candidate.Id == request.ProfileId,
+                    candidate => candidate.HouseholdId == householdId && candidate.Id == request.ProfileId,
                     cancellationToken);
 
             if (profile is null || profile.DeletedOn is not null)
             {
-                return new Result(Outcome.NotFound);
+                throw new ProfileNotFoundException(request.ProfileId);
             }
 
             if (profile.Type != ProfileType.Child)
             {
-                return new Result(Outcome.WrongType);
+                throw new OnlyChildProfilesCanBeDisabledException(request.ProfileId);
             }
 
             profile.Deactivate(userId);
             await db.SaveChangesAsync(cancellationToken);
 
-            return new Result(Outcome.Updated, new Response(profile.Id, false));
+            return new Response(profile.Id, false);
         }
 
         private Guid RequireUserId()
@@ -84,6 +68,16 @@ internal class DisableChildProfile : Kokenz.Web.Shared.Auth.Profiles.DisableChil
             }
 
             return userId;
+        }
+
+        private Guid RequireHouseholdId()
+        {
+            if (Context.HouseholdId is not { } householdId || householdId == Guid.Empty)
+            {
+                throw new InvalidOperationException("Active household context is required.");
+            }
+
+            return householdId;
         }
     }
 

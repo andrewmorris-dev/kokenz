@@ -1,18 +1,20 @@
+using Kokenz.Shared.Results;
+
 namespace Kokenz.Web.Client.Services;
 
 public interface IGoalService
 {
-    Task<GoalCreateResult> Create(string name, GoalImageUpload? image, CancellationToken cancellationToken = default);
+    Task<Result<GoalCreateResponse>> Create(string name, GoalImageUpload? image, CancellationToken cancellationToken = default);
 }
 
-public record GoalCreateResult(
+public sealed record GoalCreateResponse(
     Guid GoalId,
     Guid? MediaAssetId,
     string? MediaDownloadUrl,
     GoalImageStatus ImageStatus,
     string? ImageError);
 
-public record GoalImageUpload(string FileName, string ContentType, Stream Content, long Length);
+public sealed record GoalImageUpload(string FileName, string ContentType, Stream Content, long Length);
 
 public enum GoalImageStatus
 {

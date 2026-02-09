@@ -1,6 +1,5 @@
 using FluentValidation;
 using Kokenz.Web.Platform.Core.Identity;
-using MediaDb = Kokenz.Web.Modules.Media.Data.IModuleDbReadOnly;
 using PlanningDb = Kokenz.Web.Modules.Planning.Data.IModuleDb;
 using Kokenz.Web.Platform.Core.Endpoints;
 using Kokenz.Web.Platform.Core.Handler;
@@ -10,7 +9,15 @@ namespace Kokenz.Web.Modules.Planning.App.Goals;
 
 internal class AttachGoalImage : Kokenz.Web.Shared.Planning.Goals.AttachGoalImage
 {
-    internal sealed record Command(Guid GoalId, Guid MediaAssetId);
+    internal sealed record Command(Guid GoalId, Guid MediaAssetId) : IAuthorizeRequest
+    {
+        private static readonly string[] PoliciesValue =
+        [
+            IdentityPolicyNames.ParentProfile
+        ];
+
+        IReadOnlyCollection<string> IAuthorizeRequest.Policies => PoliciesValue;
+    }
 
     public sealed class Endpoint : IEndpointRegistrar
     {
@@ -29,7 +36,7 @@ internal class AttachGoalImage : Kokenz.Web.Shared.Planning.Goals.AttachGoalImag
         }
     }
 
-    internal sealed class Handler(PlanningDb db, MediaDb mediaDb) : IHandler<Command, Response>
+    internal sealed class Handler(PlanningDb db) : IHandler<Command, Response>
     {
         public async Task<Response> Execute(Command request, CancellationToken cancellationToken)
         {
@@ -41,18 +48,11 @@ internal class AttachGoalImage : Kokenz.Web.Shared.Planning.Goals.AttachGoalImag
                 throw new ArgumentException($"Goal '{request.GoalId}' was not found.", nameof(request.GoalId));
             }
 
-            var asset = await mediaDb.MediaAssets.AsNoTracking()
-                .SingleOrDefaultAsync(candidate => candidate.Id == request.MediaAssetId, cancellationToken);
-
-            if (asset is null)
-            {
-                throw new ArgumentException($"Media asset '{request.MediaAssetId}' was not found.", nameof(request.MediaAssetId));
-            }
-
-            goal.AttachImage(asset.Id);
+            // Media asset existence is validated by the gateway before invoking this handler.
+            goal.AttachImage(request.MediaAssetId);
             await db.SaveChangesAsync(cancellationToken);
 
-            return new Response(goal.Id, asset.Id);
+            return new Response(goal.Id, request.MediaAssetId);
         }
     }
 

@@ -3,9 +3,9 @@ using Kokenz.Web.Platform.Core.Domain.Common;
 
 namespace Kokenz.Web.Modules.Auth.Domain.Model;
 
-public class UserProfile : EntityWithAuditAndStatus<Guid>
+public class Profile : EntityWithAuditAndStatus<Guid>
 {
-    public Guid UserId { get; private set; }
+    public Guid HouseholdId { get; private set; }
     public string DisplayName { get; private set; } = string.Empty;
     public ProfileType Type { get; private set; }
 
@@ -16,17 +16,17 @@ public class UserProfile : EntityWithAuditAndStatus<Guid>
 
     public bool RequiresPin => Type == ProfileType.Parent;
 
-    public static UserProfile CreateParent(Guid userId, string displayName)
+    public static Profile CreateParent(Guid householdId, string displayName)
     {
-        var profile = Create(userId, displayName, ProfileType.Parent);
-        profile.AddEvent(new ParentProfileCreated(profile.Id, profile.UserId, profile.DisplayName));
+        var profile = Create(householdId, displayName, ProfileType.Parent);
+        profile.AddEvent(new ParentProfileCreated(profile.Id, profile.HouseholdId, profile.DisplayName));
         return profile;
     }
 
-    public static UserProfile CreateChild(Guid userId, string displayName)
+    public static Profile CreateChild(Guid householdId, string displayName)
     {
-        var profile = Create(userId, displayName, ProfileType.Child);
-        profile.AddEvent(new ChildProfileCreated(profile.Id, profile.UserId, profile.DisplayName));
+        var profile = Create(householdId, displayName, ProfileType.Child);
+        profile.AddEvent(new ChildProfileCreated(profile.Id, profile.HouseholdId, profile.DisplayName));
         return profile;
     }
 
@@ -42,7 +42,7 @@ public class UserProfile : EntityWithAuditAndStatus<Guid>
 
         if (wasInactive && Type == ProfileType.Child)
         {
-            AddEvent(new ChildProfileEnabled(Id, UserId));
+            AddEvent(new ChildProfileEnabled(Id, HouseholdId));
         }
     }
 
@@ -53,7 +53,7 @@ public class UserProfile : EntityWithAuditAndStatus<Guid>
 
         if (wasActive && InactivatedOn is not null && Type == ProfileType.Child)
         {
-            AddEvent(new ChildProfileDisabled(Id, UserId));
+            AddEvent(new ChildProfileDisabled(Id, HouseholdId));
         }
     }
 
@@ -83,8 +83,8 @@ public class UserProfile : EntityWithAuditAndStatus<Guid>
         ResetPinFailures();
 
         AddEvent(hadPin
-            ? new ParentPinChanged(Id, UserId)
-            : new ParentPinSet(Id, UserId));
+            ? new ParentPinChanged(Id, HouseholdId)
+            : new ParentPinSet(Id, HouseholdId));
     }
 
     public void RequestParentPinReset(string email, string resetToken, Guid requestId)
@@ -129,7 +129,7 @@ public class UserProfile : EntityWithAuditAndStatus<Guid>
             throw new ArgumentException("Request id is required.", nameof(requestId));
         }
 
-        AddEvent(new ParentPinResetCompleted(Id, UserId, email.Trim(), requestId));
+        AddEvent(new ParentPinResetCompleted(Id, HouseholdId, email.Trim(), requestId));
     }
 
     public void ClearPinLockout()
@@ -160,17 +160,17 @@ public class UserProfile : EntityWithAuditAndStatus<Guid>
         PinLockoutEnd = null;
     }
 
-    private static UserProfile Create(Guid userId, string displayName, ProfileType type)
+    private static Profile Create(Guid householdId, string displayName, ProfileType type)
     {
-        if (userId == Guid.Empty)
+        if (householdId == Guid.Empty)
         {
-            throw new ArgumentException("User id is required.", nameof(userId));
+            throw new ArgumentException("Household id is required.", nameof(householdId));
         }
 
-        var profile = new UserProfile
+        var profile = new Profile
         {
             Id = Guid.CreateVersion7(),
-            UserId = userId,
+            HouseholdId = householdId,
             DisplayName = NormalizeName(displayName),
             Type = type
         };

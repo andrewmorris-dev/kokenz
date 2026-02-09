@@ -11,7 +11,7 @@ public sealed class ParentPinSet(IOutboxQueue outbox) : IEventHandler<DomainPare
     {
         var integrationEvent = new SharedParentPinSet(
             domainEvent.ProfileId,
-            domainEvent.UserId,
+            domainEvent.HouseholdId,
             domainEvent.DateOccurred);
 
         outbox.Enqueue(integrationEvent, domainEvent.EventId.ToString("N"));

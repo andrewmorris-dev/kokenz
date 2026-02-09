@@ -1,5 +1,6 @@
 using FluentValidation;
 using Kokenz.Web.Platform.Core.Identity;
+using Kokenz.Web.Modules.Billing.App.Problems;
 using Kokenz.Web.Modules.Billing.Data;
 using Kokenz.Web.Modules.Billing.Domain.Model;
 using Kokenz.Web.Platform.Core.Endpoints;
@@ -11,15 +12,6 @@ namespace Kokenz.Web.Modules.Billing.App.Prices;
 
 internal class SetPlanPriceWindow : Kokenz.Web.Shared.Billing.Prices.SetPlanPriceWindow
 {
-    internal enum Outcome
-    {
-        Updated,
-        NotFound,
-        OverlappingWindow
-    }
-
-    internal sealed record Result(Outcome Outcome, Response? Response = null);
-
     public sealed class Endpoint : IEndpointRegistrar
     {
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -30,17 +22,11 @@ internal class SetPlanPriceWindow : Kokenz.Web.Shared.Billing.Prices.SetPlanPric
                     Request request,
                     CancellationToken cancellationToken) =>
                 {
-                    var result = await handler.Execute<Request, Result>(
+                    var response = await handler.Execute<Request, Response>(
                         new Request(planPriceId, request.StartsOn, request.EndsOn),
                         cancellationToken);
 
-                    return result.Outcome switch
-                    {
-                        Outcome.Updated => Results.Ok(result.Response),
-                        Outcome.NotFound => Results.NotFound(),
-                        Outcome.OverlappingWindow => Results.Conflict(new { error = "Price window overlaps an existing offerable price." }),
-                        _ => Results.BadRequest()
-                    };
+                    return Results.Ok(response);
                 })
                 .WithModuleName<SetPlanPriceWindow>()
                 .WithTags("Billing")
@@ -49,9 +35,9 @@ internal class SetPlanPriceWindow : Kokenz.Web.Shared.Billing.Prices.SetPlanPric
     }
 
     internal sealed class Handler(IModuleDb db, IHandlerContextAccessor accessor)
-        : HandlerBase(accessor), IHandler<Request, Result>
+        : HandlerBase(accessor), IHandler<Request, Response>
     {
-        public async Task<Result> Execute(Request request, CancellationToken cancellationToken)
+        public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var price = await db.PlanPrices
                 .IgnoreQueryFilters()
@@ -59,7 +45,7 @@ internal class SetPlanPriceWindow : Kokenz.Web.Shared.Billing.Prices.SetPlanPric
 
             if (price is null || price.DeletedOn is not null)
             {
-                return new Result(Outcome.NotFound);
+                throw new PlanPriceNotFoundException(request.PlanPriceId);
             }
 
             if (await HasOverlappingPriceAsync(
@@ -72,13 +58,17 @@ internal class SetPlanPriceWindow : Kokenz.Web.Shared.Billing.Prices.SetPlanPric
                     price.Id,
                     cancellationToken))
             {
-                return new Result(Outcome.OverlappingWindow);
+                throw new PriceWindowOverlapException(
+                    price.PlanId,
+                    price.Interval.ToString().ToLowerInvariant(),
+                    price.Channel.ToString().ToLowerInvariant(),
+                    price.Currency);
             }
 
             price.UpdateDates(request.StartsOn, request.EndsOn);
             await db.SaveChangesAsync(cancellationToken);
 
-            return new Result(Outcome.Updated, new Response(price.Id));
+            return new Response(price.Id);
         }
 
         private Task<bool> HasOverlappingPriceAsync(

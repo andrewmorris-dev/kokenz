@@ -1,6 +1,10 @@
 @page "/app/profiles"
 @attribute [Authorize]
 @inherits Kokenz.Shared.Pages.ProfilesPageComponent
+@inject IProfileSessionService ProfileSessionService
+@inject INotificationService Notifications
+@inject NavigationManager Navigation
+@inject IFormFactor FormFactor
 
 <PageTitle>Select Profile</PageTitle>
 
@@ -54,8 +58,15 @@
         <div class="row row-cols-2 text-center mb-0 px-3">
             @foreach (var profile in _profiles)
             {
+                var canSelect = profile.IsActive
+                                && profile.SyncStatus == SyncStatus.Synced
+                                && !profile.IsPinLocked;
+
                 <div class="col mb-3">
-                    <button type="button" class="card card-style py-2 w-100 border-0">
+                    <button type="button"
+                            class="card card-style py-2 w-100 border-0"
+                            @onclick="() => SelectProfileAsync(profile)"
+                            disabled="@(!canSelect || _isSelecting)">
                         <div class="content text-center">
                             <img src="@ResolveAvatar(profile)"
                                  class="rounded-circle mb-1"
@@ -63,10 +74,16 @@
                                  height="88"
                                  alt="@($"{profile.Name} avatar")">
                             <h6 class="mb-1">@profile.Name</h6>
-                            @if (profile.Type == ProfileType.Parent)
+                            @if (profile.RequiresPin)
                             {
                                 <div class="font-11 color-red-dark">
                                     <i class="fa fa-lock me-1"></i>PIN required
+                                </div>
+                            }
+                            @if (profile.IsPinLocked)
+                            {
+                                <div class="font-11 color-red-dark">
+                                    <i class="fa fa-lock me-1"></i>PIN locked
                                 </div>
                             }
                             @if (profile.SyncStatus == SyncStatus.Pending)
@@ -126,3 +143,157 @@
         <AppKitFooterCard />
     </div>
 </div>
+
+@if (_pinDialogOpen && _pinProfile is not null)
+{
+    <div class="card card-style">
+        <div class="content">
+            <h5 class="mb-2">Enter PIN</h5>
+            <p class="opacity-70 mb-3">
+                Enter the parent PIN for <span class="font-600">@_pinProfile.Name</span>.
+            </p>
+
+            @if (!string.IsNullOrWhiteSpace(_pinErrorMessage))
+            {
+                <div class="color-red-dark mb-2">@_pinErrorMessage</div>
+            }
+
+            <div class="mb-3">
+                <label class="form-label">PIN</label>
+                <input class="form-control"
+                       type="password"
+                       inputmode="numeric"
+                       autocomplete="one-time-code"
+                       placeholder="4 or 6 digits"
+                       @bind="_pinValue"
+                       disabled="@_isSelecting"
+                       maxlength="6" />
+            </div>
+
+            <div class="d-flex gap-2">
+                <button type="button"
+                        class="btn btn-full gradient-highlight font-600 rounded-sm"
+                        @onclick="ConfirmPinAsync"
+                        disabled="@_isSelecting">
+                    Continue
+                </button>
+                <button type="button"
+                        class="btn btn-full bg-light-gray font-600 rounded-sm"
+                        @onclick="ClosePinDialog"
+                        disabled="@_isSelecting">
+                    Cancel
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "returnUrl")] public string? ReturnUrl { get; set; }
+
+    private bool _isSelecting;
+    private bool _pinDialogOpen;
+    private ProfileSummary? _pinProfile;
+    private string _pinValue = string.Empty;
+    private string? _pinErrorMessage;
+
+    private async Task SelectProfileAsync(ProfileSummary profile)
+    {
+        if (FormFactor.IsWebHost())
+        {
+            // Web-host uses the cookie-based flow on /profiles.
+            var returnUrl = ResolveReturnUrlOrDefault();
+            var uri = Navigation.GetUriWithQueryParameters(
+                "/profiles",
+                new Dictionary<string, object?>
+                {
+                    ["returnUrl"] = returnUrl
+                });
+
+            Navigation.NavigateTo(uri, forceLoad: true);
+            return;
+        }
+
+        if (profile.RequiresPin)
+        {
+            OpenPinDialog(profile);
+            return;
+        }
+
+        await SelectProfileCoreAsync(profile.Id, pin: null);
+    }
+
+    private void OpenPinDialog(ProfileSummary profile)
+    {
+        _pinProfile = profile;
+        _pinValue = string.Empty;
+        _pinErrorMessage = null;
+        _pinDialogOpen = true;
+    }
+
+    private void ClosePinDialog()
+    {
+        _pinProfile = null;
+        _pinValue = string.Empty;
+        _pinErrorMessage = null;
+        _pinDialogOpen = false;
+    }
+
+    private async Task ConfirmPinAsync()
+    {
+        if (_pinProfile is null)
+        {
+            return;
+        }
+
+        await SelectProfileCoreAsync(_pinProfile.Id, _pinValue);
+    }
+
+    private async Task SelectProfileCoreAsync(Guid profileId, string? pin)
+    {
+        _pinErrorMessage = null;
+        _errorMessage = null;
+        _statusMessage = null;
+        _isSelecting = true;
+        await InvokeAsync(StateHasChanged);
+
+        try
+        {
+            var result = await ProfileSessionService.SelectProfileAsync(profileId, pin);
+            if (!result.TryGetValueOrNotify(Notifications, "Profile selection failed.", out _, out var error))
+            {
+                _pinErrorMessage = error;
+                return;
+            }
+
+            ClosePinDialog();
+            var destination = ResolveReturnUrlOrDefault();
+            Navigation.NavigateTo(destination, replace: true);
+        }
+        finally
+        {
+            _isSelecting = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private string ResolveReturnUrlOrDefault()
+    {
+        if (string.IsNullOrWhiteSpace(ReturnUrl))
+        {
+            return "/app";
+        }
+
+        if (Uri.TryCreate(ReturnUrl, UriKind.Absolute, out var absolute))
+        {
+            return absolute.PathAndQuery;
+        }
+
+        if (!Uri.IsWellFormedUriString(ReturnUrl, UriKind.Relative))
+        {
+            return "/app";
+        }
+
+        return ReturnUrl.StartsWith("/", StringComparison.Ordinal) ? ReturnUrl : "/" + ReturnUrl;
+    }
+}

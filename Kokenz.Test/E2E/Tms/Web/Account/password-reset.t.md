@@ -2,6 +2,9 @@
 Tags: web, account, auth, password-reset, e2e
 Meta: owner = web, area = auth, feature = password-reset
 
+Notes:
+- After authentication, you may be redirected to `/profiles` to select a profile and establish a device session before continuing.
+
 ## S1 Happy Path
 * C12 Request password reset for confirmed user
 Tags: e2e, playwright, happy-path, p0
@@ -18,7 +21,7 @@ Meta: automation = Kokenz.Test.E2E.Web.Account.PasswordResetTests.ResetPasswordW
     * Generate reset token (test helper)
     * Reset password with new password
     * Land on /Account/ResetPasswordConfirmation
-    * Login with new password
+    * Login with new password (and select a profile on /profiles if prompted)
 
 ## S2 Error Handling
 * C14 Invalid reset token shows error

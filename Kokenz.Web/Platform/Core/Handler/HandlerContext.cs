@@ -12,9 +12,13 @@
 /// not set.</param>
 /// <param name="IdempotencyKey">A key that uniquely identifies the request for idempotency purposes, allowing safe retries. Can be null if
 /// idempotency is not required.</param>
+/// <param name="HouseholdId">The active household identifier for the request, when a profile has been selected.</param>
+/// <param name="ProfileId">The active profile identifier for the request, when a profile has been selected.</param>
 public sealed record HandlerContext(
     string? UserId,
     string? RequestId, 
     string? CorrelationId,
-    string? IdempotencyKey);
+    string? IdempotencyKey,
+    Guid? HouseholdId = null,
+    Guid? ProfileId = null);
 

@@ -4,6 +4,7 @@ using System.Net.Http;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Maui.Storage;
@@ -40,16 +41,22 @@ public static class MauiProgram
         builder.Services.AddScoped<AppAuthenticationStateProvider>();
         builder.Services.AddScoped<AuthenticationStateProvider>(sp => sp.GetRequiredService<AppAuthenticationStateProvider>());
 
-        builder.Services.AddScoped(sp =>
-        {
-            var authority = sp.GetRequiredService<IAppAuthorityResolver>().ResolveAuthority();
-            if (string.IsNullOrWhiteSpace(authority))
-            {
-                throw new InvalidOperationException("Auth authority is required to configure API access.");
-            }
+        builder.Services.AddSingleton<IDeviceSessionTokenStore, MauiDeviceSessionTokenStore>();
+        builder.Services.AddTransient<DeviceSessionHeaderHandler>();
 
-            return new HttpClient { BaseAddress = new Uri(authority) };
-        });
+        builder.Services.AddHttpClient("KokenzApi", (sp, client) =>
+            {
+                var authority = sp.GetRequiredService<IAppAuthorityResolver>().ResolveAuthority();
+                if (string.IsNullOrWhiteSpace(authority))
+                {
+                    throw new InvalidOperationException("Auth authority is required to configure API access.");
+                }
+
+                client.BaseAddress = new Uri(authority);
+            })
+            .AddHttpMessageHandler<DeviceSessionHeaderHandler>();
+
+        builder.Services.AddScoped(sp => sp.GetRequiredService<IHttpClientFactory>().CreateClient("KokenzApi"));
 
         builder.Services.AddDbContext<OfflineDbContext>(options =>
         {

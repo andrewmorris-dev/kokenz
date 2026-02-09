@@ -1,0 +1,206 @@
+@using Kokenz.Shared.Results
+@using Kokenz.Shared.Services
+@using Kokenz.Shared.Profiles
+@implements IDisposable
+@inject IProfileService ProfileService
+@inject IProfileSessionService ProfileSessionService
+@inject INotificationService Notifications
+@inject NavigationManager Navigation
+@inject IFormFactor FormFactor
+
+<div @onpointerdown="@RegisterActivity"
+     @onwheel="@RegisterActivity"
+     @onkeydown="@RegisterActivity">
+    @ChildContent
+</div>
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    // If a parent profile is active, require re-selection (PIN) after inactivity.
+    [Parameter] public TimeSpan IdleTimeout { get; set; } = TimeSpan.FromMinutes(5);
+
+    [Parameter] public TimeSpan CheckInterval { get; set; } = TimeSpan.FromSeconds(10);
+
+    private readonly object _sync = new();
+    private Guid? _activeProfileId;
+    private bool _idleLockEnabled;
+    private DateTimeOffset _lastActivityUtc = DateTimeOffset.UtcNow;
+    private CancellationTokenSource? _cts;
+    private Task? _loop;
+    private volatile bool _lockInProgress;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        // Do not touch offline stores / JS during prerender.
+        if (RendererInfo?.IsInteractive != true)
+        {
+            return;
+        }
+
+        ProfileService.ProfilesChanged += HandleProfilesChanged;
+        Navigation.LocationChanged += HandleLocationChanged;
+        await RefreshActiveProfileAsync();
+
+        _cts = new CancellationTokenSource();
+        _loop = RunAsync(_cts.Token);
+    }
+
+    public void Dispose()
+    {
+        ProfileService.ProfilesChanged -= HandleProfilesChanged;
+        Navigation.LocationChanged -= HandleLocationChanged;
+
+        if (_cts is not null)
+        {
+            _cts.Cancel();
+            _cts.Dispose();
+        }
+    }
+
+    private void HandleProfilesChanged()
+        => _ = InvokeAsync(RefreshActiveProfileAsync);
+
+    private void HandleLocationChanged(object? sender, LocationChangedEventArgs args)
+        => _ = InvokeAsync(async () =>
+        {
+            RegisterActivity();
+            await RefreshActiveProfileAsync();
+        });
+
+    private void RegisterActivity()
+    {
+        lock (_sync)
+        {
+            _lastActivityUtc = DateTimeOffset.UtcNow;
+        }
+    }
+
+    private async Task RefreshActiveProfileAsync()
+    {
+        var result = await ProfileService.GetProfilesAsync();
+        if (!result.TryGetValue(out var list))
+        {
+            SetIdleLockState(null, enabled: false);
+            return;
+        }
+
+        var activeId = list.ActiveProfileId;
+        if (!activeId.HasValue)
+        {
+            SetIdleLockState(null, enabled: false);
+            return;
+        }
+
+        var profile = list.Profiles.FirstOrDefault(candidate => candidate.Id == activeId.Value);
+        var enabled = profile?.RequiresPin == true;
+        SetIdleLockState(activeId.Value, enabled);
+    }
+
+    private void SetIdleLockState(Guid? activeProfileId, bool enabled)
+    {
+        lock (_sync)
+        {
+            if (_activeProfileId != activeProfileId)
+            {
+                _activeProfileId = activeProfileId;
+                _lastActivityUtc = DateTimeOffset.UtcNow;
+            }
+
+            _idleLockEnabled = enabled;
+        }
+    }
+
+    private async Task RunAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(CheckInterval);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken))
+            {
+                if (_lockInProgress)
+                {
+                    continue;
+                }
+
+                if (IsProfileSelectionRoute())
+                {
+                    continue;
+                }
+
+                DateTimeOffset lastActivity;
+                bool enabled;
+
+                lock (_sync)
+                {
+                    lastActivity = _lastActivityUtc;
+                    enabled = _idleLockEnabled;
+                }
+
+                if (!enabled)
+                {
+                    continue;
+                }
+
+                var idleFor = DateTimeOffset.UtcNow - lastActivity;
+                if (idleFor < IdleTimeout)
+                {
+                    continue;
+                }
+
+                _lockInProgress = true;
+                try
+                {
+                    var result = await ProfileSessionService.LockAsync(cancellationToken);
+                    if (!result.IsSuccess)
+                    {
+                        Notifications.ShowWarning(result.Problem.ToUserMessage("Unable to lock profile."));
+                    }
+                }
+                catch
+                {
+                    Notifications.ShowWarning("Unable to lock profile.");
+                }
+                finally
+                {
+                    RegisterActivity();
+                    _lockInProgress = false;
+                }
+
+                NavigateToSelection();
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+    }
+
+    private bool IsProfileSelectionRoute()
+    {
+        var path = new Uri(Navigation.Uri).AbsolutePath;
+        return path.Equals("/profiles", StringComparison.OrdinalIgnoreCase)
+               || path.Equals("/app/profiles", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void NavigateToSelection()
+    {
+        var current = new Uri(Navigation.Uri).PathAndQuery;
+        var isAppRoute = current.StartsWith("/app", StringComparison.OrdinalIgnoreCase);
+
+        // Web-host uses the web profile selector to establish the HttpOnly cookie.
+        var destination = FormFactor.IsWebHost() ? "/profiles" : (isAppRoute ? "/app/profiles" : "/profiles");
+        var uri = Navigation.GetUriWithQueryParameters(
+            destination,
+            new Dictionary<string, object?>
+            {
+                ["returnUrl"] = current
+            });
+
+        Navigation.NavigateTo(uri, replace: true);
+    }
+}

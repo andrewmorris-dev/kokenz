@@ -11,7 +11,7 @@ public sealed class ParentPinResetCompleted(IOutboxQueue outbox) : IEventHandler
     {
         var integrationEvent = new SharedParentPinResetCompleted(
             domainEvent.ProfileId,
-            domainEvent.UserId,
+            domainEvent.HouseholdId,
             domainEvent.Email,
             domainEvent.DateOccurred,
             domainEvent.RequestId);

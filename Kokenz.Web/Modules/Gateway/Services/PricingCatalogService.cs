@@ -1,11 +1,14 @@
 using Kokenz.Shared.Results;
 using Kokenz.Web.Client.Models.Pricing;
+using Kokenz.Web.Platform.Core.Endpoints;
 using Kokenz.Web.Platform.Core.Handler;
 using Kokenz.Web.Shared.Billing.Plans;
 
 namespace Kokenz.Web.Modules.Gateway.Services;
 
-public sealed class PricingCatalogService(HandlerInvoker handler)
+public sealed class PricingCatalogService(
+    HandlerInvoker handler,
+    IEnumerable<IExceptionProblemMapper> problemMappers)
 {
     private const string DefaultChannel = "web";
 
@@ -30,6 +33,7 @@ public sealed class PricingCatalogService(HandlerInvoker handler)
         {
             return GatewayResultMapper.FromException<IReadOnlyList<PricingPlanModel>>(
                 exception,
+                problemMappers,
                 failureTitle ?? "Failed to load pricing.");
         }
     }

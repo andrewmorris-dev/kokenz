@@ -1,3 +1,4 @@
+using Kokenz.Shared.Results;
 using Kokenz.Web.Client.Services;
 using Kokenz.Web.Platform.Core.Identity;
 using Kokenz.Web.Platform.Core.Endpoints;
@@ -15,14 +16,20 @@ internal sealed class CreateGoalWithImage
                 {
                     if (!request.HasFormContentType)
                     {
-                        return Results.BadRequest(new { error = "Multipart form data is required." });
+                        var problem = new ResultProblem(
+                            "Invalid request.",
+                            "Multipart form data is required.",
+                            StatusCodes.Status400BadRequest,
+                            Code: "invalid_request");
+
+                        return Results.Json(Result<GoalCreateResponse>.Failure(problem), statusCode: problem.StatusCode);
                     }
 
                     var form = await request.ReadFormAsync(cancellationToken);
                     var name = form["name"].ToString();
                     var file = form.Files.GetFile("image") ?? form.Files.GetFile("file");
 
-                    GoalCreateResult response;
+                    Result<GoalCreateResponse> result;
                     if (file is not null)
                     {
                         var contentType = string.IsNullOrWhiteSpace(file.ContentType)
@@ -31,14 +38,20 @@ internal sealed class CreateGoalWithImage
 
                         await using var stream = file.OpenReadStream();
                         var upload = new GoalImageUpload(file.FileName, contentType, stream, file.Length);
-                        response = await goalService.Create(name, upload, cancellationToken);
+                        result = await goalService.Create(name, upload, cancellationToken);
                     }
                     else
                     {
-                        response = await goalService.Create(name, null, cancellationToken);
+                        result = await goalService.Create(name, null, cancellationToken);
                     }
 
-                    return Results.Created($"/api/planning/goals/{response.GoalId:D}", response);
+                    if (result.IsSuccess && result.Value is not null)
+                    {
+                        return Results.Created($"/api/planning/goals/{result.Value.GoalId:D}", result);
+                    }
+
+                    var statusCode = result.StatusCode ?? StatusCodes.Status500InternalServerError;
+                    return Results.Json(result, statusCode: statusCode);
                 })
                 .WithModuleName<CreateGoalWithImage>()
                 .WithTags("Gateway")
@@ -46,5 +59,3 @@ internal sealed class CreateGoalWithImage
         }
     }
 }
-
-

@@ -1,5 +1,6 @@
 using FluentValidation;
 using Kokenz.Web.Platform.Core.Identity;
+using Kokenz.Web.Modules.Billing.App.Problems;
 using Kokenz.Web.Modules.Billing.Data;
 using Kokenz.Web.Modules.Billing.Domain.Model;
 using Kokenz.Web.Platform.Core.Endpoints;
@@ -11,14 +12,6 @@ namespace Kokenz.Web.Modules.Billing.App.Promotions;
 
 internal class UpdatePromotionCopy : Kokenz.Web.Shared.Billing.Promotions.UpdatePromotionCopy
 {
-    internal enum Outcome
-    {
-        Updated,
-        NotFound
-    }
-
-    internal sealed record Result(Outcome Outcome, Response? Response = null);
-
     public sealed class Endpoint : IEndpointRegistrar
     {
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -29,16 +22,11 @@ internal class UpdatePromotionCopy : Kokenz.Web.Shared.Billing.Promotions.Update
                     Request request,
                     CancellationToken cancellationToken) =>
                 {
-                    var result = await handler.Execute<Request, Result>(
+                    var response = await handler.Execute<Request, Response>(
                         new Request(promotionId, request.Label, request.Note),
                         cancellationToken);
 
-                    return result.Outcome switch
-                    {
-                        Outcome.Updated => Results.Ok(result.Response),
-                        Outcome.NotFound => Results.NotFound(),
-                        _ => Results.BadRequest()
-                    };
+                    return Results.Ok(response);
                 })
                 .WithModuleName<UpdatePromotionCopy>()
                 .WithTags("Billing")
@@ -47,9 +35,9 @@ internal class UpdatePromotionCopy : Kokenz.Web.Shared.Billing.Promotions.Update
     }
 
     internal sealed class Handler(IModuleDb db, IHandlerContextAccessor accessor)
-        : HandlerBase(accessor), IHandler<Request, Result>
+        : HandlerBase(accessor), IHandler<Request, Response>
     {
-        public async Task<Result> Execute(Request request, CancellationToken cancellationToken)
+        public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var promotion = await db.Promotions
                 .IgnoreQueryFilters()
@@ -57,13 +45,13 @@ internal class UpdatePromotionCopy : Kokenz.Web.Shared.Billing.Promotions.Update
 
             if (promotion is null || promotion.DeletedOn is not null)
             {
-                return new Result(Outcome.NotFound);
+                throw new PromotionNotFoundException(request.PromotionId);
             }
 
             promotion.UpdateCopy(request.Label, request.Note);
             await db.SaveChangesAsync(cancellationToken);
 
-            return new Result(Outcome.Updated, new Response(promotion.Id));
+            return new Response(promotion.Id);
         }
     }
 

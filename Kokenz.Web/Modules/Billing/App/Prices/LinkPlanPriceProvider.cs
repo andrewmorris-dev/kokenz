@@ -1,5 +1,6 @@
 using FluentValidation;
 using Kokenz.Web.Platform.Core.Identity;
+using Kokenz.Web.Modules.Billing.App.Problems;
 using Kokenz.Web.Modules.Billing.Data;
 using Kokenz.Web.Modules.Billing.Domain.Model;
 using Kokenz.Web.Platform.Core.Endpoints;
@@ -11,15 +12,6 @@ namespace Kokenz.Web.Modules.Billing.App.Prices;
 
 internal class LinkPlanPriceProvider : Kokenz.Web.Shared.Billing.Prices.LinkPlanPriceProvider
 {
-    internal enum Outcome
-    {
-        Updated,
-        NotFound,
-        InvalidProvider
-    }
-
-    internal sealed record Result(Outcome Outcome, Response? Response = null);
-
     public sealed class Endpoint : IEndpointRegistrar
     {
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -30,17 +22,11 @@ internal class LinkPlanPriceProvider : Kokenz.Web.Shared.Billing.Prices.LinkPlan
                     Request request,
                     CancellationToken cancellationToken) =>
                 {
-                    var result = await handler.Execute<Request, Result>(
+                    var response = await handler.Execute<Request, Response>(
                         new Request(planPriceId, request.ProviderProductId, request.ProviderPriceId),
                         cancellationToken);
 
-                    return result.Outcome switch
-                    {
-                        Outcome.Updated => Results.Ok(result.Response),
-                        Outcome.NotFound => Results.NotFound(),
-                        Outcome.InvalidProvider => Results.BadRequest(new { error = "Provider ids are invalid." }),
-                        _ => Results.BadRequest()
-                    };
+                    return Results.Ok(response);
                 })
                 .WithModuleName<LinkPlanPriceProvider>()
                 .WithTags("Billing")
@@ -49,9 +35,9 @@ internal class LinkPlanPriceProvider : Kokenz.Web.Shared.Billing.Prices.LinkPlan
     }
 
     internal sealed class Handler(IModuleDb db, IHandlerContextAccessor accessor)
-        : HandlerBase(accessor), IHandler<Request, Result>
+        : HandlerBase(accessor), IHandler<Request, Response>
     {
-        public async Task<Result> Execute(Request request, CancellationToken cancellationToken)
+        public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var price = await db.PlanPrices
                 .IgnoreQueryFilters()
@@ -59,23 +45,23 @@ internal class LinkPlanPriceProvider : Kokenz.Web.Shared.Billing.Prices.LinkPlan
 
             if (price is null || price.DeletedOn is not null)
             {
-                return new Result(Outcome.NotFound);
+                throw new PlanPriceNotFoundException(request.PlanPriceId);
             }
 
             if (price.Provider == PaymentProvider.None)
             {
-                return new Result(Outcome.InvalidProvider);
+                throw new ProviderIdsInvalidException(request.PlanPriceId);
             }
 
             if (price.Provider == PaymentProvider.Stripe && string.IsNullOrWhiteSpace(request.ProviderPriceId))
             {
-                return new Result(Outcome.InvalidProvider);
+                throw new ProviderIdsInvalidException(request.PlanPriceId);
             }
 
             price.UpdateProviderIds(request.ProviderProductId, request.ProviderPriceId);
             await db.SaveChangesAsync(cancellationToken);
 
-            return new Result(Outcome.Updated, new Response(price.Id));
+            return new Response(price.Id);
         }
     }
 

@@ -92,6 +92,7 @@ public class LoginTests
         await AuthSteps.NavigateToLoginAsync(page, baseUrl, returnUrl);
         await AuthSteps.SubmitLoginAsync(page, email, password, rememberMe: false);
 
+        await AuthSteps.EnsureProfileSelectedAsync(page, baseUrl, email);
         await page.WaitForURLAsync("**/pricing");
     }
 
@@ -184,8 +185,9 @@ public class LoginTests
                 await AuthSteps.RegisterAsync(page, baseUrl, email, password);
                 await AuthSteps.LogoutAsync(page);
 
-                await AuthSteps.NavigateToLoginAsync(page, baseUrl);
+                await AuthSteps.NavigateToLoginAsync(page, baseUrl, "/Account/Manage");
                 await AuthSteps.SubmitLoginAsync(page, email, password, rememberMe: true);
+                await AuthSteps.EnsureProfileSelectedAsync(page, baseUrl, email);
                 await page.WaitForURLAsync("**/Account/Manage**");
             }
 
@@ -235,8 +237,9 @@ public class LoginTests
         await AuthSteps.RegisterAsync(page, baseUrl, email, password);
         await AuthSteps.LogoutAsync(page);
 
-        await AuthSteps.NavigateToLoginAsync(page, baseUrl);
+        await AuthSteps.NavigateToLoginAsync(page, baseUrl, "/Account/Manage");
         await AuthSteps.SubmitLoginAsync(page, mixedCaseEmail, password, rememberMe: false);
+        await AuthSteps.EnsureProfileSelectedAsync(page, baseUrl, email);
         await page.WaitForURLAsync("**/Account/Manage**");
     }
 }

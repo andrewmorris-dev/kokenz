@@ -1,6 +1,7 @@
 using Kokenz.Shared.Results;
 using Kokenz.Web.Client.Models.Account;
 using Kokenz.Web.Client.Services;
+using Kokenz.Web.Platform.Core.Endpoints;
 using Kokenz.Web.Platform.Core.Handler;
 using Kokenz.Web.Shared.Auth.Users;
 
@@ -8,6 +9,7 @@ namespace Kokenz.Web.Modules.Gateway.Services;
 
 public sealed class ForgotPasswordPageService(
     HandlerInvoker handler,
+    IEnumerable<IExceptionProblemMapper> problemMappers,
     ILogger<ForgotPasswordPageService> logger)
     : IForgotPasswordPageService
 {
@@ -39,6 +41,7 @@ public sealed class ForgotPasswordPageService(
 
             return GatewayResultMapper.FromException<ForgotPasswordResponse>(
                 ex,
+                problemMappers,
                 "Unable to send password reset link.");
         }
     }

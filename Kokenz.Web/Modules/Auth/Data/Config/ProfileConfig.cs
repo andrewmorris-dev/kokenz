@@ -5,26 +5,26 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Kokenz.Web.Modules.Auth.Data.Config;
 
-public class UserProfileConfig() : EntityConfig<UserProfile>(nameof(IModuleDb.Profiles), IModuleDb.SchemaName)
+public class ProfileConfig() : EntityConfig<Profile>(nameof(IModuleDb.Profiles), IModuleDb.SchemaName)
 {
-    public override void Configure(EntityTypeBuilder<UserProfile> builder)
+    public override void Configure(EntityTypeBuilder<Profile> builder)
     {
         base.Configure(builder);
 
         builder.HasKey(profile => profile.Id);
 
         builder.Property(profile => profile.DisplayName)
-            .HasMaxLength(UserProfile.Rules.NameMaxLength)
+            .HasMaxLength(Profile.Rules.NameMaxLength)
             .IsRequired();
 
         builder.Property(profile => profile.Type)
             .IsRequired();
 
-        builder.Property(profile => profile.UserId)
+        builder.Property(profile => profile.HouseholdId)
             .IsRequired();
 
         builder.Property(profile => profile.PinHash)
-            .HasMaxLength(UserProfile.Rules.PinHashMaxLength);
+            .HasMaxLength(Profile.Rules.PinHashMaxLength);
 
         builder.Property(profile => profile.PinFailedCount)
             .IsRequired();
@@ -37,7 +37,7 @@ public class UserProfileConfig() : EntityConfig<UserProfile>(nameof(IModuleDb.Pr
             .IsConcurrencyToken()
             .ValueGeneratedNever();
 
-        builder.HasIndex(profile => profile.UserId);
-        builder.HasIndex(profile => new { profile.UserId, profile.Type });
+        builder.HasIndex(profile => profile.HouseholdId);
+        builder.HasIndex(profile => new { profile.HouseholdId, profile.Type });
     }
 }

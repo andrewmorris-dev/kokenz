@@ -1,5 +1,6 @@
 using Kokenz.Shared.Results;
 using Kokenz.Web.Client.Services;
+using Kokenz.Web.Platform.Core.Endpoints;
 using Kokenz.Web.Platform.Core.Handler;
 using Kokenz.Web.Platform.Core.Services;
 using Kokenz.Web.Shared.Auth.Signup;
@@ -11,6 +12,7 @@ namespace Kokenz.Web.Modules.Gateway.Services;
 public sealed class SignupCheckoutService(
     HandlerInvoker handler,
     IBaseUrlResolver baseUrlResolver,
+    IEnumerable<IExceptionProblemMapper> problemMappers,
     ILogger<SignupCheckoutService> logger) : ISignupCheckoutService
 {
     public async Task<Result<CheckoutRedirect>> CreateSessionAsync(
@@ -63,9 +65,9 @@ public sealed class SignupCheckoutService(
                 planInterval,
                 command.ReturnUrl);
 
-            var checkoutResult = await handler.Execute<
+            var checkout = await handler.Execute<
                 CreateCheckoutSession.Request,
-                Result<CreateCheckoutSession.Response>>(
+                CreateCheckoutSession.Response>(
                 new CreateCheckoutSession.Request(
                     userId,
                     planPriceId.Value,
@@ -75,21 +77,16 @@ public sealed class SignupCheckoutService(
                     email),
                 cancellationToken);
 
-            if (!checkoutResult.IsSuccess || checkoutResult.Value is null)
-            {
-                return Result<CheckoutRedirect>.Failure(checkoutResult.Problem!);
-            }
-
-            await TryRecordCheckoutAsync(intentId, email, checkoutResult.Value, cancellationToken);
-            await TryUpdateAccountAccessAsync(userId, checkoutResult.Value, cancellationToken);
+            await TryRecordCheckoutAsync(intentId, email, checkout, cancellationToken);
+            await TryUpdateAccountAccessAsync(userId, checkout, cancellationToken);
 
             return Result<CheckoutRedirect>.Success(new CheckoutRedirect(
-                checkoutResult.Value.Url,
-                checkoutResult.Value.SessionId));
+                checkout.Url,
+                checkout.SessionId));
         }
         catch (Exception exception)
         {
-            return GatewayResultMapper.FromException<CheckoutRedirect>(exception, "Checkout failed.");
+            return GatewayResultMapper.FromException<CheckoutRedirect>(exception, problemMappers, "Checkout failed.");
         }
     }
 
@@ -101,33 +98,27 @@ public sealed class SignupCheckoutService(
         {
             var result = await handler.Execute<
                 GetCheckoutSession.Request,
-                Result<GetCheckoutSession.Response>>(
+                GetCheckoutSession.Response>(
                 new GetCheckoutSession.Request(sessionId),
                 cancellationToken);
 
-            if (!result.IsSuccess || result.Value is null)
-            {
-                return Result<CheckoutSessionDetails>.Failure(result.Problem!);
-            }
-
-            var value = result.Value;
             var details = new CheckoutSessionDetails(
-                value.SessionId,
-                value.Status,
-                value.PaymentStatus,
-                value.Mode,
-                value.CustomerId,
-                value.SubscriptionId,
-                value.PaymentIntentId,
-                value.Currency,
-                value.AmountTotal,
-                value.Metadata);
+                result.SessionId,
+                result.Status,
+                result.PaymentStatus,
+                result.Mode,
+                result.CustomerId,
+                result.SubscriptionId,
+                result.PaymentIntentId,
+                result.Currency,
+                result.AmountTotal,
+                result.Metadata);
 
             return Result<CheckoutSessionDetails>.Success(details);
         }
         catch (Exception exception)
         {
-            return GatewayResultMapper.FromException<CheckoutSessionDetails>(exception, "Checkout lookup failed.");
+            return GatewayResultMapper.FromException<CheckoutSessionDetails>(exception, problemMappers, "Checkout lookup failed.");
         }
     }
 

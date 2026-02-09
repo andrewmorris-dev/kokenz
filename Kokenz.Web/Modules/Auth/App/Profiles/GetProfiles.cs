@@ -1,8 +1,8 @@
-using System.Security.Claims;
 using Kokenz.Web.Modules.Auth.Data;
-using Kokenz.Web.Modules.Auth.Policies;
+using Kokenz.Web.Modules.Auth.Services;
 using Kokenz.Web.Platform.Core.Endpoints;
 using Kokenz.Web.Platform.Core.Handler;
+using Kokenz.Web.Platform.Core.Identity;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,7 +16,7 @@ internal class GetProfiles : Kokenz.Web.Shared.Auth.Profiles.GetProfiles
         {
             endpoints.MapGet("/api/auth/profiles", async (HandlerInvoker handler, CancellationToken cancellationToken) =>
                 {
-                    var response = await handler.Execute<Response>(cancellationToken);
+                    var response = await handler.Execute<Request, Response>(new Request(), cancellationToken);
                     return Results.Ok(response);
                 })
                 .WithModuleName<GetProfiles>()
@@ -27,25 +27,28 @@ internal class GetProfiles : Kokenz.Web.Shared.Auth.Profiles.GetProfiles
 
     internal sealed class Handler(
         IModuleDbReadOnly db,
-        IHttpContextAccessor httpContextAccessor,
+        IDeviceSessionTokenResolver tokenResolver,
         IHandlerContextAccessor accessor)
-        : HandlerBase(accessor), IHandler<Response>
+        : HandlerBase(accessor), IHandler<Request, Response>
     {
-        public async Task<Response> Execute(CancellationToken cancellationToken)
+        public async Task<Response> Execute(Request _, CancellationToken cancellationToken)
         {
             var userId = RequireUserId();
 
             var profiles = await db.Profiles
                 .IgnoreQueryFilters()
-                .Where(profile => profile.UserId == userId && profile.DeletedOn == null)
+                .Join(
+                    db.HouseholdMembers.Where(member => member.UserId == userId),
+                    profile => profile.HouseholdId,
+                    member => member.HouseholdId,
+                    (profile, _) => profile)
+                .Where(profile => profile.DeletedOn == null)
                 .OrderBy(profile => profile.Type)
                 .ThenBy(profile => profile.DisplayName)
                 .ToListAsync(cancellationToken);
 
             var now = DateTimeOffset.UtcNow;
-            var activeProfileId = httpContextAccessor.HttpContext?.User is { } principal
-                ? TryGetProfileId(principal)
-                : null;
+            var activeProfileId = await TryGetActiveProfileIdAsync(userId, cancellationToken);
 
             if (activeProfileId.HasValue && profiles.All(profile => profile.Id != activeProfileId.Value))
             {
@@ -74,10 +77,27 @@ internal class GetProfiles : Kokenz.Web.Shared.Auth.Profiles.GetProfiles
             return userId;
         }
 
-        private static Guid? TryGetProfileId(ClaimsPrincipal user)
+        private async Task<Guid?> TryGetActiveProfileIdAsync(Guid userId, CancellationToken cancellationToken)
         {
-            var value = user.FindFirst(AuthClaimTypes.ProfileId)?.Value;
-            return Guid.TryParse(value, out var profileId) ? profileId : null;
+            var token = tokenResolver.ResolveToken();
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                return null;
+            }
+
+            var tokenHash = DeviceSessionTokens.HashToken(token);
+            if (string.IsNullOrWhiteSpace(tokenHash))
+            {
+                return null;
+            }
+
+            return await db.DeviceSessions
+                .Where(session =>
+                    session.UserId == userId
+                    && session.TokenHash == tokenHash
+                    && session.RevokedOnUtc == null)
+                .Select(session => session.ActiveProfileId)
+                .SingleOrDefaultAsync(cancellationToken);
         }
     }
 }

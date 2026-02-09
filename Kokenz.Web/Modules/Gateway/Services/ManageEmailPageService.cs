@@ -1,6 +1,7 @@
 using Kokenz.Shared.Results;
 using Kokenz.Web.Client.Models.Account;
 using Kokenz.Web.Client.Services;
+using Kokenz.Web.Platform.Core.Endpoints;
 using Kokenz.Web.Platform.Core.Handler;
 using Kokenz.Web.Shared.Auth.Users;
 
@@ -8,6 +9,7 @@ namespace Kokenz.Web.Modules.Gateway.Services;
 
 public sealed class ManageEmailPageService(
     HandlerInvoker handler,
+    IEnumerable<IExceptionProblemMapper> problemMappers,
     ILogger<ManageEmailPageService> logger)
     : IManageEmailPageService
 {
@@ -40,6 +42,7 @@ public sealed class ManageEmailPageService(
 
             return GatewayResultMapper.FromException<ManageEmailResponse>(
                 ex,
+                problemMappers,
                 "Unable to send verification email.");
         }
     }
@@ -70,6 +73,7 @@ public sealed class ManageEmailPageService(
 
             return GatewayResultMapper.FromException<ManageEmailResponse>(
                 ex,
+                problemMappers,
                 "Unable to send change email confirmation.");
         }
     }

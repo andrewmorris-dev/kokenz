@@ -1,5 +1,7 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using Kokenz.Shared.Results;
 
 namespace Kokenz.Web.Client.Services;
 
@@ -7,7 +9,10 @@ internal sealed class GoalService(HttpClient httpClient) : IGoalService
 {
     private const string CreateGoalEndpoint = "/api/gateway/goals";
 
-    public async Task<GoalCreateResult> Create(string name, GoalImageUpload? image, CancellationToken cancellationToken = default)
+    public async Task<Result<GoalCreateResponse>> Create(
+        string name,
+        GoalImageUpload? image,
+        CancellationToken cancellationToken = default)
     {
         using var content = new MultipartFormDataContent();
         content.Add(new StringContent(name ?? string.Empty), "name");
@@ -29,9 +34,22 @@ internal sealed class GoalService(HttpClient httpClient) : IGoalService
         }
 
         using var response = await httpClient.PostAsync(CreateGoalEndpoint, content, cancellationToken);
-        response.EnsureSuccessStatusCode();
 
-        var result = await response.Content.ReadFromJsonAsync<GoalCreateResult>(cancellationToken: cancellationToken);
-        return result ?? throw new InvalidOperationException("Goal creation did not return a result.");
+        var payload = await response.Content.ReadFromJsonAsync<Result<GoalCreateResponse>>(cancellationToken: cancellationToken);
+        if (payload is not null)
+        {
+            return payload;
+        }
+
+        var statusCode = response.IsSuccessStatusCode
+            ? HttpStatusCode.InternalServerError
+            : response.StatusCode;
+
+        var problem = new ResultProblem(
+            "Failed to create the goal.",
+            "Goal create response was empty.",
+            (int)statusCode);
+
+        return Result<GoalCreateResponse>.Failure(problem);
     }
 }

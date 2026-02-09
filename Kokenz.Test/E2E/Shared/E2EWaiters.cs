@@ -33,7 +33,10 @@ public static class E2EWaiters
         ArgumentNullException.ThrowIfNull(page);
 
         var waitTimeout = timeout ?? TimeSpan.FromSeconds(60);
-        var beaconTimeout = TimeSpan.FromSeconds(Math.Min(5, waitTimeout.TotalSeconds));
+        // The E2E-ready beacon is rendered via an interactive server island (no prerender), so it can
+        // take longer than a few seconds to appear on cold starts. Keep a fallback for non-interactive
+        // pages, but wait long enough to make UI interactions reliable.
+        var beaconTimeout = TimeSpan.FromSeconds(Math.Min(20, waitTimeout.TotalSeconds));
         IElementHandle? element = null;
 
         try

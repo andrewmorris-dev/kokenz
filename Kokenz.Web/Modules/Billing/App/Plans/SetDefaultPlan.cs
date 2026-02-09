@@ -1,5 +1,6 @@
 using FluentValidation;
 using Kokenz.Web.Platform.Core.Identity;
+using Kokenz.Web.Modules.Billing.App.Problems;
 using Kokenz.Web.Modules.Billing.Data;
 using Kokenz.Web.Modules.Billing.Domain.Events;
 using Kokenz.Web.Platform.Core.Endpoints;
@@ -11,15 +12,6 @@ namespace Kokenz.Web.Modules.Billing.App.Plans;
 
 internal class SetDefaultPlan : Kokenz.Web.Shared.Billing.Plans.SetDefaultPlan
 {
-    internal enum Outcome
-    {
-        Updated,
-        NotFound,
-        InvalidState
-    }
-
-    internal sealed record Result(Outcome Outcome, Response? Response = null);
-
     public sealed class Endpoint : IEndpointRegistrar
     {
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -29,17 +21,11 @@ internal class SetDefaultPlan : Kokenz.Web.Shared.Billing.Plans.SetDefaultPlan
                     Guid planId,
                     CancellationToken cancellationToken) =>
                 {
-                    var result = await handler.Execute<Request, Result>(
+                    var response = await handler.Execute<Request, Response>(
                         new Request(planId),
                         cancellationToken);
 
-                    return result.Outcome switch
-                    {
-                        Outcome.Updated => Results.Ok(result.Response),
-                        Outcome.NotFound => Results.NotFound(),
-                        Outcome.InvalidState => Results.Conflict(new { error = "Plan must be active to be set as default." }),
-                        _ => Results.BadRequest()
-                    };
+                    return Results.Ok(response);
                 })
                 .WithModuleName<SetDefaultPlan>()
                 .WithTags("Billing")
@@ -48,9 +34,9 @@ internal class SetDefaultPlan : Kokenz.Web.Shared.Billing.Plans.SetDefaultPlan
     }
 
     internal sealed class Handler(IModuleDb db, IHandlerContextAccessor accessor)
-        : HandlerBase(accessor), IHandler<Request, Result>
+        : HandlerBase(accessor), IHandler<Request, Response>
     {
-        public async Task<Result> Execute(Request request, CancellationToken cancellationToken)
+        public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var plan = await db.Plans
                 .IgnoreQueryFilters()
@@ -58,17 +44,17 @@ internal class SetDefaultPlan : Kokenz.Web.Shared.Billing.Plans.SetDefaultPlan
 
             if (plan is null || plan.DeletedOn is not null)
             {
-                return new Result(Outcome.NotFound);
+                throw new PlanNotFoundException(request.PlanId);
             }
 
             if (plan.InactivatedOn is not null)
             {
-                return new Result(Outcome.InvalidState);
+                throw new PlanMustBeActiveToSetDefaultException(request.PlanId);
             }
 
             if (plan.IsDefault)
             {
-                return new Result(Outcome.Updated, new Response(plan.Id));
+                return new Response(plan.Id);
             }
 
             var defaults = await db.Plans.IgnoreQueryFilters()
@@ -95,7 +81,7 @@ internal class SetDefaultPlan : Kokenz.Web.Shared.Billing.Plans.SetDefaultPlan
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
 
-            return new Result(Outcome.Updated, new Response(plan.Id));
+            return new Response(plan.Id);
         }
     }
 

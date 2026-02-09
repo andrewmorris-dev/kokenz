@@ -5,7 +5,9 @@ using Kokenz.Web.Platform.Core.Eventing;
 using Kokenz.Web.Platform.Core.Health;
 using Kokenz.Web.Platform.Core.Handler;
 using Kokenz.Web.Platform.Core.Handler.Decorators;
+using Kokenz.Web.Platform.Core.Identity;
 using Kokenz.Web.Platform.Core.Outbox;
+using Kokenz.Web.Platform.Core.Endpoints;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace Kokenz.Web.Platform.Core;
@@ -27,9 +29,12 @@ public static class Config
     {
         services.AddHttpContextAccessor();
         services.AddScoped<IHandlerContextAccessor, HandlerContextAccessor>();
+        services.AddScoped<IDeviceSessionTokenAccessor, DeviceSessionTokenAccessor>();
+        services.AddScoped<IDeviceSessionTokenResolver, DeviceSessionTokenResolver>();
 
         // Default decorators for handler pipeline. Place in order of execution, same way as .NET Core middleware does.
         services.AddScoped<IHandlerDecorator, HandlerContextDecorator>();
+        services.AddScoped<IHandlerDecorator, AuthorizationDecorator>();
         services.AddScoped<IHandlerDecorator, ValidationDecorator>();
         services.AddScoped<IHandlerDecorator, LoggingDecorator>();
 
@@ -115,6 +120,9 @@ public static class Config
         services.Scan(scan => scan
             .FromApplicationDependencies(IsKokenzAssembly)
             .AddClasses(classes => classes.AssignableTo(typeof(IValidator<>)), publicOnly: false)
+            .AsImplementedInterfaces()
+            .WithScopedLifetime()
+            .AddClasses(classes => classes.AssignableTo(typeof(IExceptionProblemMapper)), publicOnly: false)
             .AsImplementedInterfaces()
             .WithScopedLifetime());
     }

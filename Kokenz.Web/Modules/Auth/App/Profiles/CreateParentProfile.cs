@@ -15,24 +15,16 @@ namespace Kokenz.Web.Modules.Auth.App.Profiles;
 
 internal class CreateParentProfile : Kokenz.Web.Shared.Auth.Profiles.CreateParentProfile
 {
-    internal enum Outcome
-    {
-        Created,
-        AlreadyExists
-    }
-
-    internal sealed record Result(Outcome Outcome, Response Response);
-
     public sealed class Endpoint : IEndpointRegistrar
     {
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
         {
             endpoints.MapPost("/api/auth/profiles/parent", async (HandlerInvoker handler, Request request, CancellationToken cancellationToken) =>
                 {
-                    var result = await handler.Execute<Request, Result>(request, cancellationToken);
-                    return result.Outcome == Outcome.Created
-                        ? Results.Created($"/api/auth/profiles/{result.Response.ProfileId:N}", result.Response)
-                        : Results.Ok(result.Response);
+                    var response = await handler.Execute<Request, Response>(request, cancellationToken);
+                    return response.Created
+                        ? Results.Created($"/api/auth/profiles/{response.ProfileId:N}", response)
+                        : Results.Ok(response);
                 })
                 .WithModuleName<CreateParentProfile>()
                 .WithTags("Auth")
@@ -46,29 +38,51 @@ internal class CreateParentProfile : Kokenz.Web.Shared.Auth.Profiles.CreateParen
         IOutboxQueue outbox,
         ILogger<CreateParentProfile> logger,
         IHandlerContextAccessor accessor)
-        : HandlerBase(accessor), IHandler<Request, Result>
+        : HandlerBase(accessor), IHandler<Request, Response>
     {
-        public async Task<Result> Execute(Request request, CancellationToken cancellationToken)
+        public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var userId = RequireUserId();
             var user = await RequireUserAsync(userId);
 
+            var household = await db.Households
+                .IgnoreQueryFilters()
+                .FirstOrDefaultAsync(candidate => candidate.OwnerUserId == userId && candidate.DeletedOn == null, cancellationToken);
+
+            if (household is null)
+            {
+                household = Household.Create(userId);
+                db.Households.Add(household);
+            }
+
+            var hasMembership = await db.HouseholdMembers
+                .AnyAsync(candidate => candidate.HouseholdId == household.Id && candidate.UserId == userId, cancellationToken);
+
+            if (!hasMembership)
+            {
+                db.HouseholdMembers.Add(HouseholdMember.Create(household.Id, userId, HouseholdMemberRole.Owner));
+            }
+
+            var normalizedName = request.Name.Trim();
             var existing = await db.Profiles
-                .SingleOrDefaultAsync(
-                    profile => profile.UserId == userId && profile.Type == ProfileType.Parent,
-                    cancellationToken);
+                .IgnoreQueryFilters()
+                .Where(profile =>
+                    profile.HouseholdId == household.Id
+                    && profile.Type == ProfileType.Parent
+                    && profile.DeletedOn == null)
+                .SingleOrDefaultAsync(profile => profile.DisplayName == normalizedName, cancellationToken);
 
             if (existing is not null)
             {
-                return new Result(Outcome.AlreadyExists, new Response(existing.Id, false));
+                return new Response(existing.Id, false);
             }
 
-            var profile = UserProfile.CreateParent(user.Id, request.Name);
+            var profile = Profile.CreateParent(household.Id, request.Name);
             db.Profiles.Add(profile);
             await db.SaveChangesAsync(cancellationToken);
             await TryRecordWelcomeMilestoneAsync(user, cancellationToken);
 
-            return new Result(Outcome.Created, new Response(profile.Id, true));
+            return new Response(profile.Id, true);
         }
 
         private Guid RequireUserId()
@@ -150,7 +164,7 @@ internal class CreateParentProfile : Kokenz.Web.Shared.Auth.Profiles.CreateParen
             RuleFor(request => request.Name)
                 .NotEmpty()
                 .Must(name => !string.IsNullOrWhiteSpace(name))
-                .MaximumLength(UserProfile.Rules.NameMaxLength);
+                .MaximumLength(Profile.Rules.NameMaxLength);
         }
     }
 }

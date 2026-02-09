@@ -7,12 +7,14 @@ using Microsoft.AspNetCore.Http.Extensions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Primitives;
-using Kokenz.Shared.Results;
+using Microsoft.Extensions.DependencyInjection;
 using Kokenz.Web.Components.Account;
 using Kokenz.Web.Components.Account.Pages;
 using Kokenz.Web.Components.Account.Pages.Manage;
+using Kokenz.Web.Modules.Gateway.Services;
 using Kokenz.Web.Modules.Auth.Data;
 using Kokenz.Web.Platform.Core.Handler;
+using Kokenz.Web.Platform.Core.Endpoints;
 using Kokenz.Web.Shared.Auth.Signup;
 using Kokenz.Web.Shared.Billing.Checkout;
 
@@ -90,19 +92,21 @@ internal static class IdentityComponentsEndpointRouteBuilderExtensions
                 return TypedResults.LocalRedirect(BuildActivationRedirectUrl(null, null, null, null, returnUrl));
             }
 
-            var checkoutResult = await handler.Execute<
-                GetCheckoutSession.Request,
-                Result<GetCheckoutSession.Response>>(
-                new GetCheckoutSession.Request(sessionId),
-                context.RequestAborted);
-
-            if (!checkoutResult.IsSuccess || checkoutResult.Value is null)
+            GetCheckoutSession.Response session;
+            try
             {
-                SetStatusCookie(context, checkoutResult.Problem?.Detail ?? "Error: Unable to verify checkout.");
+                session = await handler.Execute<GetCheckoutSession.Request, GetCheckoutSession.Response>(
+                    new GetCheckoutSession.Request(sessionId),
+                    context.RequestAborted);
+            }
+            catch (Exception exception)
+            {
+                var problemMappers = context.RequestServices.GetServices<IExceptionProblemMapper>();
+                var problem = GatewayResultMapper.FromException(exception, problemMappers, "Checkout lookup failed.");
+                SetStatusCookie(context, problem.Detail ?? "Error: Unable to verify checkout.");
                 return TypedResults.LocalRedirect(BuildActivationRedirectUrl(null, null, null, null, returnUrl));
             }
 
-            var session = checkoutResult.Value;
             if (!IsPaymentComplete(session))
             {
                 SetStatusCookie(context, "Error: Payment is not complete yet.");

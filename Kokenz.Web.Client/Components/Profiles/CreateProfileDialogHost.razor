@@ -1,0 +1,91 @@
+@implements IDisposable
+@inject Kokenz.Web.Client.State.Profiles.CreateProfileDialogState DialogState
+@inject Kokenz.Shared.Profiles.IProfileService ProfileService
+@inject Kokenz.Shared.Services.INotificationService Notifications
+
+<CreateProfileDialog IsOpen="@DialogState.IsOpen"
+                     IsSubmitting="@DialogState.IsSubmitting"
+                     ErrorMessage="@DialogState.ErrorMessage"
+                     Name="@DialogState.DraftName"
+                     NameChanged="HandleNameChanged"
+                     Type="@DialogState.DraftType"
+                     TypeChanged="HandleTypeChanged"
+                     OnClose="Close"
+                     OnCreate="CreateAsync" />
+
+@code {
+    protected override void OnInitialized()
+    {
+        DialogState.Changed += HandleStateChanged;
+    }
+
+    public void Dispose()
+    {
+        DialogState.Changed -= HandleStateChanged;
+    }
+
+    private void HandleStateChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void Close()
+    {
+        DialogState.Close();
+    }
+
+    private void HandleNameChanged(string value)
+        => DialogState.SetDraftName(value);
+
+    private void HandleTypeChanged(ProfileType value)
+        => DialogState.SetDraftType(value);
+
+    private async Task CreateAsync()
+    {
+        var trimmedName = DialogState.DraftName.Trim();
+        if (string.IsNullOrWhiteSpace(trimmedName))
+        {
+            DialogState.SetError("Profile name is required.");
+            return;
+        }
+
+        DialogState.BeginSubmit();
+
+        try
+        {
+            var result = await ProfileService.CreateProfileAsync(new CreateProfileRequest(trimmedName, DialogState.DraftType));
+            if (!result.TryGetValueOrNotify(Notifications, "Profile creation failed.", out var created, out var error))
+            {
+                DialogState.SetError(error);
+                return;
+            }
+
+            if (created.IsPending)
+            {
+                Notifications.ShowWarning("Profile saved locally and will sync when online.");
+            }
+            else
+            {
+                Notifications.ShowSuccess("Profile created.");
+            }
+
+            // Close is blocked while submitting; end submit first.
+            DialogState.EndSubmit();
+            DialogState.Close();
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            var error = string.IsNullOrWhiteSpace(ex.Message) ? "Profile creation failed." : ex.Message;
+            DialogState.SetError(error);
+            Notifications.ShowError(error);
+        }
+        finally
+        {
+            DialogState.EndSubmit();
+        }
+    }
+}

@@ -1,0 +1,72 @@
+@implements IDisposable
+@inject IProfileService ProfileService
+@inject ActiveProfileState ActiveProfile
+@inject NavigationManager Navigation
+
+@code {
+    protected override void OnInitialized()
+    {
+        ProfileService.ProfilesChanged += HandleProfilesChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        // Avoid data loads during prerender to prevent DbContext concurrency issues in Blazor Server.
+        if (RendererInfo?.IsInteractive != true)
+        {
+            return;
+        }
+
+        if (!IsProfilesSelectionRoute())
+        {
+            await RefreshAsync();
+        }
+    }
+
+    public void Dispose()
+    {
+        ProfileService.ProfilesChanged -= HandleProfilesChanged;
+    }
+
+    private void HandleProfilesChanged()
+    {
+        if (RendererInfo?.IsInteractive != true)
+        {
+            return;
+        }
+
+        _ = InvokeAsync(RefreshAsync);
+    }
+
+    private async Task RefreshAsync()
+    {
+        var result = await ProfileService.GetProfilesAsync();
+        if (!result.TryGetValue(out var list))
+        {
+            ActiveProfile.Clear();
+            return;
+        }
+
+        var activeId = list.ActiveProfileId;
+        if (!activeId.HasValue)
+        {
+            ActiveProfile.Clear();
+            return;
+        }
+
+        var activeProfile = list.Profiles.FirstOrDefault(profile => profile.Id == activeId.Value);
+        ActiveProfile.Set(activeProfile);
+    }
+
+    private bool IsProfilesSelectionRoute()
+    {
+        // Avoid duplicate loads on the profiles selection page (it already fetches profiles).
+        var relative = Navigation.ToBaseRelativePath(Navigation.Uri);
+        return relative.StartsWith("profiles", StringComparison.OrdinalIgnoreCase);
+    }
+}

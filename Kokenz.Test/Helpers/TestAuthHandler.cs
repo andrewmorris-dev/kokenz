@@ -1,6 +1,5 @@
 using System.Security.Claims;
 using System.Text.Encodings.Web;
-using Kokenz.Web.Modules.Auth.Policies;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging;
@@ -12,7 +11,6 @@ public sealed class TestAuthHandler : AuthenticationHandler<AuthenticationScheme
 {
     public const string SchemeName = "Test";
     public const string RoleHeader = "X-Test-Role";
-    private const string ProfileTypeHeader = "X-Test-Profile-Type";
     private const string ScopeHeader = "X-Test-Scope";
     private const string ClientIdHeader = "X-Test-ClientId";
     private const string AuthTypeHeader = "X-Test-Auth-Type";
@@ -21,7 +19,6 @@ public sealed class TestAuthHandler : AuthenticationHandler<AuthenticationScheme
     private const string DefaultClientId = "kokenz-app";
 
     public static readonly Guid TestUserId = Guid.Parse("11111111-1111-1111-1111-111111111111");
-    public static readonly Guid TestProfileId = Guid.Parse("22222222-2222-2222-2222-222222222222");
 
     public TestAuthHandler(
         IOptionsMonitor<AuthenticationSchemeOptions> options,
@@ -55,17 +52,6 @@ public sealed class TestAuthHandler : AuthenticationHandler<AuthenticationScheme
         if (!string.IsNullOrWhiteSpace(clientId))
         {
             claims.Add(new Claim("client_id", clientId));
-        }
-
-        var profileType = ResolveProfileType();
-        if (!string.Equals(profileType, "none", StringComparison.OrdinalIgnoreCase))
-        {
-            var resolvedType = string.Equals(profileType, "child", StringComparison.OrdinalIgnoreCase)
-                ? "child"
-                : "parent";
-
-            claims.Add(new Claim(AuthClaimTypes.ProfileId, TestProfileId.ToString("N")));
-            claims.Add(new Claim(AuthClaimTypes.ProfileType, resolvedType));
         }
 
         foreach (var role in ResolveRoles())
@@ -156,17 +142,6 @@ public sealed class TestAuthHandler : AuthenticationHandler<AuthenticationScheme
         }
 
         return string.IsNullOrWhiteSpace(value) ? DefaultScope : value.Trim();
-    }
-
-    private string? ResolveProfileType()
-    {
-        if (!Context.Request.Headers.TryGetValue(ProfileTypeHeader, out var headerValue))
-        {
-            return null;
-        }
-
-        var value = headerValue.ToString();
-        return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     }
 
     private IReadOnlyCollection<string> ResolveRoles()

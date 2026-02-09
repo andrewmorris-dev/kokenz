@@ -2,6 +2,9 @@
 Tags: web, account, auth, email, e2e
 Meta: owner = web, area = auth, feature = email-confirmation
 
+Notes:
+- After authentication, you may be redirected to `/profiles` to select a profile and establish a device session before continuing.
+
 ## S1 Resend Confirmation
 * C31 Resend confirmation shows success status
 Tags: e2e, playwright, p1

@@ -2,6 +2,7 @@ using FluentValidation;
 using FluentValidation.Results;
 using Kokenz.Shared.Results;
 using Kokenz.Web.Modules.Gateway.Services;
+using Kokenz.Web.Platform.Core.Endpoints;
 using Kokenz.Web.Platform.Core.Handler;
 using Kokenz.Web.Platform.Core.Handler.Decorators;
 using Kokenz.Web.Shared.Auth.Users;
@@ -24,7 +25,10 @@ public sealed class ManageEmailPageServiceTests
         var provider = services.BuildServiceProvider();
 
         var invoker = new HandlerInvoker(Array.Empty<IHandlerDecorator>(), provider);
-        var service = new ManageEmailPageService(invoker, NullLogger<ManageEmailPageService>.Instance);
+        var service = new ManageEmailPageService(
+            invoker,
+            Array.Empty<IExceptionProblemMapper>(),
+            NullLogger<ManageEmailPageService>.Instance);
 
         var result = await service.SendVerificationAsync("parent@kokenz.local", "https://app.kokenz.com");
 
@@ -52,7 +56,10 @@ public sealed class ManageEmailPageServiceTests
         var provider = services.BuildServiceProvider();
 
         var invoker = new HandlerInvoker(Array.Empty<IHandlerDecorator>(), provider);
-        var service = new ManageEmailPageService(invoker, NullLogger<ManageEmailPageService>.Instance);
+        var service = new ManageEmailPageService(
+            invoker,
+            Array.Empty<IExceptionProblemMapper>(),
+            NullLogger<ManageEmailPageService>.Instance);
 
         var result = await service.SendVerificationAsync(" ", " ");
 
@@ -75,7 +82,10 @@ public sealed class ManageEmailPageServiceTests
         var provider = services.BuildServiceProvider();
 
         var invoker = new HandlerInvoker(Array.Empty<IHandlerDecorator>(), provider);
-        var service = new ManageEmailPageService(invoker, NullLogger<ManageEmailPageService>.Instance);
+        var service = new ManageEmailPageService(
+            invoker,
+            Array.Empty<IExceptionProblemMapper>(),
+            NullLogger<ManageEmailPageService>.Instance);
 
         var result = await service.SendChangeAsync("new@kokenz.local", "https://app.kokenz.com");
 
@@ -103,7 +113,10 @@ public sealed class ManageEmailPageServiceTests
         var provider = services.BuildServiceProvider();
 
         var invoker = new HandlerInvoker(Array.Empty<IHandlerDecorator>(), provider);
-        var service = new ManageEmailPageService(invoker, NullLogger<ManageEmailPageService>.Instance);
+        var service = new ManageEmailPageService(
+            invoker,
+            Array.Empty<IExceptionProblemMapper>(),
+            NullLogger<ManageEmailPageService>.Instance);
 
         var result = await service.SendChangeAsync(" ", " ");
 

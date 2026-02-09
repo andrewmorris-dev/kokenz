@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text;
 using Kokenz.Shared.Services;
+using Kokenz.Web.Client.State.Profiles;
 using Kokenz.Web.Components.Account;
 using Kokenz.Web.Components;
 using Kokenz.Web.Options;
@@ -10,10 +11,12 @@ using Kokenz.Web.Platform.Core.Module;
 using Kokenz.Web.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Components.Server.Circuits;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.WebUtilities;
 using Kokenz.Web.Modules.Auth.Data;
+using Kokenz.Web.Modules.Auth.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -30,12 +33,15 @@ builder.Services.AddTelerikBlazor();
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddScoped<IdentityRedirectManager>();
 builder.Services.AddScoped<AuthenticationStateProvider, IdentityRevalidatingAuthenticationStateProvider>();
+builder.Services.AddScoped<CircuitHandler, DeviceSessionCircuitHandler>();
 
 // Add device-specific services used by the Kokenz.Shared project
 builder.Services.AddSingleton<IFormFactor, FormFactor>();
 builder.Services.AddSingleton<IUiLayoutResolver, UiLayoutResolver>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IAppAuthService, WebAppAuthService>();
+builder.Services.AddScoped<CreateProfileDialogState>();
+builder.Services.AddScoped<ActiveProfileState>();
 
 var app = builder.Build();
 
@@ -406,6 +412,22 @@ static void MapTestSupportEndpoints(WebApplication app)
             var userId = await userManager.GetUserIdAsync(user);
 
             return Results.Json(new { userId, code = encodedToken });
+        });
+
+    app.MapGet("/__tests/parent-pin-reset-token", async (UserManager<AppUser> userManager, string email) =>
+        {
+            var user = await userManager.FindByEmailAsync(email);
+            if (user is null)
+            {
+                return Results.NotFound();
+            }
+
+            var token = await userManager.GenerateUserTokenAsync(
+                user,
+                TokenOptions.DefaultProvider,
+                AuthTokenPurposes.ParentPinReset);
+
+            return Results.Text(token, "text/plain");
         });
 
     app.MapGet("/__tests/external-login", async (

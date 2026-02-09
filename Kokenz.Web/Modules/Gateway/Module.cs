@@ -1,3 +1,4 @@
+using Kokenz.Shared.Profiles;
 using Kokenz.Web.Client.Services;
 using Kokenz.Web.Modules.Auth.Data;
 using Kokenz.Web.Modules.Auth.Domain.Model;
@@ -188,6 +189,8 @@ public class Module : IModule
             });
 
         builder.Services.AddScoped<IGoalService, GoalService>();
+        builder.Services.AddScoped<IProfileService, ServerProfileService>();
+        builder.Services.AddScoped<IProfileSessionService, ServerProfileSessionService>();
         builder.Services.AddScoped<PricingCatalogService>();
         builder.Services.AddScoped<IHomePageService, HomePageService>();
         builder.Services.AddScoped<IPricingPageService, PricingPageService>();

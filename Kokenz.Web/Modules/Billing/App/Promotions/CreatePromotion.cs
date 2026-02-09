@@ -1,5 +1,6 @@
 using FluentValidation;
 using Kokenz.Web.Platform.Core.Identity;
+using Kokenz.Web.Modules.Billing.App.Problems;
 using Kokenz.Web.Modules.Billing.Data;
 using Kokenz.Web.Modules.Billing.Domain.Model;
 using Kokenz.Web.Platform.Core.Endpoints;
@@ -11,14 +12,6 @@ namespace Kokenz.Web.Modules.Billing.App.Promotions;
 
 internal class CreatePromotion : Kokenz.Web.Shared.Billing.Promotions.CreatePromotion
 {
-    internal enum Outcome
-    {
-        Created,
-        PlanNotFound
-    }
-
-    internal sealed record Result(Outcome Outcome, Response? Response = null);
-
     public sealed class Endpoint : IEndpointRegistrar
     {
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -29,16 +22,11 @@ internal class CreatePromotion : Kokenz.Web.Shared.Billing.Promotions.CreateProm
                     Request request,
                     CancellationToken cancellationToken) =>
                 {
-                    var result = await handler.Execute<Request, Result>(
+                    var response = await handler.Execute<Request, Response>(
                         new Request(planId, request.Channel, request.Label, request.Note, request.StartsOn, request.EndsOn),
                         cancellationToken);
 
-                    return result.Outcome switch
-                    {
-                        Outcome.Created => Results.Created($"/api/billing/promotions/{result.Response!.PromotionId:N}", result.Response),
-                        Outcome.PlanNotFound => Results.NotFound(),
-                        _ => Results.BadRequest()
-                    };
+                    return Results.Created($"/api/billing/promotions/{response.PromotionId:N}", response);
                 })
                 .WithModuleName<CreatePromotion>()
                 .WithTags("Billing")
@@ -47,9 +35,9 @@ internal class CreatePromotion : Kokenz.Web.Shared.Billing.Promotions.CreateProm
     }
 
     internal sealed class Handler(IModuleDb db, IHandlerContextAccessor accessor)
-        : HandlerBase(accessor), IHandler<Request, Result>
+        : HandlerBase(accessor), IHandler<Request, Response>
     {
-        public async Task<Result> Execute(Request request, CancellationToken cancellationToken)
+        public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var plan = await db.Plans
                 .IgnoreQueryFilters()
@@ -57,7 +45,7 @@ internal class CreatePromotion : Kokenz.Web.Shared.Billing.Promotions.CreateProm
 
             if (plan is null || plan.DeletedOn is not null)
             {
-                return new Result(Outcome.PlanNotFound);
+                throw new PlanNotFoundException(request.PlanId);
             }
 
             var channel = ParseChannel(request.Channel);
@@ -73,7 +61,7 @@ internal class CreatePromotion : Kokenz.Web.Shared.Billing.Promotions.CreateProm
             db.Promotions.Add(promotion);
             await db.SaveChangesAsync(cancellationToken);
 
-            return new Result(Outcome.Created, new Response(promotion.Id));
+            return new Response(promotion.Id);
         }
 
         private static PlanChannel ParseChannel(string channel)

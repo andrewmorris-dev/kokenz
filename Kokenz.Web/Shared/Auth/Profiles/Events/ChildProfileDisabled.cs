@@ -5,5 +5,5 @@ namespace Kokenz.Web.Shared.Auth.Profiles.Events;
 [OutboxEvent("auth.profiles.child-disabled")]
 public sealed record ChildProfileDisabled(
     Guid ProfileId,
-    Guid UserId,
+    Guid HouseholdId,
     DateTimeOffset OccurredOn) : IOutboxEvent;

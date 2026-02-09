@@ -1,4 +1,5 @@
 using FluentValidation;
+using Kokenz.Web.Modules.Auth.App.Problems;
 using Kokenz.Web.Modules.Auth.Data;
 using Kokenz.Web.Modules.Auth.Domain.Model;
 using Kokenz.Web.Platform.Core.Identity;
@@ -12,41 +13,14 @@ namespace Kokenz.Web.Modules.Auth.App.Profiles;
 
 internal class SetParentPin : Kokenz.Web.Shared.Auth.Profiles.SetParentPin
 {
-    internal enum Outcome
-    {
-        Success,
-        ParentProfileMissing,
-        CurrentPinRequired,
-        LockedOut,
-        InvalidCurrentPin
-    }
-
-    internal sealed record Result(Outcome Outcome, Response? Response = null);
-
     public sealed class Endpoint : IEndpointRegistrar
     {
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
         {
             endpoints.MapPost("/api/auth/profiles/parent/pin", async (HandlerInvoker handler, Request request, CancellationToken cancellationToken) =>
                 {
-                    Result result;
-                    try
-                    {
-                        result = await handler.Execute<Request, Result>(request, cancellationToken);
-                    }
-                    catch (ArgumentException ex)
-                    {
-                        return Results.BadRequest(new { error = ex.Message });
-                    }
-
-                    return result.Outcome switch
-                    {
-                        Outcome.ParentProfileMissing => Results.NotFound(),
-                        Outcome.CurrentPinRequired => Results.BadRequest(new { error = "Current PIN is required." }),
-                        Outcome.LockedOut => Results.StatusCode(StatusCodes.Status423Locked),
-                        Outcome.InvalidCurrentPin => Results.Forbid(),
-                        _ => Results.Ok(result.Response)
-                    };
+                    var response = await handler.Execute<Request, Response>(request, cancellationToken);
+                    return Results.Ok(response);
                 })
                 .WithModuleName<SetParentPin>()
                 .WithTags("Auth")
@@ -58,42 +32,47 @@ internal class SetParentPin : Kokenz.Web.Shared.Auth.Profiles.SetParentPin
         IModuleDb db,
         ParentPinService pinService,
         IHandlerContextAccessor accessor)
-        : HandlerBase(accessor), IHandler<Request, Result>
+        : HandlerBase(accessor), IHandler<Request, Response>
     {
-        public async Task<Result> Execute(Request request, CancellationToken cancellationToken)
+        public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var userId = RequireUserId();
+            var householdId = RequireHouseholdId();
+            var profileId = RequireProfileId();
+
             var parentProfile = await db.Profiles
                 .SingleOrDefaultAsync(
-                    profile => profile.UserId == userId && profile.Type == ProfileType.Parent,
+                    profile => profile.Id == profileId
+                               && profile.HouseholdId == householdId
+                               && profile.Type == ProfileType.Parent,
                     cancellationToken);
 
             if (parentProfile is null)
             {
-                return new Result(Outcome.ParentProfileMissing);
+                throw new ParentProfileMissingException(userId);
             }
 
             if (!string.IsNullOrWhiteSpace(parentProfile.PinHash))
             {
                 if (string.IsNullOrWhiteSpace(request.CurrentPin))
                 {
-                    return new Result(Outcome.CurrentPinRequired);
+                    throw new CurrentPinRequiredException();
                 }
 
                 var pinResult = await pinService.VerifyAsync(parentProfile, request.CurrentPin, cancellationToken);
                 if (pinResult.Status == ParentPinVerificationStatus.LockedOut)
                 {
-                    return new Result(Outcome.LockedOut);
+                    throw new PinLockedException();
                 }
 
                 if (pinResult.Status != ParentPinVerificationStatus.Success)
                 {
-                    return new Result(Outcome.InvalidCurrentPin);
+                    throw new InvalidCurrentPinException();
                 }
             }
 
             await pinService.SetPinAsync(parentProfile, request.NewPin, cancellationToken);
-            return new Result(Outcome.Success, new Response(parentProfile.Id));
+            return new Response(parentProfile.Id);
         }
 
         private Guid RequireUserId()
@@ -104,6 +83,26 @@ internal class SetParentPin : Kokenz.Web.Shared.Auth.Profiles.SetParentPin
             }
 
             return userId;
+        }
+
+        private Guid RequireHouseholdId()
+        {
+            if (Context.HouseholdId is not { } householdId || householdId == Guid.Empty)
+            {
+                throw new InvalidOperationException("Active household context is required.");
+            }
+
+            return householdId;
+        }
+
+        private Guid RequireProfileId()
+        {
+            if (Context.ProfileId is not { } profileId || profileId == Guid.Empty)
+            {
+                throw new InvalidOperationException("Active profile context is required.");
+            }
+
+            return profileId;
         }
     }
 

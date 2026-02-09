@@ -1,5 +1,6 @@
 using FluentValidation;
 using Kokenz.Web.Platform.Core.Identity;
+using Kokenz.Web.Modules.Billing.App.Problems;
 using Kokenz.Web.Modules.Billing.Data;
 using Kokenz.Web.Modules.Billing.Domain.Model;
 using Kokenz.Web.Platform.Core.Endpoints;
@@ -11,15 +12,6 @@ namespace Kokenz.Web.Modules.Billing.App.Plans;
 
 internal class SetPlanTrialDays : Kokenz.Web.Shared.Billing.Plans.SetPlanTrialDays
 {
-    internal enum Outcome
-    {
-        Updated,
-        NotFound,
-        InvalidTrial
-    }
-
-    internal sealed record Result(Outcome Outcome, Response? Response = null);
-
     public sealed class Endpoint : IEndpointRegistrar
     {
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -30,17 +22,11 @@ internal class SetPlanTrialDays : Kokenz.Web.Shared.Billing.Plans.SetPlanTrialDa
                     Request request,
                     CancellationToken cancellationToken) =>
                 {
-                    var result = await handler.Execute<Request, Result>(
+                    var response = await handler.Execute<Request, Response>(
                         new Request(planId, request.TrialDays),
                         cancellationToken);
 
-                    return result.Outcome switch
-                    {
-                        Outcome.Updated => Results.Ok(result.Response),
-                        Outcome.NotFound => Results.NotFound(),
-                        Outcome.InvalidTrial => Results.BadRequest(new { error = "Trial days are only supported for subscription plans." }),
-                        _ => Results.BadRequest()
-                    };
+                    return Results.Ok(response);
                 })
                 .WithModuleName<SetPlanTrialDays>()
                 .WithTags("Billing")
@@ -49,9 +35,9 @@ internal class SetPlanTrialDays : Kokenz.Web.Shared.Billing.Plans.SetPlanTrialDa
     }
 
     internal sealed class Handler(IModuleDb db, IHandlerContextAccessor accessor)
-        : HandlerBase(accessor), IHandler<Request, Result>
+        : HandlerBase(accessor), IHandler<Request, Response>
     {
-        public async Task<Result> Execute(Request request, CancellationToken cancellationToken)
+        public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var plan = await db.Plans
                 .IgnoreQueryFilters()
@@ -59,18 +45,18 @@ internal class SetPlanTrialDays : Kokenz.Web.Shared.Billing.Plans.SetPlanTrialDa
 
             if (plan is null || plan.DeletedOn is not null)
             {
-                return new Result(Outcome.NotFound);
+                throw new PlanNotFoundException(request.PlanId);
             }
 
             if (plan.Type == PlanType.OneTime && request.TrialDays > 0)
             {
-                return new Result(Outcome.InvalidTrial);
+                throw new InvalidTrialDaysException(request.PlanId, request.TrialDays);
             }
 
             plan.SetTrialDays(request.TrialDays);
             await db.SaveChangesAsync(cancellationToken);
 
-            return new Result(Outcome.Updated, new Response(plan.Id));
+            return new Response(plan.Id);
         }
     }
 

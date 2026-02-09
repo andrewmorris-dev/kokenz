@@ -1,9 +1,9 @@
-using Kokenz.Shared.Results;
+using FluentValidation;
+using Kokenz.Web.Modules.Billing.App.Problems;
 using Kokenz.Web.Modules.Billing.Data;
 using Kokenz.Web.Modules.Billing.Domain.Model;
 using Kokenz.Web.Modules.Billing.Services.Providers.Stripe;
 using Kokenz.Web.Platform.Core.Handler;
-using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Stripe;
 using Stripe.Checkout;
@@ -17,34 +17,10 @@ internal class CreateCheckoutSession : Kokenz.Web.Shared.Billing.Checkout.Create
         IModuleDb db,
         IStripeCheckoutClient stripeClient,
         IHandlerContextAccessor accessor)
-        : HandlerBase(accessor), IHandler<Request, Result<Response>>
+        : HandlerBase(accessor), IHandler<Request, Response>
     {
-        public async Task<Result<Response>> Execute(Request request, CancellationToken cancellationToken)
+        public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
-            if (request.UserId == Guid.Empty)
-            {
-                return Result<Response>.Failure(new ResultProblem(
-                    "Invalid request.",
-                    "User id is required.",
-                    StatusCodes.Status400BadRequest));
-            }
-
-            if (request.PlanPriceId == Guid.Empty)
-            {
-                return Result<Response>.Failure(new ResultProblem(
-                    "Invalid request.",
-                    "Plan price id is required.",
-                    StatusCodes.Status400BadRequest));
-            }
-
-            if (string.IsNullOrWhiteSpace(request.SuccessUrl) || string.IsNullOrWhiteSpace(request.CancelUrl))
-            {
-                return Result<Response>.Failure(new ResultProblem(
-                    "Invalid request.",
-                    "Success and cancel URLs are required.",
-                    StatusCodes.Status400BadRequest));
-            }
-
             var now = DateTimeOffset.UtcNow;
 
             var price = await db.PlanPrices
@@ -52,44 +28,31 @@ internal class CreateCheckoutSession : Kokenz.Web.Shared.Billing.Checkout.Create
                 .SingleOrDefaultAsync(candidate => candidate.Id == request.PlanPriceId, cancellationToken);
             if (price is null || price.DeletedOn is not null)
             {
-                return Result<Response>.Failure(new ResultProblem(
-                    "Plan price not found.",
-                    "Plan price is not available.",
-                    StatusCodes.Status404NotFound));
+                throw new PlanPriceNotFoundException(request.PlanPriceId);
             }
 
             if (price.InactivatedOn is not null ||
                 (price.StartsOn.HasValue && price.StartsOn.Value > now) ||
                 (price.EndsOn.HasValue && price.EndsOn.Value <= now))
             {
-                return Result<Response>.Failure(new ResultProblem(
-                    "Plan price unavailable.",
-                    "Plan price is not active.",
-                    StatusCodes.Status409Conflict));
+                throw new PlanPriceUnavailableException(request.PlanPriceId);
             }
 
             if (price.AmountCents == 0 || price.Provider == PaymentProvider.None)
             {
-                return Result<Response>.Failure(new ResultProblem(
-                    "Checkout not required.",
-                    "Selected plan does not require payment.",
-                    StatusCodes.Status400BadRequest));
+                throw new CheckoutNotRequiredException(request.PlanPriceId);
             }
 
             if (price.Channel != PlanChannel.Web)
             {
-                return Result<Response>.Failure(new ResultProblem(
-                    "Invalid plan channel.",
-                    "Selected plan is not available for web checkout.",
-                    StatusCodes.Status400BadRequest));
+                throw new InvalidPlanChannelException(
+                    request.PlanPriceId,
+                    price.Channel.ToString().ToLowerInvariant());
             }
 
             if (price.Provider != PaymentProvider.Stripe || string.IsNullOrWhiteSpace(price.ProviderPriceId))
             {
-                return Result<Response>.Failure(new ResultProblem(
-                    "Stripe price missing.",
-                    "Stripe price is not configured for the selected plan.",
-                    StatusCodes.Status409Conflict));
+                throw new StripePriceMissingException(request.PlanPriceId);
             }
 
             var plan = await db.Plans
@@ -97,10 +60,7 @@ internal class CreateCheckoutSession : Kokenz.Web.Shared.Billing.Checkout.Create
                 .SingleOrDefaultAsync(candidate => candidate.Id == price.PlanId, cancellationToken);
             if (plan is null || plan.DeletedOn is not null || plan.InactivatedOn is not null)
             {
-                return Result<Response>.Failure(new ResultProblem(
-                    "Plan not found.",
-                    "Plan is not available.",
-                    StatusCodes.Status404NotFound));
+                throw new PlanNotFoundException(price.PlanId);
             }
 
             string? customerId;
@@ -110,32 +70,16 @@ internal class CreateCheckoutSession : Kokenz.Web.Shared.Billing.Checkout.Create
             }
             catch (StripeException ex)
             {
-                return Result<Response>.Failure(new ResultProblem(
-                    "Stripe rejected customer.",
-                    ex.Message,
-                    StatusCodes.Status502BadGateway));
+                throw new StripeRequestFailedException("create_customer", ex.Message, ex);
             }
             catch (InvalidOperationException ex)
             {
-                return Result<Response>.Failure(new ResultProblem(
-                    "Stripe not configured.",
-                    ex.Message,
-                    StatusCodes.Status503ServiceUnavailable));
-            }
-            catch (Exception ex)
-            {
-                return Result<Response>.Failure(new ResultProblem(
-                    "Checkout failed.",
-                    ex.Message,
-                    StatusCodes.Status500InternalServerError));
+                throw new StripeNotConfiguredException(ex.Message, ex);
             }
 
             if (string.IsNullOrWhiteSpace(customerId))
             {
-                return Result<Response>.Failure(new ResultProblem(
-                    "Billing profile missing.",
-                    "A billing email is required to start checkout.",
-                    StatusCodes.Status400BadRequest));
+                throw new BillingEmailRequiredException(request.UserId);
             }
 
             var sessionOptions = new SessionCreateOptions
@@ -173,35 +117,19 @@ internal class CreateCheckoutSession : Kokenz.Web.Shared.Billing.Checkout.Create
             }
             catch (StripeException ex)
             {
-                return Result<Response>.Failure(new ResultProblem(
-                    "Stripe rejected checkout.",
-                    ex.Message,
-                    StatusCodes.Status502BadGateway));
+                throw new StripeRequestFailedException("create_checkout_session", ex.Message, ex);
             }
             catch (InvalidOperationException ex)
             {
-                return Result<Response>.Failure(new ResultProblem(
-                    "Stripe not configured.",
-                    ex.Message,
-                    StatusCodes.Status503ServiceUnavailable));
-            }
-            catch (Exception ex)
-            {
-                return Result<Response>.Failure(new ResultProblem(
-                    "Checkout failed.",
-                    ex.Message,
-                    StatusCodes.Status500InternalServerError));
+                throw new StripeNotConfiguredException(ex.Message, ex);
             }
 
             if (string.IsNullOrWhiteSpace(session.Url))
             {
-                return Result<Response>.Failure(new ResultProblem(
-                    "Stripe checkout failed.",
-                    "Stripe did not return a checkout URL.",
-                    StatusCodes.Status502BadGateway));
+                throw new StripeCheckoutFailedException("Stripe did not return a checkout URL.");
             }
 
-            return Result<Response>.Success(new Response(session.Url, session.Id, customerId));
+            return new Response(session.Url, session.Id, customerId);
         }
 
         private async Task<string?> EnsureCustomerAsync(Request request, CancellationToken cancellationToken)
@@ -279,6 +207,24 @@ internal class CreateCheckoutSession : Kokenz.Web.Shared.Billing.Checkout.Create
             {
                 IdempotencyKey = key
             };
+        }
+    }
+
+    internal sealed class Validator : AbstractValidator<Request>
+    {
+        public Validator()
+        {
+            RuleFor(request => request.UserId)
+                .NotEmpty();
+
+            RuleFor(request => request.PlanPriceId)
+                .NotEmpty();
+
+            RuleFor(request => request.SuccessUrl)
+                .NotEmpty();
+
+            RuleFor(request => request.CancelUrl)
+                .NotEmpty();
         }
     }
 }

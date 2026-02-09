@@ -19,6 +19,9 @@ Desktop.ini
 # Local tooling / scratch
 .dotnet/
 tmp-*.json
+.joplin-cache/
+**/obj_build/
+**/bin_build/
 
 # Local env (keep an .env.example if needed)
 .env

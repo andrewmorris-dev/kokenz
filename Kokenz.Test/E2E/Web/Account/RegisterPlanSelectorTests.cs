@@ -17,7 +17,7 @@ public class RegisterPlanSelectorTests
 
     [Fact]
     [Trait(TraitName.Category, TraitCategory.E2E)]
-    [Trait(TraitName.TmsCase, "C31")]
+    [Trait(TraitName.TmsCase, "C34")]
     public async Task PlanSelectorUpdatesSelectionAndInterval()
     {
         var baseUrl = _fixture.BaseUri.ToString().TrimEnd('/');

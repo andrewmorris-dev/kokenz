@@ -1,5 +1,6 @@
 using FluentValidation;
 using Kokenz.Web.Modules.Auth.Data;
+using Kokenz.Web.Modules.Auth.App.Problems;
 using Kokenz.Web.Platform.Core.Data.Entities;
 using Kokenz.Web.Platform.Core.Endpoints;
 using Kokenz.Web.Platform.Core.Handler;
@@ -13,16 +14,6 @@ namespace Kokenz.Web.Modules.Auth.App.Users;
 
 internal class RecordOnboardingMilestone : Kokenz.Web.Shared.Auth.Users.RecordOnboardingMilestone
 {
-    internal enum Outcome
-    {
-        Recorded,
-        AlreadyRecorded,
-        UserNotFound,
-        MissingEmail
-    }
-
-    internal sealed record Result(Outcome Outcome, Response? Response = null);
-
     public sealed class Endpoint : IEndpointRegistrar
     {
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -32,15 +23,8 @@ internal class RecordOnboardingMilestone : Kokenz.Web.Shared.Auth.Users.RecordOn
                     Request request,
                     CancellationToken cancellationToken) =>
                 {
-                    var result = await handler.Execute<Request, Result>(request, cancellationToken);
-                    return result.Outcome switch
-                    {
-                        Outcome.Recorded => Results.Ok(result.Response),
-                        Outcome.AlreadyRecorded => Results.Ok(result.Response),
-                        Outcome.UserNotFound => Results.NotFound(),
-                        Outcome.MissingEmail => Results.BadRequest(new { error = "Email address is required." }),
-                        _ => Results.BadRequest()
-                    };
+                    var response = await handler.Execute<Request, Response>(request, cancellationToken);
+                    return Results.Ok(response);
                 })
                 .WithModuleName<RecordOnboardingMilestone>()
                 .WithTags("Auth")
@@ -54,20 +38,20 @@ internal class RecordOnboardingMilestone : Kokenz.Web.Shared.Auth.Users.RecordOn
         IOutboxQueue outbox,
         IHandlerContextAccessor accessor,
         ILogger<RecordOnboardingMilestone> logger)
-        : HandlerBase(accessor), IHandler<Request, Result>
+        : HandlerBase(accessor), IHandler<Request, Response>
     {
-        public async Task<Result> Execute(Request request, CancellationToken cancellationToken)
+        public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var userId = RequireUserId();
             var user = await userManager.FindByIdAsync(userId.ToString());
             if (user is null)
             {
-                return new Result(Outcome.UserNotFound);
+                throw new UserNotFoundException(userId);
             }
 
             if (string.IsNullOrWhiteSpace(user.Email))
             {
-                return new Result(Outcome.MissingEmail);
+                throw new EmailRequiredException(userId);
             }
 
             var milestone = Normalize(request.Milestone);
@@ -82,7 +66,7 @@ internal class RecordOnboardingMilestone : Kokenz.Web.Shared.Auth.Users.RecordOn
 
             if (alreadyRecorded)
             {
-                return new Result(Outcome.AlreadyRecorded, new Response(milestone, false));
+                return new Response(milestone, false);
             }
 
             db.GenericAttributes.Add(new GenericAttribute
@@ -121,10 +105,10 @@ internal class RecordOnboardingMilestone : Kokenz.Web.Shared.Auth.Users.RecordOn
                 {
                     logger.LogWarning(ex, "Onboarding milestone {Milestone} already recorded for user {UserId}.", milestone, userId);
                 }
-                return new Result(Outcome.AlreadyRecorded, new Response(milestone, false));
+                return new Response(milestone, false);
             }
 
-            return new Result(Outcome.Recorded, new Response(milestone, true));
+            return new Response(milestone, true);
         }
 
         private Guid RequireUserId()

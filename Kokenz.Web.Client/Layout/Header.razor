@@ -1,5 +1,7 @@
 @implements IDisposable
 @inject NavigationManager Navigation
+@inject CreateProfileDialogState CreateProfileDialog
+@inject ActiveProfileState ActiveProfile
 
 <header>
     <nav class="navbar navbar-expand-lg header-light bg-transparent disable-fixed" data-header-hover="light">
@@ -70,6 +72,27 @@
                     <div class="header-button d-flex align-items-center gap-3">
                         <AuthorizeView>
                             <Authorized>
+                                @if (!IsAccountRoute && ActiveProfile.Profile is { } activeProfile)
+                                {
+                                    <NavLink href="/profiles"
+                                             class="d-inline-flex align-items-center gap-2 text-dark-gray text-decoration-none"
+                                             @onclick="CloseMenu">
+                                        <img src="@ResolveAvatar(activeProfile)"
+                                             class="rounded-circle"
+                                             width="32"
+                                             height="32"
+                                             alt="@($"{activeProfile.Name} avatar")">
+                                        <span class="fw-600">@activeProfile.Name</span>
+                                    </NavLink>
+                                }
+                                @if (!IsAccountRoute)
+                                {
+                                    <button type="button"
+                                            class="btn btn-small btn-rounded btn-base-color btn-box-shadow text-uppercase-inherit"
+                                            @onclick="OpenCreateProfile">
+                                        New profile
+                                    </button>
+                                }
                                 <NavLink href="/Account/Manage" class="btn btn-small btn-rounded btn-dark-gray btn-box-shadow text-uppercase-inherit" @onclick="CloseMenu" data-blazor-navigate="false">
                                     Account
                                 </NavLink>
@@ -144,11 +167,18 @@
     {
         currentUrl = Navigation.ToBaseRelativePath(Navigation.Uri);
         Navigation.LocationChanged += OnLocationChanged;
+        ActiveProfile.Changed += HandleActiveProfileChanged;
     }
 
     private void ToggleMenu()
     {
         isMenuOpen = !isMenuOpen;
+    }
+
+    private void OpenCreateProfile()
+    {
+        CloseMenu();
+        CreateProfileDialog.Open();
     }
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs args)
@@ -163,8 +193,39 @@
         isMenuOpen = false;
     }
 
+    private void HandleActiveProfileChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
     public void Dispose()
     {
         Navigation.LocationChanged -= OnLocationChanged;
+        ActiveProfile.Changed -= HandleActiveProfileChanged;
+    }
+
+    private static readonly string[] AvatarPool =
+    [
+        "_content/Kokenz.Shared/img/assets/avatars/avatar-blue-cheer.png",
+        "_content/Kokenz.Shared/img/assets/avatars/avatar-purple-idea.png",
+        "_content/Kokenz.Shared/img/assets/avatars/avatar-green-bubbles.png",
+        "_content/Kokenz.Shared/img/assets/avatars/avatar-blue-jump.png"
+    ];
+
+    private static string ResolveAvatar(ProfileSummary profile)
+    {
+        if (AvatarPool.Length == 0)
+        {
+            return "_content/Kokenz.Shared/img/assets/avatars/avatar-purple-mask.png";
+        }
+
+        var hash = profile.Id.GetHashCode();
+        if (hash == int.MinValue)
+        {
+            hash = 0;
+        }
+
+        var index = Math.Abs(hash) % AvatarPool.Length;
+        return AvatarPool[index];
     }
 }

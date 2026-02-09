@@ -2,8 +2,9 @@ using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using Kokenz.Shared.Offline;
 using Kokenz.Shared.Profiles;
 using Kokenz.Shared.Services;
-using Kokenz.Web.Client.Offline;
 using Kokenz.Web.Client.Services;
+using Kokenz.Web.Client.State.Profiles;
+using Kokenz.Web.Client.Stores;
 
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
 
@@ -16,6 +17,8 @@ builder.Services.AddTelerikBlazor();
 builder.Services.AddSingleton<IFormFactor, FormFactor>();
 builder.Services.AddSingleton<IUiLayoutResolver, UiLayoutResolver>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
+builder.Services.AddScoped<CreateProfileDialogState>();
+builder.Services.AddScoped<ActiveProfileState>();
 builder.Services.AddScoped<IAppAuthService, WebClientAppAuthService>();
 builder.Services.AddScoped<IAccessTokenProvider, NullAccessTokenProvider>();
 builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) });

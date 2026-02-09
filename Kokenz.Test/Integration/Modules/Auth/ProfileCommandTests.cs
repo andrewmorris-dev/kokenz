@@ -10,6 +10,7 @@ using Kokenz.Web.Modules.Auth.Policies;
 using Kokenz.Web.Modules.Auth.Services;
 using Kokenz.Web.Modules.Gateway.Data;
 using Kokenz.Web.Platform.Base;
+using Kokenz.Web.Platform.Core.Identity;
 using Kokenz.Web.Shared.Auth.Profiles;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -55,8 +56,13 @@ public sealed class ProfileCommandTests
 
         using var scope = _fixture.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDb>();
+        var householdIds = await db.HouseholdMembers
+            .Where(member => member.UserId == TestAuthHandler.TestUserId)
+            .Select(member => member.HouseholdId)
+            .ToListAsync();
+
         var profiles = await db.Profiles.IgnoreQueryFilters()
-            .Where(profile => profile.UserId == TestAuthHandler.TestUserId && profile.DeletedOn == null)
+            .Where(profile => householdIds.Contains(profile.HouseholdId) && profile.DeletedOn == null)
             .ToListAsync();
 
         profiles.ShouldBeEmpty();
@@ -97,7 +103,7 @@ public sealed class ProfileCommandTests
                 evt => evt.ProfileId == profileId);
 
             outbox.Event.ShouldNotBeNull();
-            outbox.Event!.UserId.ShouldBe(TestAuthHandler.TestUserId);
+            outbox.Event!.HouseholdId.ShouldBe(profile.HouseholdId);
             outboxMessageId = outbox.MessageId;
         }
         finally
@@ -114,11 +120,16 @@ public sealed class ProfileCommandTests
         await RemoveProfilesAsync();
 
         var client = _fixture.CreateClient();
+        Guid? parentProfileId = null;
         Guid? profileId = null;
         long? outboxMessageId = null;
 
         try
         {
+            parentProfileId = await ProfileTestHelper.CreateParentProfileAsync(_fixture, client, "Parent");
+            await ProfileTestHelper.SetParentPinHashAsync(_fixture, parentProfileId.Value, "1234");
+            await ProfileTestHelper.SelectParentProfileAndAttachDeviceSessionAsync(client, parentProfileId.Value, "1234");
+
             var response = await client.PostAsJsonAsync(
                 "/api/auth/profiles/children",
                 new CreateChildProfile.Request("Kid"));
@@ -146,6 +157,7 @@ public sealed class ProfileCommandTests
         finally
         {
             await CleanupAsync(profileId, outboxMessageId);
+            await CleanupAsync(parentProfileId, Array.Empty<long>());
         }
     }
 
@@ -157,12 +169,17 @@ public sealed class ProfileCommandTests
         await RemoveProfilesAsync();
 
         var client = _fixture.CreateClient();
+        Guid? parentProfileId = null;
         Guid? profileId = null;
         var outboxMessageIds = new List<long>();
 
         try
         {
-            profileId = await CreateChildProfileAsync("Kid");
+            parentProfileId = await ProfileTestHelper.CreateParentProfileAsync(_fixture, client, "Parent");
+            await ProfileTestHelper.SetParentPinHashAsync(_fixture, parentProfileId.Value, "1234");
+            await ProfileTestHelper.SelectParentProfileAndAttachDeviceSessionAsync(client, parentProfileId.Value, "1234");
+
+            profileId = await CreateChildProfileAsync(client, "Kid");
 
             var disableResponse = await client.PostAsync($"/api/auth/profiles/{profileId:D}/disable", null);
             disableResponse.StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -207,12 +224,13 @@ public sealed class ProfileCommandTests
         finally
         {
             await CleanupAsync(profileId, outboxMessageIds);
+            await CleanupAsync(parentProfileId, Array.Empty<long>());
         }
     }
 
     [Fact]
     [Trait(TraitName.Category, TraitCategory.Integration)]
-    public async Task SetParentPinEmitsSetAndChangedEvents()
+    public async Task SetParentPinChangesPinAndEmitsChangedEvent()
     {
         await EnsureTestUserAsync();
         await RemoveProfilesAsync();
@@ -225,27 +243,15 @@ public sealed class ProfileCommandTests
         {
             profileId = await CreateParentProfileAsync("Parent");
 
-            var setResponse = await client.PostAsJsonAsync(
-                "/api/auth/profiles/parent/pin",
-                new SetParentPin.Request("1234", null));
-
-            setResponse.StatusCode.ShouldBe(HttpStatusCode.OK);
+            await ProfileTestHelper.SetParentPinHashAsync(_fixture, profileId.Value, "1234");
+            await ProfileTestHelper.SelectParentProfileAndAttachDeviceSessionAsync(client, profileId.Value, "1234");
 
             using (var scope = _fixture.Services.CreateScope())
             {
                 var db = scope.ServiceProvider.GetRequiredService<AppDb>();
                 var profile = await db.Profiles.AsNoTracking()
-                    .SingleAsync(candidate => candidate.Id == profileId);
+                    .SingleAsync(candidate => candidate.Id == profileId.Value);
                 profile.PinHash.ShouldNotBeNull();
-
-                var pinSetEvent = await FindOutboxEventAsync<SharedParentPinSet>(
-                    db,
-                    evt => evt.ProfileId == profileId);
-                pinSetEvent.Event.ShouldNotBeNull();
-                if (pinSetEvent.MessageId.HasValue)
-                {
-                    outboxMessageIds.Add(pinSetEvent.MessageId.Value);
-                }
             }
 
             var changeResponse = await client.PostAsJsonAsync(
@@ -400,7 +406,11 @@ public sealed class ProfileCommandTests
                 outbox.Event.ShouldNotBeNull();
                 outbox.Event!.Email.ShouldBe("parent@kokenz.local");
                 outbox.Event.ProfileId.ShouldBe(profileId.GetValueOrDefault());
-                outbox.Event.UserId.ShouldBe(TestAuthHandler.TestUserId);
+                var householdId = await db.Profiles.AsNoTracking()
+                    .Where(profile => profile.Id == profileId)
+                    .Select(profile => profile.HouseholdId)
+                    .SingleAsync();
+                outbox.Event.HouseholdId.ShouldBe(householdId);
                 outbox.Event.RequestId.ShouldBe(requestId);
 
                 if (outbox.MessageId.HasValue)
@@ -428,12 +438,8 @@ public sealed class ProfileCommandTests
         try
         {
             profileId = await CreateParentProfileAsync("Parent");
-
-            var setResponse = await client.PostAsJsonAsync(
-                "/api/auth/profiles/parent/pin",
-                new SetParentPin.Request("1234", null));
-
-            setResponse.StatusCode.ShouldBe(HttpStatusCode.OK);
+            await ProfileTestHelper.SetParentPinHashAsync(_fixture, profileId.Value, "1234");
+            await ProfileTestHelper.SelectParentProfileAndAttachDeviceSessionAsync(client, profileId.Value, "1234");
 
             var changeResponse = await client.PostAsJsonAsync(
                 "/api/auth/profiles/parent/pin",
@@ -460,7 +466,7 @@ public sealed class ProfileCommandTests
         try
         {
             profileId = await CreateParentProfileAsync("Parent");
-            await SetParentPinAsync(client, "1234");
+            await ProfileTestHelper.SetParentPinHashAsync(_fixture, profileId.Value, "1234");
 
             var missingPinResponse = await client.PostAsJsonAsync(
                 "/api/auth/profiles/select",
@@ -471,6 +477,19 @@ public sealed class ProfileCommandTests
                 "/api/auth/profiles/select",
                 new SelectProfile.Request(profileId.Value, "1234"));
             successResponse.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+            var selection = await successResponse.Content.ReadFromJsonAsync<SelectProfile.Response>();
+            selection.ShouldNotBeNull();
+            selection!.DeviceSessionToken.ShouldNotBeNullOrWhiteSpace();
+
+            client.DefaultRequestHeaders.Remove(DeviceSessionToken.Header.Name);
+            client.DefaultRequestHeaders.Add(DeviceSessionToken.Header.Name, selection.DeviceSessionToken);
+
+            var getProfilesResponse = await client.GetAsync("/api/auth/profiles");
+            getProfilesResponse.StatusCode.ShouldBe(HttpStatusCode.OK);
+            var profilesPayload = await getProfilesResponse.Content.ReadFromJsonAsync<GetProfiles.Response>();
+            profilesPayload.ShouldNotBeNull();
+            profilesPayload!.ActiveProfileId.ShouldBe(profileId.Value);
         }
         finally
         {
@@ -491,7 +510,7 @@ public sealed class ProfileCommandTests
         try
         {
             profileId = await CreateParentProfileAsync("Parent");
-            await SetParentPinAsync(client, "1234");
+            await ProfileTestHelper.SetParentPinHashAsync(_fixture, profileId.Value, "1234");
 
             var maxAttempts = GetMaxPinAttempts();
             for (var attempt = 1; attempt < maxAttempts; attempt++)
@@ -515,7 +534,7 @@ public sealed class ProfileCommandTests
 
     [Fact]
     [Trait(TraitName.Category, TraitCategory.Integration)]
-    public async Task SelectProfileTokenIncludesProfileClaims()
+    public async Task LockClearsActiveProfileSelection()
     {
         await EnsureTestUserAsync();
         await RemoveProfilesAsync();
@@ -526,130 +545,24 @@ public sealed class ProfileCommandTests
         try
         {
             profileId = await CreateParentProfileAsync("Parent");
-            await SetParentPinAsync(client, "1234");
+            await ProfileTestHelper.SetParentPinHashAsync(_fixture, profileId.Value, "1234");
+            await ProfileTestHelper.SelectParentProfileAndAttachDeviceSessionAsync(client, profileId.Value, "1234");
 
-            var response = await client.PostAsJsonAsync(
-                "/api/auth/profiles/select-token",
-                new SelectProfileToken.Request(profileId.Value, "1234"));
-            response.StatusCode.ShouldBe(HttpStatusCode.OK);
+            var activeBefore = await client.GetFromJsonAsync<GetProfiles.Response>("/api/auth/profiles");
+            activeBefore.ShouldNotBeNull();
+            activeBefore!.ActiveProfileId.ShouldBe(profileId.Value);
 
-            var payload = await response.Content.ReadFromJsonAsync<SelectProfileToken.Response>();
-            payload.ShouldNotBeNull();
-            payload!.ProfileId.ShouldBe(profileId.Value);
-            payload.ProfileType.ShouldBe("parent");
-            payload.TokenType.ShouldBe("Bearer");
-            payload.ExpiresIn.ShouldBeGreaterThan(0);
+            var lockResponse = await client.PostAsync("/api/auth/profiles/lock", content: null);
+            lockResponse.StatusCode.ShouldBe(HttpStatusCode.OK);
 
-            var handler = new JwtSecurityTokenHandler();
-            var token = handler.ReadJwtToken(payload.AccessToken);
-
-            token.Claims.ShouldContain(claim => claim.Type == "sub" && claim.Value == TestAuthHandler.TestUserId.ToString());
-            token.Claims.ShouldContain(claim => claim.Type == AuthClaimTypes.ProfileId && claim.Value == profileId.Value.ToString("N"));
-            token.Claims.ShouldContain(claim => claim.Type == AuthClaimTypes.ProfileType && claim.Value == "parent");
+            var activeAfter = await client.GetFromJsonAsync<GetProfiles.Response>("/api/auth/profiles");
+            activeAfter.ShouldNotBeNull();
+            activeAfter!.ActiveProfileId.ShouldBeNull();
         }
         finally
         {
             await CleanupAsync(profileId, Array.Empty<long>());
         }
-    }
-
-    [Fact]
-    [Trait(TraitName.Category, TraitCategory.Integration)]
-    public async Task SelectProfileTokenRequiresScope()
-    {
-        await EnsureTestUserAsync();
-        await RemoveProfilesAsync();
-
-        var client = _fixture.CreateClient();
-        client.DefaultRequestHeaders.Add("X-Test-Scope", "none");
-        Guid? profileId = null;
-
-        try
-        {
-            profileId = await CreateParentProfileAsync("Parent");
-            await SetParentPinAsync(client, "1234");
-
-            var response = await client.PostAsJsonAsync(
-                "/api/auth/profiles/select-token",
-                new SelectProfileToken.Request(profileId.Value, "1234"));
-            response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        }
-        finally
-        {
-            await CleanupAsync(profileId, Array.Empty<long>());
-        }
-    }
-
-    [Fact]
-    [Trait(TraitName.Category, TraitCategory.Integration)]
-    public async Task SelectProfileTokenRequiresClientId()
-    {
-        await EnsureTestUserAsync();
-        await RemoveProfilesAsync();
-
-        var client = _fixture.CreateClient();
-        client.DefaultRequestHeaders.Add("X-Test-ClientId", "unknown-client");
-        Guid? profileId = null;
-
-        try
-        {
-            profileId = await CreateParentProfileAsync("Parent");
-            await SetParentPinAsync(client, "1234");
-
-            var response = await client.PostAsJsonAsync(
-                "/api/auth/profiles/select-token",
-                new SelectProfileToken.Request(profileId.Value, "1234"));
-            response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        }
-        finally
-        {
-            await CleanupAsync(profileId, Array.Empty<long>());
-        }
-    }
-
-    [Fact]
-    [Trait(TraitName.Category, TraitCategory.Integration)]
-    public async Task SelectProfileTokenAllowsCookieAuthWithoutScope()
-    {
-        await EnsureTestUserAsync();
-        await RemoveProfilesAsync();
-
-        var client = _fixture.CreateClient();
-        client.DefaultRequestHeaders.Add("X-Test-Auth-Type", IdentityConstants.ApplicationScheme);
-        client.DefaultRequestHeaders.Add("X-Test-Scope", "none");
-        client.DefaultRequestHeaders.Add("X-Test-ClientId", "none");
-        Guid? profileId = null;
-
-        try
-        {
-            profileId = await CreateParentProfileAsync("Parent");
-            await SetParentPinAsync(client, "1234");
-
-            var response = await client.PostAsJsonAsync(
-                "/api/auth/profiles/select-token",
-                new SelectProfileToken.Request(profileId.Value, "1234"));
-            response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        }
-        finally
-        {
-            await CleanupAsync(profileId, Array.Empty<long>());
-        }
-    }
-
-    [Fact]
-    [Trait(TraitName.Category, TraitCategory.Integration)]
-    public async Task SelectProfileTokenRequiresAuthentication()
-    {
-        await EnsureTestUserAsync();
-        await RemoveProfilesAsync();
-
-        var client = _fixture.CreateClient();
-        client.DefaultRequestHeaders.Add("X-Test-Auth-Result", "none");
-
-        var response = await client.PostAsJsonAsync(
-            "/api/auth/profiles/select-token",
-            new SelectProfileToken.Request(Guid.NewGuid(), "1234"));
-        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
     [Fact]
@@ -660,35 +573,46 @@ public sealed class ProfileCommandTests
         await RemoveProfilesAsync();
 
         var client = _fixture.CreateClient();
-        client.DefaultRequestHeaders.Add("X-Test-Profile-Type", "child");
+        Guid? parentProfileId = null;
+        Guid? childProfileId = null;
 
-        var response = await client.PostAsJsonAsync(
-            "/api/auth/profiles/children",
-            new CreateChildProfile.Request("Kid"));
-        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        try
+        {
+            parentProfileId = await ProfileTestHelper.CreateParentProfileAsync(_fixture, client, "Parent");
+            await ProfileTestHelper.SetParentPinHashAsync(_fixture, parentProfileId.Value, "1234");
+            await ProfileTestHelper.SelectParentProfileAndAttachDeviceSessionAsync(client, parentProfileId.Value, "1234");
+
+            childProfileId = await CreateChildProfileAsync(client, "Kid");
+
+            var selectChild = await client.PostAsJsonAsync(
+                "/api/auth/profiles/select",
+                new SelectProfile.Request(childProfileId.Value, null));
+            selectChild.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+            var selectPayload = await selectChild.Content.ReadFromJsonAsync<SelectProfile.Response>();
+            selectPayload.ShouldNotBeNull();
+            selectPayload!.ProfileId.ShouldBe(childProfileId.Value);
+            selectPayload.ProfileType.ShouldBe("child");
+            selectPayload.DeviceSessionToken.ShouldNotBeNullOrWhiteSpace();
+
+            client.DefaultRequestHeaders.Remove(DeviceSessionToken.Header.Name);
+            client.DefaultRequestHeaders.Add(DeviceSessionToken.Header.Name, selectPayload.DeviceSessionToken);
+
+            var response = await client.PostAsJsonAsync(
+                "/api/auth/profiles/children",
+                new CreateChildProfile.Request("Kid 2"));
+            response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        }
+        finally
+        {
+            await CleanupAsync(childProfileId, Array.Empty<long>());
+            await CleanupAsync(parentProfileId, Array.Empty<long>());
+        }
     }
 
     private async Task EnsureTestUserAsync()
     {
-        using var scope = _fixture.Services.CreateScope();
-        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
-
-        var user = await userManager.FindByIdAsync(TestAuthHandler.TestUserId.ToString());
-        if (user is not null)
-        {
-            return;
-        }
-
-        user = new AppUser
-        {
-            Id = TestAuthHandler.TestUserId,
-            UserName = "parent@kokenz.local",
-            Email = "parent@kokenz.local",
-            DisplayName = "Parent"
-        };
-
-        var result = await userManager.CreateAsync(user);
-        result.Succeeded.ShouldBeTrue(result.Errors.FirstOrDefault()?.Description);
+        await ProfileTestHelper.EnsureTestUserAsync(_fixture, ProfileTestHelper.DefaultEmail);
     }
 
     private async Task<Guid> CreateParentProfileAsync(string name)
@@ -704,9 +628,8 @@ public sealed class ProfileCommandTests
         return payload!.ProfileId;
     }
 
-    private async Task<Guid> CreateChildProfileAsync(string name)
+    private static async Task<Guid> CreateChildProfileAsync(HttpClient client, string name)
     {
-        var client = _fixture.CreateClient();
         var response = await client.PostAsJsonAsync(
             "/api/auth/profiles/children",
             new CreateChildProfile.Request(name));
@@ -721,8 +644,13 @@ public sealed class ProfileCommandTests
     {
         using var scope = _fixture.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDb>();
+        var householdIds = await db.Households.IgnoreQueryFilters()
+            .Where(household => household.OwnerUserId == TestAuthHandler.TestUserId && household.DeletedOn == null)
+            .Select(household => household.Id)
+            .ToListAsync();
+
         var profiles = await db.Profiles.IgnoreQueryFilters()
-            .Where(profile => profile.UserId == TestAuthHandler.TestUserId)
+            .Where(profile => householdIds.Contains(profile.HouseholdId))
             .ToListAsync();
 
         if (profiles.Count == 0)

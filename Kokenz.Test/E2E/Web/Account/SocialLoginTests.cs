@@ -36,6 +36,7 @@ public class SocialLoginTests
         var page = await context.NewPageAsync();
 
         await AuthSteps.StartExternalLoginAsync(page, baseUrl, TestProvider, email, planKey: "free");
+        await AuthSteps.EnsureProfileSelectedAsync(page, baseUrl, email);
         await page.WaitForURLAsync("**/Account/Manage**");
     }
 
@@ -59,11 +60,13 @@ public class SocialLoginTests
         var page = await context.NewPageAsync();
 
         await AuthSteps.StartExternalLoginAsync(page, baseUrl, TestProvider, email, planKey: "free");
+        await AuthSteps.EnsureProfileSelectedAsync(page, baseUrl, email);
         await page.WaitForURLAsync("**/Account/Manage**");
 
         await AuthSteps.LogoutAsync(page);
 
         await AuthSteps.StartExternalLoginAsync(page, baseUrl, TestProvider, email, planKey: "free");
+        await AuthSteps.EnsureProfileSelectedAsync(page, baseUrl, email);
         await page.WaitForURLAsync("**/Account/Manage**");
     }
 
@@ -87,6 +90,7 @@ public class SocialLoginTests
         var page = await context.NewPageAsync();
 
         await AuthSteps.StartExternalLoginAsync(page, baseUrl, TestProvider, email, returnUrl: "/pricing", planKey: "free");
+        await AuthSteps.EnsureProfileSelectedAsync(page, baseUrl, email);
         await page.WaitForURLAsync("**/pricing");
     }
 
@@ -124,6 +128,7 @@ public class SocialLoginTests
         (await emailInput.InputValueAsync()).ShouldBe("");
 
         await AuthSteps.CompleteExternalLoginAsync(page, email);
+        await AuthSteps.EnsureProfileSelectedAsync(page, baseUrl, email);
         await page.WaitForURLAsync("**/Account/Manage**");
     }
 }

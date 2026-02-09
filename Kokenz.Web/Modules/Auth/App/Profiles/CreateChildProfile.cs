@@ -4,6 +4,7 @@ using Kokenz.Web.Modules.Auth.Domain.Model;
 using Kokenz.Web.Platform.Core.Identity;
 using Kokenz.Web.Platform.Core.Endpoints;
 using Kokenz.Web.Platform.Core.Handler;
+using Microsoft.EntityFrameworkCore;
 
 namespace Kokenz.Web.Modules.Auth.App.Profiles;
 
@@ -30,7 +31,8 @@ internal class CreateChildProfile : Kokenz.Web.Shared.Auth.Profiles.CreateChildP
         public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var userId = RequireUserId();
-            var profile = UserProfile.CreateChild(userId, request.Name);
+            var householdId = await ResolveHouseholdIdAsync(userId, cancellationToken);
+            var profile = Profile.CreateChild(householdId, request.Name);
             db.Profiles.Add(profile);
             await db.SaveChangesAsync(cancellationToken);
             return new Response(profile.Id);
@@ -45,6 +47,31 @@ internal class CreateChildProfile : Kokenz.Web.Shared.Auth.Profiles.CreateChildP
 
             return userId;
         }
+
+        private async Task<Guid> ResolveHouseholdIdAsync(Guid userId, CancellationToken cancellationToken)
+        {
+            if (Context.HouseholdId is { } householdId && householdId != Guid.Empty)
+            {
+                return householdId;
+            }
+
+            var owned = await db.HouseholdMembers
+                .Where(member => member.UserId == userId && member.Role == HouseholdMemberRole.Owner)
+                .Select(member => (Guid?)member.HouseholdId)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (owned.HasValue)
+            {
+                return owned.Value;
+            }
+
+            var any = await db.HouseholdMembers
+                .Where(member => member.UserId == userId)
+                .Select(member => (Guid?)member.HouseholdId)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            return any ?? throw new InvalidOperationException("Household membership is required to create a child profile.");
+        }
     }
 
     internal sealed class Validator : AbstractValidator<Request>
@@ -54,7 +81,7 @@ internal class CreateChildProfile : Kokenz.Web.Shared.Auth.Profiles.CreateChildP
             RuleFor(request => request.Name)
                 .NotEmpty()
                 .Must(name => !string.IsNullOrWhiteSpace(name))
-                .MaximumLength(UserProfile.Rules.NameMaxLength);
+                .MaximumLength(Profile.Rules.NameMaxLength);
         }
     }
 }

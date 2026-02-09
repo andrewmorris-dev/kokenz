@@ -16,23 +16,25 @@
         <div class="spinner-border color-highlight" role="status"></div>
     </div>
 
-    <div id="page">
-        @Body
+    <ProfileIdleLockBoundary>
+        <div id="page">
+            @Body
 
-        <AppKitMenuHeart />
+            <AppKitMenuHeart />
 
-        <div id="menu-main" class="menu menu-box-left rounded-0" data-menu-width="280" data-menu-active="nav-welcome">
-            <AppKitMenuMain />
+            <div id="menu-main" class="menu menu-box-left rounded-0" data-menu-width="280" data-menu-active="nav-welcome">
+                <AppKitMenuMain />
+            </div>
+
+            <div id="menu-share" class="menu menu-box-bottom rounded-m" data-menu-height="370">
+                <AppKitMenuShare />
+            </div>
+
+            <div id="menu-colors" class="menu menu-box-bottom rounded-m" data-menu-height="480">
+                <AppKitMenuColors />
+            </div>
         </div>
-
-        <div id="menu-share" class="menu menu-box-bottom rounded-m" data-menu-height="370">
-            <AppKitMenuShare />
-        </div>
-
-        <div id="menu-colors" class="menu menu-box-bottom rounded-m" data-menu-height="480">
-            <AppKitMenuColors />
-        </div>
-    </div>
+    </ProfileIdleLockBoundary>
 </TelerikRootComponent>
 
 @code {

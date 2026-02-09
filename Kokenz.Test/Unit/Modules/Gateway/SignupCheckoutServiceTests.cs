@@ -1,6 +1,7 @@
 using Kokenz.Shared.Results;
 using Kokenz.Web.Client.Services;
 using Kokenz.Web.Modules.Gateway.Services;
+using Kokenz.Web.Platform.Core.Endpoints;
 using Kokenz.Web.Platform.Core.Handler;
 using Kokenz.Web.Platform.Core.Handler.Decorators;
 using Kokenz.Web.Platform.Core.Services;
@@ -44,7 +45,7 @@ public sealed class SignupCheckoutServiceTests
 
         var services = new ServiceCollection();
         services.AddSingleton<IHandler<GetSignupIntent.Request, GetSignupIntent.Response?>>(getIntentHandler);
-        services.AddSingleton<IHandler<CreateCheckoutSession.Request, Result<CreateCheckoutSession.Response>>>(createCheckoutHandler);
+        services.AddSingleton<IHandler<CreateCheckoutSession.Request, CreateCheckoutSession.Response>>(createCheckoutHandler);
         services.AddSingleton<IHandler<SetSignupIntentCheckout.Request, SetSignupIntentCheckout.Response>>(setIntentCheckoutHandler);
         services.AddSingleton<IHandler<SetAccountAccess.Request, SetAccountAccess.Response>>(setAccountAccessHandler);
         var provider = services.BuildServiceProvider();
@@ -53,6 +54,7 @@ public sealed class SignupCheckoutServiceTests
         var service = new SignupCheckoutService(
             invoker,
             new FixedBaseUrlResolver("https://app.kokenz.com"),
+            Array.Empty<IExceptionProblemMapper>(),
             NullLogger<SignupCheckoutService>.Instance);
 
         var command = new CreateSignupCheckoutCommand(
@@ -109,7 +111,7 @@ public sealed class SignupCheckoutServiceTests
 
         var services = new ServiceCollection();
         services.AddSingleton<IHandler<GetSignupIntent.Request, GetSignupIntent.Response?>>(getIntentHandler);
-        services.AddSingleton<IHandler<CreateCheckoutSession.Request, Result<CreateCheckoutSession.Response>>>(
+        services.AddSingleton<IHandler<CreateCheckoutSession.Request, CreateCheckoutSession.Response>>(
             new CreateCheckoutSessionHandler(new CreateCheckoutSession.Response("https://checkout", "cs_test", "cus_test")));
         services.AddSingleton<IHandler<SetSignupIntentCheckout.Request, SetSignupIntentCheckout.Response>>(
             new SetSignupIntentCheckoutHandler());
@@ -121,6 +123,7 @@ public sealed class SignupCheckoutServiceTests
         var service = new SignupCheckoutService(
             invoker,
             new FixedBaseUrlResolver(null),
+            Array.Empty<IExceptionProblemMapper>(),
             NullLogger<SignupCheckoutService>.Instance);
 
         var command = new CreateSignupCheckoutCommand(
@@ -160,6 +163,7 @@ public sealed class SignupCheckoutServiceTests
         var service = new SignupCheckoutService(
             invoker,
             new FixedBaseUrlResolver("https://app.kokenz.com"),
+            Array.Empty<IExceptionProblemMapper>(),
             NullLogger<SignupCheckoutService>.Instance);
 
         var command = new CreateSignupCheckoutCommand(
@@ -193,16 +197,17 @@ public sealed class SignupCheckoutServiceTests
             1299,
             new Dictionary<string, string> { ["plan"] = "family" });
 
-        var getSessionHandler = new GetCheckoutSessionHandler(Result<GetCheckoutSession.Response>.Success(response));
+        var getSessionHandler = new GetCheckoutSessionHandler(response);
 
         var services = new ServiceCollection();
-        services.AddSingleton<IHandler<GetCheckoutSession.Request, Result<GetCheckoutSession.Response>>>(getSessionHandler);
+        services.AddSingleton<IHandler<GetCheckoutSession.Request, GetCheckoutSession.Response>>(getSessionHandler);
         var provider = services.BuildServiceProvider();
 
         var invoker = new HandlerInvoker(Array.Empty<IHandlerDecorator>(), provider);
         var service = new SignupCheckoutService(
             invoker,
             new FixedBaseUrlResolver("https://app.kokenz.com"),
+            Array.Empty<IExceptionProblemMapper>(),
             NullLogger<SignupCheckoutService>.Instance);
 
         var result = await service.GetSessionAsync("cs_123");
@@ -233,15 +238,15 @@ public sealed class SignupCheckoutServiceTests
     }
 
     private sealed class CreateCheckoutSessionHandler(CreateCheckoutSession.Response response)
-        : IHandler<CreateCheckoutSession.Request, Result<CreateCheckoutSession.Response>>
+        : IHandler<CreateCheckoutSession.Request, CreateCheckoutSession.Response>
     {
         public CreateCheckoutSession.Request? LastRequest { get; private set; }
-        public Task<Result<CreateCheckoutSession.Response>> Execute(
+        public Task<CreateCheckoutSession.Response> Execute(
             CreateCheckoutSession.Request request,
             CancellationToken cancellationToken)
         {
             LastRequest = request;
-            return Task.FromResult(Result<CreateCheckoutSession.Response>.Success(response));
+            return Task.FromResult(response);
         }
     }
 
@@ -269,10 +274,10 @@ public sealed class SignupCheckoutServiceTests
         }
     }
 
-    private sealed class GetCheckoutSessionHandler(Result<GetCheckoutSession.Response> response)
-        : IHandler<GetCheckoutSession.Request, Result<GetCheckoutSession.Response>>
+    private sealed class GetCheckoutSessionHandler(GetCheckoutSession.Response response)
+        : IHandler<GetCheckoutSession.Request, GetCheckoutSession.Response>
     {
-        public Task<Result<GetCheckoutSession.Response>> Execute(
+        public Task<GetCheckoutSession.Response> Execute(
             GetCheckoutSession.Request request,
             CancellationToken cancellationToken) => Task.FromResult(response);
     }

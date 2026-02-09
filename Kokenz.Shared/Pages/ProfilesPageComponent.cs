@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Kokenz.Shared.Profiles;
+using Kokenz.Shared.Results;
 using Microsoft.AspNetCore.Components;
 
 namespace Kokenz.Shared.Pages;
@@ -47,21 +48,19 @@ public abstract class ProfilesPageComponent : ComponentBase, IDisposable
         _errorMessage = null;
         await InvokeAsync(StateHasChanged);
 
-        try
+        var result = await ProfileService.GetProfilesAsync(forceRefresh);
+        if (!result.TryGetValueOrError("Failed to load profiles.", out var list, out var error))
         {
-            var result = await ProfileService.GetProfilesAsync(forceRefresh);
+            _errorMessage = error;
+        }
+        else
+        {
             _profiles.Clear();
-            _profiles.AddRange(result.Profiles);
+            _profiles.AddRange(list.Profiles);
         }
-        catch (Exception ex)
-        {
-            _errorMessage = $"Failed to load profiles. {ex.Message}";
-        }
-        finally
-        {
-            _isLoading = false;
-            await InvokeAsync(StateHasChanged);
-        }
+
+        _isLoading = false;
+        await InvokeAsync(StateHasChanged);
     }
 
     protected async Task CreateProfileAsync()
@@ -79,13 +78,13 @@ public abstract class ProfilesPageComponent : ComponentBase, IDisposable
         await InvokeAsync(StateHasChanged);
 
         var result = await ProfileService.CreateProfileAsync(new CreateProfileRequest(_newProfileName, _newProfileType));
-        if (!result.Success)
+        if (!result.TryGetValueOrError("Profile creation failed.", out var created, out var error))
         {
-            _errorMessage = result.Error ?? "Profile creation failed.";
+            _errorMessage = error;
         }
         else
         {
-            _statusMessage = result.IsPending
+            _statusMessage = created.IsPending
                 ? "Profile saved locally and will sync when online."
                 : "Profile created.";
             _newProfileName = string.Empty;

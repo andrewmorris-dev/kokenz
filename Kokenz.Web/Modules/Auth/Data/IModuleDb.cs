@@ -8,7 +8,10 @@ public interface IModuleDb : IKokenzDb
 {
     static string SchemaName => "auth";
 
-    DbSet<UserProfile> Profiles { get; }
+    DbSet<Household> Households { get; }
+    DbSet<HouseholdMember> HouseholdMembers { get; }
+    DbSet<DeviceSession> DeviceSessions { get; }
+    DbSet<Profile> Profiles { get; }
     DbSet<SignupIntent> SignupIntents { get; }
     DbSet<AccountAccess> AccountAccesses { get; }
 }

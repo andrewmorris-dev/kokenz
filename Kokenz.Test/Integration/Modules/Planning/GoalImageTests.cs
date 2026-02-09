@@ -28,6 +28,9 @@ public sealed class GoalImageTests
     public async Task AttachImageStoresReferenceAndEmitsOutboxEvent()
     {
         var client = _fixture.CreateClient();
+        var parentProfileId = await ProfileTestHelper.CreateParentProfileAsync(_fixture, client, $"Parent {Guid.NewGuid():N}");
+        await ProfileTestHelper.SetParentPinHashAsync(_fixture, parentProfileId, "1234");
+        await ProfileTestHelper.SelectParentProfileAndAttachDeviceSessionAsync(client, parentProfileId, "1234");
 
         var goalName = $"Trip {Guid.NewGuid():N}";
         var createGoalResponse = await client.PostAsJsonAsync("/api/planning/goals", new CreateGoal.Request(goalName));
@@ -124,6 +127,13 @@ public sealed class GoalImageTests
                 db.Goals.Remove(goal);
             }
 
+            var profile = await db.Profiles.IgnoreQueryFilters()
+                .SingleOrDefaultAsync(candidate => candidate.Id == parentProfileId);
+            if (profile is not null)
+            {
+                db.Profiles.Remove(profile);
+            }
+
             await db.SaveChangesAsync();
         }
     }
@@ -133,6 +143,9 @@ public sealed class GoalImageTests
     public async Task ReplaceImageDetachesPreviousAsset()
     {
         var client = _fixture.CreateClient();
+        var parentProfileId = await ProfileTestHelper.CreateParentProfileAsync(_fixture, client, $"Parent {Guid.NewGuid():N}");
+        await ProfileTestHelper.SetParentPinHashAsync(_fixture, parentProfileId, "1234");
+        await ProfileTestHelper.SelectParentProfileAndAttachDeviceSessionAsync(client, parentProfileId, "1234");
 
         var goalName = $"Trip {Guid.NewGuid():N}";
         var createGoalResponse = await client.PostAsJsonAsync("/api/planning/goals", new CreateGoal.Request(goalName));
@@ -186,6 +199,13 @@ public sealed class GoalImageTests
             if (goal is not null)
             {
                 db.Goals.Remove(goal);
+            }
+
+            var profile = await db.Profiles.IgnoreQueryFilters()
+                .SingleOrDefaultAsync(candidate => candidate.Id == parentProfileId);
+            if (profile is not null)
+            {
+                db.Profiles.Remove(profile);
             }
 
             await db.SaveChangesAsync();

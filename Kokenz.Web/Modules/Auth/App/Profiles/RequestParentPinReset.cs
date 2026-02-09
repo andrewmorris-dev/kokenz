@@ -35,7 +35,12 @@ internal class RequestParentPinReset : Kokenz.Web.Shared.Auth.Profiles.RequestPa
             if (user is not null)
             {
                 var parentProfile = await db.Profiles
-                    .SingleOrDefaultAsync(profile => profile.UserId == user.Id && profile.Type == ProfileType.Parent, cancellationToken);
+                    .Join(
+                        db.Households.Where(household => household.OwnerUserId == user.Id && household.DeletedOn == null),
+                        profile => profile.HouseholdId,
+                        household => household.Id,
+                        (profile, _) => profile)
+                    .FirstOrDefaultAsync(profile => profile.Type == ProfileType.Parent, cancellationToken);
 
                 if (parentProfile is null)
                 {

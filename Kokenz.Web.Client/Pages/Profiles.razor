@@ -1,7 +1,7 @@
 @page "/profiles"
 @using Microsoft.AspNetCore.Authorization
 @attribute [Authorize]
-@inherits Kokenz.Shared.Pages.ProfilesPageComponent
+@inject CreateProfileDialogState CreateProfileDialog
 
 <SeoHead Title="Choose a profile | Kokenz"
          Description="Select a profile to continue to your goals, chores, and family settings." />
@@ -25,9 +25,9 @@
         {
             <div class="alert alert-danger mt-4">@_errorMessage</div>
         }
-        @if (!string.IsNullOrWhiteSpace(_statusMessage))
+        @if (!string.IsNullOrWhiteSpace(_selectionErrorMessage))
         {
-            <div class="alert alert-info mt-4">@_statusMessage</div>
+            <div class="alert alert-danger mt-4">@_selectionErrorMessage</div>
         }
 
         @if (_isLoading)
@@ -41,7 +41,7 @@
                     <div class="bg-white border-radius-6px box-shadow-quadruple-large p-60px">
                         <h3 class="text-dark-gray fw-700 mb-15px">Create your first profile</h3>
                         <p class="mb-35px">Profiles keep chores and goals organized for each family member.</p>
-                        <button type="button" class="btn btn-large btn-rounded btn-base-color btn-box-shadow" @onclick="ToggleCreateForm">
+                        <button type="button" class="btn btn-large btn-rounded btn-base-color btn-box-shadow" @onclick="CreateProfileDialog.Open">
                             Create profile
                         </button>
                     </div>
@@ -50,74 +50,116 @@
         }
         else
         {
-            <div class="row row-cols-2 row-cols-md-3 row-cols-lg-4 g-4 justify-content-center">
-                @foreach (var profile in _profiles)
-                {
+            <form method="post" action="/api/gateway/profiles/select">
+                <AntiforgeryToken />
+                <input type="hidden" name="selectionPath" value="/profiles" />
+                <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+
+                <div class="row row-cols-2 row-cols-md-3 row-cols-lg-4 g-4 justify-content-center">
+                    @foreach (var profile in _profiles)
+                    {
+                        var isActive = _activeProfileId.HasValue && _activeProfileId.Value == profile.Id;
+                        var canSelect = profile.IsActive && profile.SyncStatus == SyncStatus.Synced;
+
+                        <div class="col">
+                            @if (profile.RequiresPin)
+                            {
+                                <button type="button"
+                                        class="d-block text-center bg-white border-radius-6px box-shadow-quadruple-large h-100 p-30px transition-inner-all border-0 w-100"
+                                        @onclick="() => OpenPinDrawer(profile)"
+                                        disabled="@(!canSelect || profile.IsPinLocked)">
+                                    <img src="@ResolveAvatar(profile)"
+                                         class="rounded-circle mb-10px"
+                                         width="112"
+                                         height="112"
+                                         alt="@($"{profile.Name} avatar")">
+                                    <div class="text-dark-gray fw-600 fs-18 mb-5px">@profile.Name</div>
+                                    @if (profile.IsPinLocked)
+                                    {
+                                        <div class="fs-13 text-danger">
+                                            <i class="fa-solid fa-lock text-danger me-5px"></i>PIN locked
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="fs-13 text-medium-gray">
+                                            <i class="fa-solid fa-lock text-base-color me-5px"></i>PIN required
+                                        </div>
+                                    }
+                                    @if (isActive)
+                                    {
+                                        <div class="fs-13 text-base-color">Selected</div>
+                                    }
+                                    @if (!profile.IsActive)
+                                    {
+                                        <div class="fs-13 text-danger">Inactive</div>
+                                    }
+                                    @if (profile.SyncStatus == SyncStatus.Pending)
+                                    {
+                                        <div class="fs-13 text-medium-gray">Pending sync</div>
+                                    }
+                                    @if (profile.SyncStatus == SyncStatus.Failed)
+                                    {
+                                        <div class="fs-13 text-danger">Sync failed</div>
+                                    }
+                                </button>
+                            }
+                            else
+                            {
+                                <button type="submit"
+                                        name="profileId"
+                                        value="@profile.Id"
+                                        class="d-block text-center bg-white border-radius-6px box-shadow-quadruple-large h-100 p-30px transition-inner-all border-0 w-100"
+                                        disabled="@(!canSelect)">
+                                    <img src="@ResolveAvatar(profile)"
+                                         class="rounded-circle mb-10px"
+                                         width="112"
+                                         height="112"
+                                         alt="@($"{profile.Name} avatar")">
+                                    <div class="text-dark-gray fw-600 fs-18 mb-5px">@profile.Name</div>
+                                    @if (isActive)
+                                    {
+                                        <div class="fs-13 text-base-color">Selected</div>
+                                    }
+                                    @if (!profile.IsActive)
+                                    {
+                                        <div class="fs-13 text-danger">Inactive</div>
+                                    }
+                                    @if (profile.SyncStatus == SyncStatus.Pending)
+                                    {
+                                        <div class="fs-13 text-medium-gray">Pending sync</div>
+                                    }
+                                    @if (profile.SyncStatus == SyncStatus.Failed)
+                                    {
+                                        <div class="fs-13 text-danger">Sync failed</div>
+                                    }
+                                </button>
+                            }
+                        </div>
+                    }
                     <div class="col">
-                        <button type="button" class="d-block text-center bg-white border-radius-6px box-shadow-quadruple-large h-100 p-30px transition-inner-all border-0 w-100">
-                            <img src="@ResolveAvatar(profile)"
-                                 class="rounded-circle mb-10px"
-                                 width="112"
-                                 height="112"
-                                 alt="@($"{profile.Name} avatar")">
-                            <div class="text-dark-gray fw-600 fs-18 mb-5px">@profile.Name</div>
-                            @if (profile.Type == ProfileType.Parent)
-                            {
-                                <div class="fs-13 text-medium-gray">
-                                    <i class="fa-solid fa-lock text-base-color me-5px"></i>PIN required
-                                </div>
-                            }
-                            @if (profile.SyncStatus == SyncStatus.Pending)
-                            {
-                                <div class="fs-13 text-medium-gray">Pending sync</div>
-                            }
-                            @if (profile.SyncStatus == SyncStatus.Failed)
-                            {
-                                <div class="fs-13 text-danger">Sync failed</div>
-                            }
+                        <button type="button" class="d-block text-center bg-white border-radius-6px box-shadow-quadruple-large h-100 p-30px transition-inner-all border-0 w-100" @onclick="CreateProfileDialog.Open">
+                            <div class="d-inline-flex align-items-center justify-content-center rounded-circle bg-base-color text-white fs-24 mb-10px" style="width: 90px; height: 90px;">
+                                <i class="fa-solid fa-plus"></i>
+                            </div>
+                            <div class="text-dark-gray fw-600 fs-18">Create profile</div>
+                            <div class="fs-13 text-medium-gray opacity-0" aria-hidden="true">
+                                <i class="fa-solid fa-lock text-base-color me-5px"></i>PIN required
+                            </div>
                         </button>
                     </div>
-                }
-                <div class="col">
-                    <button type="button" class="d-block text-center bg-white border-radius-6px box-shadow-quadruple-large h-100 p-30px transition-inner-all border-0 w-100" @onclick="ToggleCreateForm">
-                        <div class="d-inline-flex align-items-center justify-content-center rounded-circle bg-base-color text-white fs-24 mb-10px" style="width: 90px; height: 90px;">
-                            <i class="fa-solid fa-plus"></i>
-                        </div>
-                        <div class="text-dark-gray fw-600 fs-18">Create profile</div>
-                        <div class="fs-13 text-medium-gray opacity-0" aria-hidden="true">
-                            <i class="fa-solid fa-lock text-base-color me-5px"></i>PIN required
-                        </div>
-                    </button>
                 </div>
-            </div>
-        }
-
-        @if (_showCreateForm)
-        {
-            <div class="row justify-content-center mt-4">
-                <div class="col-lg-6">
-                    <div class="bg-white border-radius-6px box-shadow-quadruple-large p-40px">
-                        <h4 class="text-dark-gray fw-700 mb-20px">Create profile</h4>
-                        <div class="mb-20px text-start">
-                            <label class="form-label">Name</label>
-                            <input class="form-control" @bind="_newProfileName" maxlength="80" />
-                        </div>
-                        <div class="mb-25px text-start">
-                            <label class="form-label">Profile type</label>
-                            <select class="form-select" @bind="_newProfileType">
-                                <option value="@ProfileType.Parent">Parent</option>
-                                <option value="@ProfileType.Child">Child</option>
-                            </select>
-                        </div>
-                        <div class="d-flex align-items-center gap-3">
-                            <button type="button" class="btn btn-large btn-rounded btn-base-color btn-box-shadow" @onclick="CreateProfileAsync" disabled="@_isSubmitting">
-                                Create profile
-                            </button>
-                            <button type="button" class="btn btn-link text-medium-gray" @onclick="ToggleCreateForm" disabled="@_isSubmitting">Cancel</button>
-                        </div>
-                    </div>
-                </div>
-            </div>
+            </form>
         }
     </div>
 </section>
+
+<SelectProfilePinDialog IsOpen="_isPinDrawerOpen"
+                        ProfileId="@(_pinProfile?.Id ?? Guid.Empty)"
+                        ProfileName="@(_pinProfile?.Name ?? string.Empty)"
+                        ReturnUrl="@ReturnUrl"
+                        SelectionPath="/profiles"
+                        Pin="@_pin"
+                        PinChanged="HandlePinChanged"
+                        ErrorMessage="@_pinErrorMessage"
+                        OnClose="ClosePinDrawer" />

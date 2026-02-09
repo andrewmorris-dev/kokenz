@@ -4,6 +4,7 @@ using Kokenz.Web.Modules.Auth.Policies;
 using Kokenz.Web.Platform.Core.Identity;
 using Kokenz.Web.Platform.Core.Data.Seeder;
 using Kokenz.Web.Platform.Core.Module;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Hosting;
@@ -27,10 +28,6 @@ public class Module : IModule
                 policy.RequireAuthenticatedUser()
                     .AddRequirements(new ProfileRequirement(ProfileType.Parent)));
 
-            options.AddPolicy(AuthPolicyNames.ProfileTokenExchange, policy =>
-                policy.RequireAuthenticatedUser()
-                    .AddRequirements(new ProfileTokenExchangeRequirement()));
-
             options.AddPolicy(IdentityPolicyNames.Admin, policy =>
                 policy.RequireAuthenticatedUser()
                     .RequireRole("admin"));
@@ -40,13 +37,12 @@ public class Module : IModule
                     .AddRequirements(new ActiveAccountRequirement()));
         });
 
-        builder.Services.AddSingleton<IAuthorizationHandler, ProfileAuthorizationHandler>();
-        builder.Services.AddSingleton<IAuthorizationHandler, ProfileTokenExchangeAuthorizationHandler>();
+        builder.Services.AddScoped<IAuthorizationHandler, ProfileAuthorizationHandler>();
         builder.Services.AddScoped<IAuthorizationHandler, ActiveAccountAuthorizationHandler>();
 
         builder.Services.AddScoped<ParentPinService>();
-        builder.Services.AddScoped<Kokenz.Shared.Profiles.IProfileService, ServerProfileService>();
-        builder.Services.AddScoped<IPasswordHasher<UserProfile>, PasswordHasher<UserProfile>>();
+        builder.Services.AddScoped<IPasswordHasher<Profile>, PasswordHasher<Profile>>();
+        builder.Services.AddScoped<IActiveProfileContextResolver, ActiveProfileContextResolver>();
         return builder;
     }
 

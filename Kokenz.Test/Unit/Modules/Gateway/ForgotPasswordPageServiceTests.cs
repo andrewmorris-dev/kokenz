@@ -2,6 +2,7 @@ using FluentValidation;
 using FluentValidation.Results;
 using Kokenz.Shared.Results;
 using Kokenz.Web.Modules.Gateway.Services;
+using Kokenz.Web.Platform.Core.Endpoints;
 using Kokenz.Web.Platform.Core.Handler;
 using Kokenz.Web.Platform.Core.Handler.Decorators;
 using Kokenz.Web.Shared.Auth.Users;
@@ -24,7 +25,10 @@ public sealed class ForgotPasswordPageServiceTests
         var provider = services.BuildServiceProvider();
 
         var invoker = new HandlerInvoker(Array.Empty<IHandlerDecorator>(), provider);
-        var service = new ForgotPasswordPageService(invoker, NullLogger<ForgotPasswordPageService>.Instance);
+        var service = new ForgotPasswordPageService(
+            invoker,
+            Array.Empty<IExceptionProblemMapper>(),
+            NullLogger<ForgotPasswordPageService>.Instance);
 
         var result = await service.SendAsync("parent@kokenz.local", "https://app.kokenz.com");
 
@@ -51,7 +55,10 @@ public sealed class ForgotPasswordPageServiceTests
         var provider = services.BuildServiceProvider();
 
         var invoker = new HandlerInvoker(Array.Empty<IHandlerDecorator>(), provider);
-        var service = new ForgotPasswordPageService(invoker, NullLogger<ForgotPasswordPageService>.Instance);
+        var service = new ForgotPasswordPageService(
+            invoker,
+            Array.Empty<IExceptionProblemMapper>(),
+            NullLogger<ForgotPasswordPageService>.Instance);
 
         var result = await service.SendAsync(" ", " ");
 

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Kokenz.Web.Platform.Core.Identity;
 using Microsoft.AspNetCore.Components.Authorization;
 
 namespace Kokenz.Web.Platform.Core.Handler.Decorators;
@@ -21,6 +22,8 @@ namespace Kokenz.Web.Platform.Core.Handler.Decorators;
 public class HandlerContextDecorator(
     IHandlerContextAccessor handlerAccessor,
     IHttpContextAccessor? httpAccessor,
+    IDeviceSessionTokenResolver tokenResolver,
+    IActiveProfileContextResolver? activeProfileResolver = null,
     AuthenticationStateProvider? auth = null) : IHandlerDecorator
 {
     public async Task<TResponse> Invoke<TRequest, TResponse>(Func<TRequest, CancellationToken, Task<TResponse>> next, TRequest request, CancellationToken cancellationToken)
@@ -35,7 +38,7 @@ public class HandlerContextDecorator(
 
         if (httpAccessor?.HttpContext is HttpContext httpContext)
         {
-            var ctx = FromHttp(httpContext);
+            var ctx = await EnrichWithActiveProfileAsync(FromHttp(httpContext), cancellationToken);
             var stored = TryStoreHandlerContext(httpContext, ctx);
 
             try
@@ -54,7 +57,7 @@ public class HandlerContextDecorator(
         if (auth is not null)
         {
             var state = await auth.GetAuthenticationStateAsync();
-            var ctx = ForInteractive(state.User);
+            var ctx = await EnrichWithActiveProfileAsync(ForInteractive(state.User), cancellationToken);
 
             return await InvokeWithContext(ctx, next, request, cancellationToken);
         }
@@ -81,6 +84,37 @@ public class HandlerContextDecorator(
     }
 
     #region Helpers
+
+    private async Task<HandlerContext> EnrichWithActiveProfileAsync(HandlerContext context, CancellationToken cancellationToken)
+    {
+        if (activeProfileResolver is null)
+        {
+            return context;
+        }
+
+        if (string.IsNullOrWhiteSpace(context.UserId) || !Guid.TryParse(context.UserId, out var userId))
+        {
+            return context;
+        }
+
+        var token = tokenResolver.ResolveToken();
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return context;
+        }
+
+        var resolved = await activeProfileResolver.ResolveAsync(userId, token, cancellationToken);
+        if (resolved is null)
+        {
+            return context;
+        }
+
+        return context with
+        {
+            HouseholdId = resolved.HouseholdId,
+            ProfileId = resolved.ProfileId
+        };
+    }
 
     private static HandlerContext FromHttp(HttpContext httpContext)
     {

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Kokenz.Web.Platform.Core.Handler;
 using Kokenz.Web.Platform.Core.Handler.Decorators;
+using Kokenz.Web.Platform.Core.Identity;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Http;
 
@@ -18,7 +19,7 @@ public static class HandlerContextDecoratorTests
             var parent = new HandlerContext("user-1", "request-1", "corr-1", "idem-1");
 
             using var parentScope = accessor.Set(parent);
-            var decorator = new HandlerContextDecorator(accessor, null);
+            var decorator = new HandlerContextDecorator(accessor, null, new NullDeviceSessionTokenResolver());
 
             HandlerContext? observed = null;
 
@@ -49,7 +50,7 @@ public static class HandlerContextDecoratorTests
                 "test"));
 
             var httpAccessor = new HttpContextAccessor { HttpContext = httpContext };
-            var decorator = new HandlerContextDecorator(accessor, httpAccessor);
+            var decorator = new HandlerContextDecorator(accessor, httpAccessor, new NullDeviceSessionTokenResolver());
 
             HandlerContext? observed = null;
             var storedDuringCall = false;
@@ -72,6 +73,44 @@ public static class HandlerContextDecoratorTests
         }
 
         [Fact]
+        public async Task EnrichContextWithActiveProfileFromHttpRequest()
+        {
+            var accessor = new HandlerContextAccessor();
+            var userId = Guid.NewGuid();
+            var householdId = Guid.NewGuid();
+            var profileId = Guid.NewGuid();
+
+            var httpContext = new DefaultHttpContext();
+            httpContext.User = new ClaimsPrincipal(new ClaimsIdentity(
+                [new Claim("sub", userId.ToString())],
+                "test"));
+
+            var httpAccessor = new HttpContextAccessor { HttpContext = httpContext };
+            var tokenResolver = new FixedTokenResolver("device-session-token");
+            var activeProfileResolver = new FixedActiveProfileResolver(
+                new ActiveProfileContext(householdId, profileId, IsParent: true, ParentVerifiedUntilUtc: null));
+
+            var decorator = new HandlerContextDecorator(
+                accessor,
+                httpAccessor,
+                tokenResolver,
+                activeProfileResolver);
+
+            HandlerContext? observed = null;
+
+            await decorator.Invoke<string, string>((_, _) =>
+            {
+                observed = accessor.Current;
+                return Task.FromResult("ok");
+            }, "request", CancellationToken.None);
+
+            observed.ShouldNotBeNull();
+            observed!.UserId.ShouldBe(userId.ToString());
+            observed.HouseholdId.ShouldBe(householdId);
+            observed.ProfileId.ShouldBe(profileId);
+        }
+
+        [Fact]
         public async Task BuildContextFromAuthenticationState()
         {
             var accessor = new HandlerContextAccessor();
@@ -80,7 +119,7 @@ public static class HandlerContextDecoratorTests
                 "test"));
 
             var authProvider = new TestAuthStateProvider(user);
-            var decorator = new HandlerContextDecorator(accessor, null, authProvider);
+            var decorator = new HandlerContextDecorator(accessor, null, new NullDeviceSessionTokenResolver(), auth: authProvider);
 
             HandlerContext? observed = null;
 
@@ -102,7 +141,7 @@ public static class HandlerContextDecoratorTests
         public async Task BuildBackgroundContextWhenNoOtherInputs()
         {
             var accessor = new HandlerContextAccessor();
-            var decorator = new HandlerContextDecorator(accessor, null);
+            var decorator = new HandlerContextDecorator(accessor, null, new NullDeviceSessionTokenResolver());
 
             HandlerContext? observed = null;
 
@@ -125,5 +164,21 @@ public static class HandlerContextDecoratorTests
     {
         public override Task<AuthenticationState> GetAuthenticationStateAsync() =>
             Task.FromResult(new AuthenticationState(user));
+    }
+
+    private sealed class NullDeviceSessionTokenResolver : IDeviceSessionTokenResolver
+    {
+        public string? ResolveToken() => null;
+    }
+
+    private sealed class FixedTokenResolver(string token) : IDeviceSessionTokenResolver
+    {
+        public string? ResolveToken() => token;
+    }
+
+    private sealed class FixedActiveProfileResolver(ActiveProfileContext? context) : IActiveProfileContextResolver
+    {
+        public Task<ActiveProfileContext?> ResolveAsync(Guid userId, string deviceSessionToken, CancellationToken cancellationToken = default) =>
+            Task.FromResult(context);
     }
 }

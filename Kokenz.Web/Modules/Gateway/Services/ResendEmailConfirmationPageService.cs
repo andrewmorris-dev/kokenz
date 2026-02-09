@@ -1,6 +1,7 @@
 using Kokenz.Shared.Results;
 using Kokenz.Web.Client.Models.Account;
 using Kokenz.Web.Client.Services;
+using Kokenz.Web.Platform.Core.Endpoints;
 using Kokenz.Web.Platform.Core.Handler;
 using Kokenz.Web.Shared.Auth.Users;
 
@@ -8,6 +9,7 @@ namespace Kokenz.Web.Modules.Gateway.Services;
 
 public sealed class ResendEmailConfirmationPageService(
     HandlerInvoker handler,
+    IEnumerable<IExceptionProblemMapper> problemMappers,
     ILogger<ResendEmailConfirmationPageService> logger)
     : IResendEmailConfirmationPageService
 {
@@ -40,6 +42,7 @@ public sealed class ResendEmailConfirmationPageService(
 
             return GatewayResultMapper.FromException<ResendEmailConfirmationResponse>(
                 ex,
+                problemMappers,
                 "Unable to resend confirmation email.");
         }
     }

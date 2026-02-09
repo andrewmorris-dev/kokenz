@@ -397,6 +397,7 @@ public class AccountManagementTests
         var page = await context.NewPageAsync();
 
         await AuthSteps.StartExternalLoginAsync(page, baseUrl, TestProvider, email, planKey: "free");
+        await AuthSteps.EnsureProfileSelectedAsync(page, baseUrl, email);
         await page.WaitForURLAsync("**/Account/Manage**");
 
         await E2EWaiters.NavigateAndWaitForAppReadyAsync(page, $"{baseUrl}/Account/Manage/SetPassword");

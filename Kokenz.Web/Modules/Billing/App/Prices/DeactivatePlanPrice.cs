@@ -1,5 +1,6 @@
 using FluentValidation;
 using Kokenz.Web.Platform.Core.Identity;
+using Kokenz.Web.Modules.Billing.App.Problems;
 using Kokenz.Web.Modules.Billing.Data;
 using Kokenz.Web.Platform.Core.Endpoints;
 using Kokenz.Web.Platform.Core.Handler;
@@ -10,14 +11,6 @@ namespace Kokenz.Web.Modules.Billing.App.Prices;
 
 internal class DeactivatePlanPrice : Kokenz.Web.Shared.Billing.Prices.DeactivatePlanPrice
 {
-    internal enum Outcome
-    {
-        Updated,
-        NotFound
-    }
-
-    internal sealed record Result(Outcome Outcome, Response? Response = null);
-
     public sealed class Endpoint : IEndpointRegistrar
     {
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -27,14 +20,8 @@ internal class DeactivatePlanPrice : Kokenz.Web.Shared.Billing.Prices.Deactivate
                     Guid planPriceId,
                     CancellationToken cancellationToken) =>
                 {
-                    var result = await handler.Execute<Request, Result>(new Request(planPriceId), cancellationToken);
-
-                    return result.Outcome switch
-                    {
-                        Outcome.Updated => Results.Ok(result.Response),
-                        Outcome.NotFound => Results.NotFound(),
-                        _ => Results.BadRequest()
-                    };
+                    var response = await handler.Execute<Request, Response>(new Request(planPriceId), cancellationToken);
+                    return Results.Ok(response);
                 })
                 .WithModuleName<DeactivatePlanPrice>()
                 .WithTags("Billing")
@@ -43,9 +30,9 @@ internal class DeactivatePlanPrice : Kokenz.Web.Shared.Billing.Prices.Deactivate
     }
 
     internal sealed class Handler(IModuleDb db, IHandlerContextAccessor accessor)
-        : HandlerBase(accessor), IHandler<Request, Result>
+        : HandlerBase(accessor), IHandler<Request, Response>
     {
-        public async Task<Result> Execute(Request request, CancellationToken cancellationToken)
+        public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var price = await db.PlanPrices
                 .IgnoreQueryFilters()
@@ -53,7 +40,7 @@ internal class DeactivatePlanPrice : Kokenz.Web.Shared.Billing.Prices.Deactivate
 
             if (price is null || price.DeletedOn is not null)
             {
-                return new Result(Outcome.NotFound);
+                throw new PlanPriceNotFoundException(request.PlanPriceId);
             }
 
             var userId = RequireUserId();
@@ -62,7 +49,7 @@ internal class DeactivatePlanPrice : Kokenz.Web.Shared.Billing.Prices.Deactivate
 
             await db.SaveChangesAsync(cancellationToken);
 
-            return new Result(Outcome.Updated, new Response(price.Id, false));
+            return new Response(price.Id, false);
         }
 
         private Guid RequireUserId()

@@ -1,5 +1,6 @@
 using FluentValidation;
 using Kokenz.Web.Platform.Core.Identity;
+using Kokenz.Web.Modules.Billing.App.Problems;
 using Kokenz.Web.Modules.Billing.Data;
 using Kokenz.Web.Modules.Billing.Domain.Model;
 using Kokenz.Web.Platform.Core.Endpoints;
@@ -11,14 +12,6 @@ namespace Kokenz.Web.Modules.Billing.App.Plans;
 
 internal class RenamePlan : Kokenz.Web.Shared.Billing.Plans.RenamePlan
 {
-    internal enum Outcome
-    {
-        Updated,
-        NotFound
-    }
-
-    internal sealed record Result(Outcome Outcome, Response? Response = null);
-
     public sealed class Endpoint : IEndpointRegistrar
     {
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -29,16 +22,11 @@ internal class RenamePlan : Kokenz.Web.Shared.Billing.Plans.RenamePlan
                     Request request,
                     CancellationToken cancellationToken) =>
                 {
-                    var result = await handler.Execute<Request, Result>(
+                    var response = await handler.Execute<Request, Response>(
                         new Request(planId, request.DisplayName),
                         cancellationToken);
 
-                    return result.Outcome switch
-                    {
-                        Outcome.Updated => Results.Ok(result.Response),
-                        Outcome.NotFound => Results.NotFound(),
-                        _ => Results.BadRequest()
-                    };
+                    return Results.Ok(response);
                 })
                 .WithModuleName<RenamePlan>()
                 .WithTags("Billing")
@@ -47,9 +35,9 @@ internal class RenamePlan : Kokenz.Web.Shared.Billing.Plans.RenamePlan
     }
 
     internal sealed class Handler(IModuleDb db, IHandlerContextAccessor accessor)
-        : HandlerBase(accessor), IHandler<Request, Result>
+        : HandlerBase(accessor), IHandler<Request, Response>
     {
-        public async Task<Result> Execute(Request request, CancellationToken cancellationToken)
+        public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var plan = await db.Plans
                 .IgnoreQueryFilters()
@@ -57,13 +45,13 @@ internal class RenamePlan : Kokenz.Web.Shared.Billing.Plans.RenamePlan
 
             if (plan is null || plan.DeletedOn is not null)
             {
-                return new Result(Outcome.NotFound);
+                throw new PlanNotFoundException(request.PlanId);
             }
 
             plan.Rename(request.DisplayName);
             await db.SaveChangesAsync(cancellationToken);
 
-            return new Result(Outcome.Updated, new Response(plan.Id));
+            return new Response(plan.Id);
         }
     }
 

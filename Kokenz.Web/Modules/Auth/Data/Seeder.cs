@@ -13,6 +13,7 @@ public sealed class Seeder : KokenzDbSeeder<Seeder, IModuleDb>
     public const string SeedDisplayName = "Kokenz Dev";
     public const string SeedProfileName = "Parent";
     public const string SeedPin = "1234";
+    private const string SeedHouseholdName = "Kokenz Dev Household";
 
     protected override Task ApplyViews(IModuleDb db, IServiceProvider serviceProvider, CancellationToken cancellationToken)
         => Task.CompletedTask;
@@ -20,7 +21,7 @@ public sealed class Seeder : KokenzDbSeeder<Seeder, IModuleDb>
     protected override async Task SeedData(IModuleDb db, IServiceProvider serviceProvider, CancellationToken cancellationToken)
     {
         var userManager = serviceProvider.GetRequiredService<UserManager<AppUser>>();
-        var pinHasher = serviceProvider.GetRequiredService<IPasswordHasher<UserProfile>>();
+        var pinHasher = serviceProvider.GetRequiredService<IPasswordHasher<Profile>>();
 
         var user = await userManager.FindByEmailAsync(SeedEmail);
         if (user is null)
@@ -74,16 +75,38 @@ public sealed class Seeder : KokenzDbSeeder<Seeder, IModuleDb>
             accessChanged = true;
         }
 
+        var household = await db.Households
+            .IgnoreQueryFilters()
+            .FirstOrDefaultAsync(candidate => candidate.OwnerUserId == user.Id && candidate.DeletedOn == null, cancellationToken);
+
+        var householdChanged = false;
+        if (household is null)
+        {
+            household = Household.Create(user.Id, SeedHouseholdName);
+            db.Households.Add(household);
+            householdChanged = true;
+        }
+
+        var member = await db.HouseholdMembers
+            .FirstOrDefaultAsync(candidate => candidate.HouseholdId == household.Id && candidate.UserId == user.Id, cancellationToken);
+
+        var memberChanged = false;
+        if (member is null)
+        {
+            db.HouseholdMembers.Add(HouseholdMember.Create(household.Id, user.Id, HouseholdMemberRole.Owner));
+            memberChanged = true;
+        }
+
         var profile = await db.Profiles
             .FirstOrDefaultAsync(candidate =>
-                candidate.UserId == user.Id &&
+                candidate.HouseholdId == household.Id &&
                 candidate.Type == ProfileType.Parent &&
                 candidate.DeletedOn == null,
                 cancellationToken);
 
         if (profile is null)
         {
-            profile = UserProfile.CreateParent(user.Id, SeedProfileName);
+            profile = Profile.CreateParent(household.Id, SeedProfileName);
             var hash = pinHasher.HashPassword(profile, SeedPin);
             profile.SetPinHash(hash, now);
             db.Profiles.Add(profile);
@@ -99,7 +122,7 @@ public sealed class Seeder : KokenzDbSeeder<Seeder, IModuleDb>
             profileChanged = true;
         }
 
-        if (accessChanged || profileChanged)
+        if (accessChanged || householdChanged || memberChanged || profileChanged)
         {
             await db.SaveChangesAsync(cancellationToken);
         }

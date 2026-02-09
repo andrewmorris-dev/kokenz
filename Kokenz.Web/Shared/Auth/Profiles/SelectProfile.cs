@@ -4,5 +4,9 @@ public class SelectProfile
 {
     public record Request(Guid ProfileId, string? Pin);
 
-    public record Response(Guid ProfileId, string ProfileType);
+    public record Response(
+        Guid ProfileId,
+        string ProfileType,
+        string DeviceSessionToken,
+        DateTimeOffset? ParentVerifiedUntilUtc);
 }

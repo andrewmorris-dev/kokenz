@@ -24,7 +24,7 @@ public sealed class CheckoutSuccessTests
 
     [Fact]
     [Trait(TraitName.Category, TraitCategory.E2E)]
-    [Trait(TraitName.TmsCase, "C32")]
+    [Trait(TraitName.TmsCase, "C35")]
     public async Task CheckoutSuccessActivatesAccessAndAllowsLogin()
     {
         var baseUrl = _fixture.BaseUri.ToString().TrimEnd('/');

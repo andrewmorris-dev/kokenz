@@ -26,6 +26,9 @@ public class TestFixture : IAsyncLifetime
     public HttpClient CreateClient() => _factory?.CreateClient()
         ?? throw new InvalidOperationException("Test fixture has not been initialized.");
 
+    public HttpClient CreateClient(WebApplicationFactoryClientOptions options) => _factory?.CreateClient(options)
+        ?? throw new InvalidOperationException("Test fixture has not been initialized.");
+
     public HttpClient CreateAdminClient()
     {
         var client = CreateClient();
@@ -101,7 +104,10 @@ public class TestFixture : IAsyncLifetime
             ["Auth:DataProtection:CertificatePassword"] = certificate.Password,
             ["DevTunnels:KokenzWebTunnelId"] = string.Empty,
             ["Authentication:Google:ClientId"] = string.Empty,
-            ["Authentication:Google:ClientSecret"] = string.Empty
+            ["Authentication:Google:ClientSecret"] = string.Empty,
+
+            // Prevent background retention from racing integration tests that acquire the advisory lock.
+            ["Outbox:Retention:Enabled"] = "false"
         };
 
         _factory = new KokenzWebApplicationFactory(webAppOverrides);

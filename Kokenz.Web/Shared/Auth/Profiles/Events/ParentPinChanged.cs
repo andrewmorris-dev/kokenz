@@ -5,5 +5,5 @@ namespace Kokenz.Web.Shared.Auth.Profiles.Events;
 [OutboxEvent("auth.profiles.parent-pin-changed")]
 public sealed record ParentPinChanged(
     Guid ProfileId,
-    Guid UserId,
+    Guid HouseholdId,
     DateTimeOffset OccurredOn) : IOutboxEvent;

@@ -1,0 +1,280 @@
+@using Kokenz.Shared.Profiles
+@inject IProfileSessionService ProfileSessionService
+@inject INotificationService Notifications
+
+@if (IsOpen)
+{
+    <div class="kokenz-overlay-backdrop" @onclick="HandleBackdropClick">
+        <div class="kokenz-overlay-dialog bg-white border-radius-6px box-shadow-quadruple-large p-40px" @onclick:stopPropagation>
+            <div class="d-flex align-items-center justify-content-between mb-15px">
+                <h4 class="text-dark-gray fw-700 mb-0">@(_showResetFlow ? "Reset PIN" : "Enter PIN")</h4>
+                <button type="button"
+                        class="kokenz-overlay-close"
+                        @onclick="CloseAsync"
+                        aria-label="Close">
+                    <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                </button>
+            </div>
+
+            @if (_showResetFlow)
+            {
+                @if (!string.IsNullOrWhiteSpace(_resetErrorMessage))
+                {
+                    <div class="alert alert-danger">@_resetErrorMessage</div>
+                }
+                @if (!string.IsNullOrWhiteSpace(_resetStatusMessage))
+                {
+                    <div class="alert alert-info">@_resetStatusMessage</div>
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(ErrorMessage))
+            {
+                <div class="alert alert-danger">@ErrorMessage</div>
+            }
+
+            @if (_showResetFlow)
+            {
+                <p class="text-medium-gray mb-20px">
+                    Enter your account email to receive a reset code. Then choose a new PIN.
+                </p>
+
+                <div class="mb-15px text-start">
+                    <label class="form-label">Email</label>
+                    <input class="form-control"
+                           type="email"
+                           autocomplete="email"
+                           placeholder="you@example.com"
+                           @bind="_resetEmail"
+                           disabled="@_isBusy" />
+                </div>
+
+                @if (_resetRequested)
+                {
+                    <div class="mb-15px text-start">
+                        <label class="form-label">Reset code</label>
+                        <input class="form-control"
+                               type="text"
+                               inputmode="numeric"
+                               autocomplete="one-time-code"
+                               placeholder="Enter the code from your email"
+                               @bind="_resetToken"
+                               disabled="@_isBusy" />
+                    </div>
+
+                    <div class="mb-25px text-start">
+                        <label class="form-label">New PIN</label>
+                        <input class="form-control"
+                               type="password"
+                               inputmode="numeric"
+                               autocomplete="new-password"
+                               placeholder="4 or 6 digits"
+                               @bind="_resetNewPin"
+                               disabled="@_isBusy"
+                               maxlength="6" />
+                    </div>
+                }
+
+                <div class="d-flex align-items-center gap-3 flex-wrap">
+                    @if (_resetRequested)
+                    {
+                        <button type="button"
+                                class="btn btn-large btn-rounded btn-base-color btn-box-shadow"
+                                @onclick="ConfirmResetAsync"
+                                disabled="@_isBusy">
+                            Reset PIN
+                        </button>
+                        <button type="button"
+                                class="btn btn-link text-medium-gray"
+                                @onclick="RequestResetAsync"
+                                disabled="@_isBusy">
+                            Resend code
+                        </button>
+                    }
+                    else
+                    {
+                        <button type="button"
+                                class="btn btn-large btn-rounded btn-base-color btn-box-shadow"
+                                @onclick="RequestResetAsync"
+                                disabled="@_isBusy">
+                            Send reset code
+                        </button>
+                    }
+
+                    <button type="button" class="btn btn-link text-medium-gray" @onclick="BackToPin" disabled="@_isBusy">
+                        Back
+                    </button>
+                </div>
+            }
+            else
+            {
+                <p class="text-medium-gray mb-20px">
+                    Enter the parent PIN for <span class="text-dark-gray fw-600">@ProfileName</span>.
+                </p>
+
+                <form method="post" action="@ActionUrl">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="selectionPath" value="@SelectionPath" />
+                    <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+                    <input type="hidden" name="profileId" value="@ProfileId" />
+
+                    <div class="mb-25px text-start">
+                        <label class="form-label">PIN</label>
+                        <input class="form-control"
+                               name="pin"
+                               type="password"
+                               inputmode="numeric"
+                               autocomplete="one-time-code"
+                               placeholder="4 or 6 digits"
+                               autofocus
+                               value="@Pin"
+                               @oninput="HandlePinInput"
+                               maxlength="6" />
+                    </div>
+
+                    <div class="d-flex align-items-center gap-3 flex-wrap">
+                        <button type="submit" class="btn btn-large btn-rounded btn-base-color btn-box-shadow">
+                            Continue
+                        </button>
+                        <button type="button" class="btn btn-link text-medium-gray" @onclick="CloseAsync">
+                            Cancel
+                        </button>
+                        <button type="button" class="btn btn-link text-medium-gray" @onclick="OpenResetFlow">
+                            Forgot PIN?
+                        </button>
+                    </div>
+                </form>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public string? ErrorMessage { get; set; }
+    [Parameter] public string ProfileName { get; set; } = string.Empty;
+    [Parameter] public Guid ProfileId { get; set; }
+    [Parameter] public string? ReturnUrl { get; set; }
+    [Parameter] public string SelectionPath { get; set; } = "/profiles";
+    [Parameter] public string ActionUrl { get; set; } = "/api/gateway/profiles/select";
+
+    [Parameter] public string Pin { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> PinChanged { get; set; }
+
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private Task HandleBackdropClick()
+        => CloseAsync();
+
+    private Task HandlePinInput(ChangeEventArgs args)
+        => PinChanged.InvokeAsync(args.Value?.ToString() ?? string.Empty);
+
+    private bool _showResetFlow;
+    private bool _resetRequested;
+    private bool _isBusy;
+    private string _resetEmail = string.Empty;
+    private string _resetToken = string.Empty;
+    private string _resetNewPin = string.Empty;
+    private string? _resetErrorMessage;
+    private string? _resetStatusMessage;
+
+    private void OpenResetFlow()
+    {
+        _resetErrorMessage = null;
+        _resetStatusMessage = null;
+        _resetToken = string.Empty;
+        _resetNewPin = string.Empty;
+        _resetRequested = false;
+        _showResetFlow = true;
+    }
+
+    private void BackToPin()
+    {
+        _resetErrorMessage = null;
+        _resetStatusMessage = null;
+        _resetToken = string.Empty;
+        _resetNewPin = string.Empty;
+        _resetRequested = false;
+        _showResetFlow = false;
+    }
+
+    private async Task RequestResetAsync()
+    {
+        _resetErrorMessage = null;
+        _resetStatusMessage = null;
+
+        if (string.IsNullOrWhiteSpace(_resetEmail))
+        {
+            _resetErrorMessage = "Email is required.";
+            return;
+        }
+
+        _isBusy = true;
+        try
+        {
+            var result = await ProfileSessionService.RequestParentPinResetAsync(_resetEmail);
+            if (!result.TryGetValueOrNotify(Notifications, "Unable to request PIN reset.", out _, out var error))
+            {
+                _resetErrorMessage = error;
+                return;
+            }
+
+            _resetRequested = true;
+            _resetStatusMessage = "Reset code sent. Check your email.";
+            Notifications.ShowSuccess("Reset code sent.");
+        }
+        finally
+        {
+            _isBusy = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task ConfirmResetAsync()
+    {
+        _resetErrorMessage = null;
+        _resetStatusMessage = null;
+
+        if (string.IsNullOrWhiteSpace(_resetEmail))
+        {
+            _resetErrorMessage = "Email is required.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_resetToken))
+        {
+            _resetErrorMessage = "Reset code is required.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_resetNewPin))
+        {
+            _resetErrorMessage = "New PIN is required.";
+            return;
+        }
+
+        _isBusy = true;
+        try
+        {
+            var result = await ProfileSessionService.ConfirmParentPinResetAsync(_resetEmail, _resetToken, _resetNewPin);
+            if (!result.TryGetValueOrNotify(Notifications, "Unable to reset PIN.", out _, out var error))
+            {
+                _resetErrorMessage = error;
+                return;
+            }
+
+            Notifications.ShowSuccess("PIN updated. Select the profile again to continue.");
+            await CloseAsync();
+        }
+        finally
+        {
+            _isBusy = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task CloseAsync()
+    {
+        BackToPin();
+        await OnClose.InvokeAsync();
+    }
+}

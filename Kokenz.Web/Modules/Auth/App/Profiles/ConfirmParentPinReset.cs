@@ -1,9 +1,11 @@
 using Kokenz.Web.Modules.Auth.Data;
+using Kokenz.Web.Modules.Auth.App.Problems;
 using Kokenz.Web.Modules.Auth.Domain.Model;
 using Kokenz.Web.Modules.Auth.Services;
 using Kokenz.Web.Platform.Core.Endpoints;
 using Kokenz.Web.Platform.Core.Handler;
 using FluentValidation;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,14 +13,6 @@ namespace Kokenz.Web.Modules.Auth.App.Profiles;
 
 internal class ConfirmParentPinReset : Kokenz.Web.Shared.Auth.Profiles.ConfirmParentPinReset
 {
-    internal enum Outcome
-    {
-        Success,
-        InvalidToken
-    }
-
-    internal sealed record Result(Outcome Outcome, Response? Response = null);
-
     public sealed class Endpoint : IEndpointRegistrar
     {
         public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -26,22 +20,8 @@ internal class ConfirmParentPinReset : Kokenz.Web.Shared.Auth.Profiles.ConfirmPa
             endpoints.MapPost("/api/auth/profiles/parent/pin/confirm",
                     async (HandlerInvoker handler, Request request, CancellationToken cancellationToken) =>
                     {
-                        Result result;
-                        try
-                        {
-                            result = await handler.Execute<Request, Result>(request, cancellationToken);
-                        }
-                        catch (ArgumentException ex)
-                        {
-                            return Results.BadRequest(new { error = ex.Message });
-                        }
-
-                        if (result.Outcome == Outcome.InvalidToken)
-                        {
-                            return Results.BadRequest(new { error = "Invalid reset token." });
-                        }
-
-                        return Results.Ok(result.Response);
+                        var response = await handler.Execute<Request, Response>(request, cancellationToken);
+                        return Results.Ok(response);
                     })
                 .WithModuleName<ConfirmParentPinReset>()
                 .WithTags("Auth")
@@ -54,14 +34,14 @@ internal class ConfirmParentPinReset : Kokenz.Web.Shared.Auth.Profiles.ConfirmPa
         IModuleDb db,
         ParentPinService pinService,
         IHandlerContextAccessor contextAccessor)
-        : IHandler<Request, Result>
+        : IHandler<Request, Response>
     {
-        public async Task<Result> Execute(Request request, CancellationToken cancellationToken)
+        public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
         {
             var user = await userManager.FindByEmailAsync(request.Email);
             if (user is null)
             {
-                return new Result(Outcome.InvalidToken);
+                throw new InvalidResetTokenException();
             }
 
             var isValid = await userManager.VerifyUserTokenAsync(
@@ -72,17 +52,20 @@ internal class ConfirmParentPinReset : Kokenz.Web.Shared.Auth.Profiles.ConfirmPa
 
             if (!isValid)
             {
-                return new Result(Outcome.InvalidToken);
+                throw new InvalidResetTokenException();
             }
 
             var parentProfile = await db.Profiles
-                .SingleOrDefaultAsync(
-                    profile => profile.UserId == user.Id && profile.Type == ProfileType.Parent,
-                    cancellationToken);
+                .Join(
+                    db.Households.Where(household => household.OwnerUserId == user.Id && household.DeletedOn == null),
+                    profile => profile.HouseholdId,
+                    household => household.Id,
+                    (profile, _) => profile)
+                .FirstOrDefaultAsync(profile => profile.Type == ProfileType.Parent, cancellationToken);
 
             if (parentProfile is null)
             {
-                return new Result(Outcome.InvalidToken);
+                throw new InvalidResetTokenException();
             }
 
             await pinService.SetPinAsync(parentProfile, request.NewPin, cancellationToken);
@@ -91,7 +74,7 @@ internal class ConfirmParentPinReset : Kokenz.Web.Shared.Auth.Profiles.ConfirmPa
             parentProfile.CompleteParentPinReset(email, requestId);
             await db.SaveChangesAsync(cancellationToken);
 
-            return new Result(Outcome.Success, new Response(parentProfile.Id));
+            return new Response(parentProfile.Id);
         }
 
         private static Guid ResolveRequestId(string? requestId)

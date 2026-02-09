@@ -1,30 +1,59 @@
+using System.Security.Claims;
 using Kokenz.Web.Modules.Auth.Domain.Model;
+using Kokenz.Web.Platform.Core.Identity;
 using Microsoft.AspNetCore.Authorization;
 
 namespace Kokenz.Web.Modules.Auth.Policies;
 
-public sealed class ProfileAuthorizationHandler : AuthorizationHandler<ProfileRequirement>
+public sealed class ProfileAuthorizationHandler(
+    IDeviceSessionTokenResolver tokenResolver,
+    IActiveProfileContextResolver activeProfileResolver) : AuthorizationHandler<ProfileRequirement>
 {
-    protected override Task HandleRequirementAsync(AuthorizationHandlerContext context, ProfileRequirement requirement)
+    protected override async Task HandleRequirementAsync(AuthorizationHandlerContext context, ProfileRequirement requirement)
     {
-        var profileId = context.User.FindFirst(AuthClaimTypes.ProfileId)?.Value;
-        var profileType = context.User.FindFirst(AuthClaimTypes.ProfileType)?.Value;
-
-        if (string.IsNullOrWhiteSpace(profileId) || string.IsNullOrWhiteSpace(profileType))
+        var userId = TryGetUserId(context.User);
+        if (!userId.HasValue)
         {
-            return Task.CompletedTask;
+            return;
         }
 
-        if (requirement.RequiredType is ProfileType required)
+        var token = tokenResolver.ResolveToken();
+        if (string.IsNullOrWhiteSpace(token))
         {
-            var requiredValue = required.ToString().ToLowerInvariant();
-            if (!string.Equals(profileType, requiredValue, StringComparison.OrdinalIgnoreCase))
+            return;
+        }
+
+        var resolved = await activeProfileResolver.ResolveAsync(userId.Value, token, CancellationToken.None);
+        if (resolved is null)
+        {
+            return;
+        }
+
+        if (requirement.RequiredType is ProfileType requiredType)
+        {
+            if (requiredType == ProfileType.Parent)
             {
-                return Task.CompletedTask;
+                if (!resolved.IsParent)
+                {
+                    return;
+                }
+
+                if (resolved.ParentVerifiedUntilUtc is not { } verifiedUntilUtc ||
+                    verifiedUntilUtc <= DateTimeOffset.UtcNow)
+                {
+                    return;
+                }
             }
         }
 
         context.Succeed(requirement);
-        return Task.CompletedTask;
+    }
+
+    private static Guid? TryGetUserId(ClaimsPrincipal user)
+    {
+        var value = user.FindFirst("sub")?.Value
+                    ?? user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+        return Guid.TryParse(value, out var parsed) ? parsed : null;
     }
 }

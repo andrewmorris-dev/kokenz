@@ -2,6 +2,9 @@
 Tags: web, account, manage, e2e
 Meta: owner = web, area = auth, feature = account-management
 
+Notes:
+- After authentication, you may be redirected to `/profiles` to select a profile and establish a device session before continuing.
+
 ## S1 Access Control
 * C21 Account management requires authentication
 Tags: e2e, playwright, security, p0
@@ -9,7 +12,16 @@ Meta: automation = Kokenz.Test.E2E.Web.Account.AccountManagementTests.ManageRequ
     * Navigate to /Account/Manage/Email without authentication
     * Redirect to /Account/Login with ReturnUrl
 
-## S2 Profile
+## S2 Navigation
+* C30 Account management sidebar navigates to email page
+Tags: e2e, playwright, p1
+Meta: automation = Kokenz.Test.E2E.Web.Account.AccountManagementTests.ManageSidebarNavigatesToEmailPage
+    * Register and sign in
+    * If prompted, select a profile on /profiles
+    * Click Email in the manage sidebar
+    * Land on /Account/Manage/Email
+
+## S3 Profile
 * C22 Update profile phone number
 Tags: e2e, playwright, p0
 Meta: automation = Kokenz.Test.E2E.Web.Account.AccountManagementTests.ProfileUpdatePersistsPhoneNumber
@@ -18,7 +30,7 @@ Meta: automation = Kokenz.Test.E2E.Web.Account.AccountManagementTests.ProfileUpd
     * See success status
     * Refresh and confirm value persists
 
-## S3 Password
+## S4 Password
 * C23 Change password with current password
 Tags: e2e, playwright, p0
 Meta: automation = Kokenz.Test.E2E.Web.Account.AccountManagementTests.ChangePasswordWithCurrentPassword
@@ -28,7 +40,7 @@ Meta: automation = Kokenz.Test.E2E.Web.Account.AccountManagementTests.ChangePass
     * See success status
     * Sign out and sign in with new password
 
-## S4 Email
+## S5 Email
 * C24 Change email with confirmation link
 Tags: e2e, playwright, p0
 Meta: automation = Kokenz.Test.E2E.Web.Account.AccountManagementTests.ChangeEmailWithConfirmation
@@ -38,7 +50,7 @@ Meta: automation = Kokenz.Test.E2E.Web.Account.AccountManagementTests.ChangeEmai
     * Confirm email change link
     * Sign in with new email
 
-## S5 Personal Data
+## S6 Personal Data
 * C25 Delete account with password confirmation
 Tags: e2e, playwright, p0
 Meta: automation = Kokenz.Test.E2E.Web.Account.AccountManagementTests.DeleteAccountRemovesCredentials
@@ -54,7 +66,7 @@ Meta: automation = Kokenz.Test.E2E.Web.Account.AccountManagementTests.DownloadPe
     * Download JSON export
     * Verify email appears in export
 
-## S6 External Logins
+## S7 External Logins
 * C27 Link an external login to an existing account
 Tags: e2e, playwright, p1
 Meta: automation = Kokenz.Test.E2E.Web.Account.AccountManagementTests.LinkExternalLoginAddsProvider

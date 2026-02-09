@@ -6,7 +6,7 @@ using Kokenz.Shared.Offline;
 using Kokenz.Shared.Profiles;
 using Microsoft.JSInterop;
 
-namespace Kokenz.Web.Client.Offline;
+namespace Kokenz.Web.Client.Stores;
 
 public sealed class IndexedDbOfflineStore : IProfileStore, IOfflineCommandStore, IAsyncDisposable
 {

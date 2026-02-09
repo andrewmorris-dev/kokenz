@@ -1,4 +1,9 @@
 <Project>
+  <PropertyGroup>
+    <!-- Prevent accidental compilation of custom build output folders created by ad-hoc build scripts/commands. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);**\obj_build\**;**\bin_build\**</DefaultItemExcludes>
+  </PropertyGroup>
+
   <ItemGroup>
     <SonarQubeSetting Include="sonar.exclusions">
       <Value>**/wwwroot/crafto/**</Value>

@@ -6,20 +6,29 @@
                          VerticalPosition="@NotificationVerticalPosition.Top">
     </TelerikNotification>
 
-    @if (!IsAppAuthShell)
-    {
-        <Header />
-    }
+    <ProfileIdleLockBoundary>
+        @if (!IsAppAuthShell)
+        {
+            <AuthorizeView>
+                <Authorized>
+                    <ActiveProfileSync />
+                </Authorized>
+            </AuthorizeView>
+            <Header />
+        }
 
-    <main>
-        @Body
-    </main>
+        <main>
+            @Body
+        </main>
 
-    @if (!IsAppAuthShell)
-    {
-        <Footer />
-        <ScrollReveal />
-    }
+        @if (!IsAppAuthShell)
+        {
+            <Footer />
+            <ScrollReveal />
+        }
+
+        <CreateProfileDialogHost />
+    </ProfileIdleLockBoundary>
 </TelerikRootComponent>
 
 @code {
