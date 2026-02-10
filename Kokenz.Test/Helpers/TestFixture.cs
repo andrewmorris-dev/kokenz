@@ -278,6 +278,7 @@ public class TestFixture : IAsyncLifetime
         }
 
         return connectionString
+            .Replace("0.0.0.0", dockerHost, StringComparison.OrdinalIgnoreCase)
             .Replace("127.0.0.1", dockerHost, StringComparison.OrdinalIgnoreCase)
             .Replace("localhost", dockerHost, StringComparison.OrdinalIgnoreCase);
     }
