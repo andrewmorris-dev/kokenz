@@ -280,7 +280,58 @@ public class TestFixture : IAsyncLifetime
             dockerHost = "host.docker.internal";
         }
 
-        return dockerHost.Trim();
+        dockerHost = dockerHost.Trim();
+
+        // Prefer an IPv4 literal when possible.
+        //
+        // On Docker Desktop (Windows/WSL), "host.docker.internal" may resolve to both
+        // IPv4 and IPv6 addresses, but our CI job containers run on an IPv4-only
+        // Docker network. If the resolver returns the IPv6 address first, Npgsql will
+        // try it and fail with "Network is unreachable". Selecting the IPv4 address
+        // avoids that class of failure without requiring global runner networking
+        // changes.
+        if (TryResolveIpv4(dockerHost, out var ipv4))
+        {
+            return ipv4;
+        }
+
+        return dockerHost;
+    }
+
+    private static bool TryResolveIpv4(string hostOrAddress, out string ipv4)
+    {
+        ipv4 = string.Empty;
+
+        var value = hostOrAddress.Trim();
+        if (value.Length >= 2 && value[0] == '[' && value[^1] == ']')
+        {
+            value = value[1..^1];
+        }
+
+        if (IPAddress.TryParse(value, out var parsed) && parsed.AddressFamily == AddressFamily.InterNetwork)
+        {
+            ipv4 = parsed.ToString();
+            return true;
+        }
+
+        try
+        {
+            var addresses = Dns.GetHostAddresses(value);
+            foreach (var address in addresses)
+            {
+                if (address.AddressFamily == AddressFamily.InterNetwork)
+                {
+                    ipv4 = address.ToString();
+                    return true;
+                }
+            }
+        }
+        catch
+        {
+            // Ignore resolution failures and keep the original host.
+        }
+
+        return false;
     }
 
     private static bool TryRewritePostgresConnectionStringForContainer(
