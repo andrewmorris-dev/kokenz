@@ -1,5 +1,4 @@
 using Aspire.Hosting;
-using Aspire.Hosting.ApplicationModel;
 using Kokenz.Web.Platform.Core.Data.Seeder;
 using Kokenz.Migrations;
 using Microsoft.AspNetCore.Hosting;
@@ -278,9 +277,10 @@ public class TestFixture : IAsyncLifetime
         var dockerHost = Environment.GetEnvironmentVariable("KOKENZ_TEST_DOCKER_HOST");
         if (string.IsNullOrWhiteSpace(dockerHost))
         {
-            // Prefer Aspire's container tunnel hostname (when enabled) to provide a
-            // stable container-to-host route in CI runners.
-            dockerHost = KnownHostNames.DefaultContainerTunnelHostName;
+            // CI runs tests inside a job container but starts Aspire resources on the host's
+            // Docker daemon. Gitea runner config adds `host.docker.internal:host-gateway`,
+            // which provides a stable container-to-host route.
+            dockerHost = "host.docker.internal";
         }
 
         dockerHost = dockerHost.Trim();
