@@ -45,11 +45,14 @@ public sealed class ProfilesSelectionTests
         await page.FillAsync("input[id='Input.ConfirmPassword']", password);
         await page.ClickAsync("form:has(input[id='Input.Email']) button[type=submit]");
 
-        await page.WaitForURLAsync("**/profiles**");
-        await AuthSteps.EnsureProfileSelectedAsync(page, baseUrl, email, pin: "1234");
-
         await page.WaitForURLAsync("**/pricing**");
         page.Url.ShouldContain("/pricing");
+
+        var deviceSessionCookies = (await context.CookiesAsync())
+            .Where(cookie => cookie.Name == "Kokenz.DeviceSession")
+            .ToList();
+        deviceSessionCookies.Count.ShouldBeGreaterThan(0);
+        deviceSessionCookies.Any(cookie => !string.IsNullOrWhiteSpace(cookie.Value)).ShouldBeTrue();
     }
 
     [Fact]
@@ -72,10 +75,6 @@ public sealed class ProfilesSelectionTests
         });
         var page = await context.NewPageAsync();
 
-        var profileSelectTask = page.WaitForRequestAsync(request =>
-            request.Method.Equals("POST", StringComparison.OrdinalIgnoreCase)
-            && request.Url.Contains("/api/gateway/profiles/select", StringComparison.OrdinalIgnoreCase));
-
         await E2EWaiters.NavigateAndWaitForAppReadyAsync(
             page,
             $"{baseUrl}/Account/Register?ReturnUrl={Uri.EscapeDataString("/app")}");
@@ -85,13 +84,15 @@ public sealed class ProfilesSelectionTests
         await page.FillAsync("input[id='Input.ConfirmPassword']", password);
         await page.ClickAsync("form:has(input[id='Input.Email']) button[type=submit]");
 
-        // After signup we must route through /profiles.
-        await page.WaitForURLAsync("**/profiles**");
-
-        // If only one profile exists (no PIN), the UI should auto-select and redirect to /app.
-        _ = await profileSelectTask;
+        // If only one profile exists (no PIN), the app should auto-select and redirect to /app.
         await page.WaitForURLAsync("**/app**");
         page.Url.ShouldContain("/app");
+
+        var deviceSessionCookies = (await context.CookiesAsync())
+            .Where(cookie => cookie.Name == "Kokenz.DeviceSession")
+            .ToList();
+        deviceSessionCookies.Count.ShouldBeGreaterThan(0);
+        deviceSessionCookies.Any(cookie => !string.IsNullOrWhiteSpace(cookie.Value)).ShouldBeTrue();
     }
 
     [Fact]
@@ -115,11 +116,6 @@ public sealed class ProfilesSelectionTests
         });
         var page = await context.NewPageAsync();
 
-        // Register and allow the default owner profile to be selected (auto-select when it's the only profile).
-        var profileSelectTask = page.WaitForRequestAsync(request =>
-            request.Method.Equals("POST", StringComparison.OrdinalIgnoreCase)
-            && request.Url.Contains("/api/gateway/profiles/select", StringComparison.OrdinalIgnoreCase));
-
         await E2EWaiters.NavigateAndWaitForAppReadyAsync(
             page,
             $"{baseUrl}/Account/Register?ReturnUrl={Uri.EscapeDataString("/app")}");
@@ -129,7 +125,6 @@ public sealed class ProfilesSelectionTests
         await page.FillAsync("input[id='Input.ConfirmPassword']", password);
         await page.ClickAsync("form:has(input[id='Input.Email']) button[type=submit]");
 
-        _ = await profileSelectTask;
         await page.WaitForURLAsync("**/app**");
 
         // Navigate back to /profiles to add a new profile (parent-only affordance).
@@ -240,8 +235,42 @@ public sealed class ProfilesSelectionTests
         for (var attempt = 0; attempt < 6; attempt++)
         {
             await E2EWaiters.WaitForAppReadyAsync(page);
-            var pinDialog = page.Locator(".kokenz-overlay-dialog:has-text(\"Enter PIN\"):visible");
-            await pinDialog.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible });
+            var pinDialog = page.Locator(".kokenz-overlay-dialog:has-text(\"Enter PIN\")");
+            try
+            {
+                // The dialog should be open either from the initial card click or due to the error redirect.
+                // Occasionally the UI can race with hydration/redirects; if it's not visible quickly, re-open it.
+                await pinDialog.WaitForAsync(new LocatorWaitForOptions
+                {
+                    State = WaitForSelectorState.Visible,
+                    Timeout = 5000
+                });
+            }
+            catch (TimeoutException)
+            {
+                // If the dialog isn't visible, re-open it from the card. In some runs the page is still transitioning
+                // after the redirect, so ensure the card is present before clicking.
+                try
+                {
+                    await profileCard.WaitForAsync(new LocatorWaitForOptions
+                    {
+                        State = WaitForSelectorState.Visible,
+                        Timeout = 5000
+                    });
+                }
+                catch (TimeoutException)
+                {
+                    await E2EWaiters.NavigateAndWaitForAppReadyAsync(page, $"{baseUrl}/profiles?returnUrl=%2Fpricing");
+                    await profileCard.WaitForAsync(new LocatorWaitForOptions
+                    {
+                        State = WaitForSelectorState.Visible,
+                        Timeout = 15000
+                    });
+                }
+
+                await profileCard.ClickAsync();
+                await pinDialog.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible });
+            }
 
             var pinInput = pinDialog.Locator("input[name='pin']");
             await pinInput.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible });

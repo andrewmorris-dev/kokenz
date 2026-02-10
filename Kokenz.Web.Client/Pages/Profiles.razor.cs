@@ -150,6 +150,14 @@ public partial class Profiles : IDisposable
             var active = _activeProfileId.HasValue
                 ? _profiles.FirstOrDefault(profile => profile.Id == _activeProfileId.Value)
                 : null;
+
+            // Be defensive: the cached active profile id can be stale (e.g., after logout/sign-in) and not match
+            // any profile in the current list. Treat that as "no selection" so the auto-select path can run.
+            if (active is null)
+            {
+                _activeProfileId = null;
+            }
+
             ActiveProfile.Set(active);
 
             // If there is exactly one profile and none is selected yet, auto-select it (no PIN) and

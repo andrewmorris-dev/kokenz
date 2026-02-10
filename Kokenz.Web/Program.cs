@@ -56,6 +56,7 @@ app.UseAuthentication();
 app.UseMiddleware<Kokenz.Web.Middleware.AppAuthShellMiddleware>();
 app.UseIdentityServer();
 app.UseAuthorization();
+app.UseMiddleware<Kokenz.Web.Middleware.ProfileSelectionRedirectMiddleware>();
 app.UseAntiforgery();
 app.UseKokenz();
 

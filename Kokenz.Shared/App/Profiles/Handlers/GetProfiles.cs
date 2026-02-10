@@ -32,6 +32,23 @@ internal sealed class GetProfilesHandler : IClientHandler<GetProfilesQuery, Prof
         var localProfiles = await _store.GetProfilesAsync(cancellationToken);
         var activeProfileId = await _store.GetActiveProfileIdAsync(cancellationToken);
 
+        // The active profile selection is persisted in a local store (IndexedDB on web). That store is not user-scoped
+        // today, so it can contain stale selections after logout/sign-in or between test accounts. Always validate that
+        // the selection exists in the current profile list before trusting it.
+        if (activeProfileId.HasValue && localProfiles.All(profile => profile.Id != activeProfileId.Value))
+        {
+            activeProfileId = null;
+
+            try
+            {
+                await _store.SetActiveProfileAsync(null, DateTimeOffset.UtcNow, cancellationToken);
+            }
+            catch
+            {
+                // Ignore cleanup failures - the selection will be corrected on the next successful refresh.
+            }
+        }
+
         if (!request.ForceRefresh && localProfiles.Count > 0)
         {
             TryStartBackgroundRefresh();
@@ -44,7 +61,7 @@ internal sealed class GetProfilesHandler : IClientHandler<GetProfilesQuery, Prof
             var remote = await _api.GetProfilesAsync(cancellationToken);
             var merged = MergeProfiles(localProfiles, remote.Profiles);
 
-            var resolvedActive = remote.ActiveProfileId ?? activeProfileId;
+            var resolvedActive = ResolveActiveProfileId(merged, remote.ActiveProfileId, activeProfileId);
             await ApplySnapshotAsync(localProfiles, merged, activeProfileId, resolvedActive, cancellationToken);
 
             _ = _sync.TriggerSyncAsync(CancellationToken.None);
@@ -198,9 +215,29 @@ internal sealed class GetProfilesHandler : IClientHandler<GetProfilesQuery, Prof
             }
         }
 
-        return merged.Values
+            return merged.Values
             .OrderBy(profile => profile.Type)
             .ThenBy(profile => profile.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
+    }
+
+    private static Guid? ResolveActiveProfileId(
+        IReadOnlyList<ProfileSummary> mergedProfiles,
+        Guid? remoteActiveProfileId,
+        Guid? localActiveProfileId)
+    {
+        if (remoteActiveProfileId is { } remote
+            && mergedProfiles.Any(profile => profile.Id == remote))
+        {
+            return remote;
+        }
+
+        if (localActiveProfileId is { } local
+            && mergedProfiles.Any(profile => profile.Id == local))
+        {
+            return local;
+        }
+
+        return null;
     }
 }

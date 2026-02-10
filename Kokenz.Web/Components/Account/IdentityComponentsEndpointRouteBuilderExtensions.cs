@@ -8,13 +8,16 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Primitives;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Kokenz.Web.Components.Account;
 using Kokenz.Web.Components.Account.Pages;
 using Kokenz.Web.Components.Account.Pages.Manage;
 using Kokenz.Web.Modules.Gateway.Services;
 using Kokenz.Web.Modules.Auth.Data;
+using Kokenz.Web.Modules.Auth.Options;
 using Kokenz.Web.Platform.Core.Handler;
 using Kokenz.Web.Platform.Core.Endpoints;
+using Kokenz.Web.Platform.Core.Identity;
 using Kokenz.Web.Shared.Auth.Profiles;
 using Kokenz.Web.Shared.Auth.Signup;
 using Kokenz.Web.Shared.Billing.Checkout;
@@ -84,6 +87,7 @@ internal static class IdentityComponentsEndpointRouteBuilderExtensions
             [FromServices] UserManager<AppUser> userManager,
             [FromServices] HandlerInvoker handler,
             [FromServices] ILoggerFactory loggerFactory,
+            [FromServices] IOptions<AuthOptions> authOptions,
             [FromQuery(Name = "session_id")] string sessionId,
             [FromQuery] string? returnUrl) =>
         {
@@ -145,15 +149,20 @@ internal static class IdentityComponentsEndpointRouteBuilderExtensions
 
             await signInManager.SignInAsync(user, isPersistent: false);
 
+            // Handlers executed below rely on the authenticated principal in HttpContext for authorization + user context.
+            // SignInAsync sets the auth cookie for subsequent requests, so we need to update the current HttpContext.User too.
+            var principal = await signInManager.CreateUserPrincipalAsync(user);
+            context.User = principal;
+
+            var resolvedReturnUrl = ResolveReturnUrl(returnUrl);
+
             // Provision the new account owner's household + default owner profile (if missing).
             // This endpoint is the "paid plan" activation path, so we need the same provisioning done
             // during free-plan registration.
+            CreateParentProfile.Response? provision = null;
             try
             {
-                var principal = await signInManager.CreateUserPrincipalAsync(user);
-                context.User = principal;
-
-                _ = await handler.Execute<
+                provision = await handler.Execute<
                     CreateParentProfile.Request,
                     CreateParentProfile.Response>(
                     new CreateParentProfile.Request(ProfileProvisioningDefaults.DefaultOwnerProfileName),
@@ -168,9 +177,82 @@ internal static class IdentityComponentsEndpointRouteBuilderExtensions
                         user.Id);
             }
 
-            // Always route through /profiles so the user establishes/refreshes the device-session cookie
-            // (and can choose who is using the device) before entering /app.
-            var resolvedReturnUrl = ResolveReturnUrl(returnUrl);
+            // Best-effort: auto-select the (new) owner profile so the user doesn't have to click through /profiles.
+            // IMPORTANT: do not treat "a device-session cookie exists" as "a profile is selected" - that cookie can be stale
+            // (e.g., a previous user on this browser). Use the server-side active profile id instead.
+            Guid? activeProfileId = null;
+            Kokenz.Web.Shared.Auth.Profiles.GetProfiles.Response? existingProfiles = null;
+            try
+            {
+                existingProfiles = await handler.Execute<
+                    Kokenz.Web.Shared.Auth.Profiles.GetProfiles.Request,
+                    Kokenz.Web.Shared.Auth.Profiles.GetProfiles.Response>(
+                    new Kokenz.Web.Shared.Auth.Profiles.GetProfiles.Request(),
+                    context.RequestAborted);
+
+                activeProfileId = existingProfiles.ActiveProfileId;
+            }
+            catch (Exception exception)
+            {
+                loggerFactory.CreateLogger("AccountCheckoutComplete")
+                    .LogWarning(
+                        exception,
+                        "Failed to load current profile selection after checkout completion for user {UserId}.",
+                        user.Id);
+            }
+
+            if (!activeProfileId.HasValue)
+            {
+                try
+                {
+                    Guid? targetProfile = null;
+
+                    if (existingProfiles?.Profiles is { Count: 1 } list)
+                    {
+                        var only = list.First();
+                        var canAutoSelect =
+                            only.IsActive
+                            && !only.RequiresPin
+                            && !only.IsPinLocked;
+
+                        if (canAutoSelect)
+                        {
+                            targetProfile = only.Id;
+                        }
+                    }
+                    else if (existingProfiles is null && provision is not null)
+                    {
+                        targetProfile = provision.ProfileId;
+                    }
+
+                    if (targetProfile.HasValue)
+                    {
+                        var selection = await handler.Execute<
+                            SelectProfile.Request,
+                            SelectProfile.Response>(
+                            new SelectProfile.Request(targetProfile.Value, Pin: null),
+                            context.RequestAborted);
+
+                        if (!string.IsNullOrWhiteSpace(selection.DeviceSessionToken))
+                        {
+                            context.Response.Cookies.Append(
+                                DeviceSessionToken.Cookie.Name,
+                                selection.DeviceSessionToken,
+                                BuildDeviceSessionCookieOptions(context, authOptions.Value.DeviceSession.CookieDays));
+                        }
+                    }
+                }
+                catch (Exception exception)
+                {
+                    loggerFactory.CreateLogger("AccountCheckoutComplete")
+                        .LogWarning(
+                            exception,
+                            "Failed to auto-select owner profile after checkout completion for user {UserId}.",
+                            user.Id);
+                }
+            }
+
+            // Route through /profiles so the user can select a profile (or the middleware can auto-select) before entering /app.
             var redirect = UriHelper.BuildRelative(
                 context.Request.PathBase,
                 "/profiles",
@@ -336,6 +418,25 @@ internal static class IdentityComponentsEndpointRouteBuilderExtensions
                 IsEssential = true,
                 MaxAge = TimeSpan.FromSeconds(5)
             });
+    }
+
+    private static CookieOptions BuildDeviceSessionCookieOptions(HttpContext context, int cookieDays)
+    {
+        var options = new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = context.Request.IsHttps,
+            SameSite = SameSiteMode.Lax,
+            IsEssential = true,
+            Path = "/"
+        };
+
+        if (cookieDays > 0)
+        {
+            options.Expires = DateTimeOffset.UtcNow.AddDays(cookieDays);
+        }
+
+        return options;
     }
 
     private static string BuildActivationRedirectUrl(

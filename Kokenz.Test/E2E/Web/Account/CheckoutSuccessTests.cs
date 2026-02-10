@@ -42,15 +42,8 @@ public sealed class CheckoutSuccessTests
             IgnoreHTTPSErrors = true
         });
  
-         var page = await context.NewPageAsync();
+        var page = await context.NewPageAsync();
 
-        // Post-auth must route through /profiles before entering /app. Start listening early so we don't miss
-        // fast auto-selection redirects.
-        var profilesUrlTask = page.WaitForURLAsync("**/profiles**", new PageWaitForURLOptions
-        {
-            WaitUntil = WaitUntilState.DOMContentLoaded,
-            Timeout = 60000
-        });
         // Seed plan selection via query parameters so checkout is deterministic even if the pricing selector
         // is not hydrated yet (static SSR / prerender scenarios).
         await E2EWaiters.NavigateAndWaitForAppReadyAsync(page, $"{baseUrl}/Account/Register?plan=family&interval=monthly");
@@ -58,9 +51,6 @@ public sealed class CheckoutSuccessTests
         await page.FillAsync("input[id='Input.Password']", password);
         await page.FillAsync("input[id='Input.ConfirmPassword']", password);
         var checkoutRequestTask = page.WaitForRequestAsync("**/Account/CheckoutComplete**");
-        var profileSelectTask = page.WaitForRequestAsync(request =>
-            request.Method.Equals("POST", StringComparison.OrdinalIgnoreCase)
-            && request.Url.Contains("/api/gateway/profiles/select", StringComparison.OrdinalIgnoreCase));
         await page.ClickAsync("form:has(input[id='Input.Email']) button[type=submit]");
 
         try
@@ -112,12 +102,20 @@ public sealed class CheckoutSuccessTests
         FamilyMonthlyPriceId);
         await PostStripeWebhookAsync(apiClient, subscriptionPayload);
 
-        // After checkout completion the user should be routed through /profiles to establish a device session.
-        await profilesUrlTask;
+        // After checkout completion the user should land on /profiles with an active device session.
+        await page.WaitForURLAsync("**/profiles**", new PageWaitForURLOptions
+        {
+            Timeout = 60000
+        });
 
-        // The profiles page should then select (auto-select for single default profile) and redirect to /app.
-        _ = await profileSelectTask;
-        await page.WaitForURLAsync("**/app**");
+        var deviceSessionCookies = (await context.CookiesAsync())
+            .Where(cookie => cookie.Name == "Kokenz.DeviceSession")
+            .ToList();
+        deviceSessionCookies.Count.ShouldBeGreaterThan(0);
+        deviceSessionCookies.Any(cookie => !string.IsNullOrWhiteSpace(cookie.Value)).ShouldBeTrue();
+
+        var selectedChip = page.Locator("text=Selected").First;
+        await selectedChip.WaitForAsync(new LocatorWaitForOptions { Timeout = 30000 });
     }
 
     private static string BuildCheckoutSessionWebhookPayload(

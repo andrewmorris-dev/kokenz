@@ -80,6 +80,7 @@ public class TestFixture : IAsyncLifetime
 
         var postgresConnectionString = await _infraApp.GetConnectionStringAsync("kokenz-postgres", CancellationToken.None)
             ?? throw new InvalidOperationException("Connection string for 'kokenz-postgres' is not available.");
+        postgresConnectionString = RewriteForContainer(postgresConnectionString);
 
         await EnsurePostgresDatabaseAsync(postgresConnectionString, "kokenz", TimeSpan.FromSeconds(30), CancellationToken.None);
 
@@ -92,6 +93,7 @@ public class TestFixture : IAsyncLifetime
 
         var storageConnectionString = await _infraApp.GetConnectionStringAsync("kokenz-storage", CancellationToken.None)
             ?? throw new InvalidOperationException("Connection string for 'kokenz-storage' is not available.");
+        storageConnectionString = RewriteForContainer(storageConnectionString);
 
         var certificate = TestAuthCertificate.Create();
         var webAppOverrides = new Dictionary<string, string?>
@@ -243,6 +245,65 @@ public class TestFixture : IAsyncLifetime
     {
         var builder = new NpgsqlConnectionStringBuilder(connectionString);
         return $"{builder.Host}:{builder.Port}/{builder.Database} as {builder.Username}";
+    }
+
+    private static string RewriteForContainer(string connectionString)
+    {
+        if (!IsRunningInContainer())
+        {
+            return connectionString;
+        }
+
+        var dockerHost = Environment.GetEnvironmentVariable("KOKENZ_TEST_DOCKER_HOST");
+        if (string.IsNullOrWhiteSpace(dockerHost))
+        {
+            dockerHost = "host.docker.internal";
+        }
+
+        dockerHost = dockerHost.Trim();
+
+        // Prefer structured parsing for Postgres.
+        try
+        {
+            var postgres = new NpgsqlConnectionStringBuilder(connectionString);
+            if (IsLocalhost(postgres.Host))
+            {
+                postgres.Host = dockerHost;
+                return postgres.ToString();
+            }
+        }
+        catch
+        {
+            // Not a Postgres connection string; fall through to string replacement.
+        }
+
+        return connectionString
+            .Replace("127.0.0.1", dockerHost, StringComparison.OrdinalIgnoreCase)
+            .Replace("localhost", dockerHost, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsRunningInContainer()
+    {
+        var env = Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER");
+        if (string.Equals(env, "true", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        // Used by many container runtimes and does not require platform-specific APIs.
+        return File.Exists("/.dockerenv");
+    }
+
+    private static bool IsLocalhost(string? host)
+    {
+        if (string.IsNullOrWhiteSpace(host))
+        {
+            return false;
+        }
+
+        return string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase)
+               || string.Equals(host, "127.0.0.1", StringComparison.OrdinalIgnoreCase)
+               || string.Equals(host, "0.0.0.0", StringComparison.OrdinalIgnoreCase);
     }
 
     private static async Task VerifyAppDbConnectionAsync(
