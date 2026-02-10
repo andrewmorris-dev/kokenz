@@ -11,6 +11,8 @@ using Microsoft.AspNetCore.Authentication;
 using Npgsql;
 using Kokenz.Web.Modules.Gateway.Data;
 using Microsoft.EntityFrameworkCore;
+using System.Net;
+using System.Net.Sockets;
 
 namespace Kokenz.Test.Helpers;
 
@@ -254,34 +256,101 @@ public class TestFixture : IAsyncLifetime
             return connectionString;
         }
 
+        var dockerHost = GetDockerHostForContainer();
+
+        // Aspire resources are started on the host Docker daemon, while these tests run
+        // inside a job container. Connection strings returned by Aspire are sometimes
+        // only valid from the host's network perspective (for example: an IPv6 literal
+        // that isn't routable from our IPv4-only job containers). Rewrite those hosts
+        // to a stable host gateway alias so the job container can connect.
+        if (TryRewritePostgresConnectionStringForContainer(connectionString, dockerHost, out var rewritten))
+        {
+            return rewritten;
+        }
+
+        // Fall back to simple string replacement for non-Postgres connection strings.
+        return RewriteCommonLocalhosts(connectionString, dockerHost);
+    }
+
+    private static string GetDockerHostForContainer()
+    {
         var dockerHost = Environment.GetEnvironmentVariable("KOKENZ_TEST_DOCKER_HOST");
         if (string.IsNullOrWhiteSpace(dockerHost))
         {
             dockerHost = "host.docker.internal";
         }
 
-        dockerHost = dockerHost.Trim();
+        return dockerHost.Trim();
+    }
 
-        // Prefer structured parsing for Postgres.
+    private static bool TryRewritePostgresConnectionStringForContainer(
+        string connectionString,
+        string dockerHost,
+        out string rewritten)
+    {
+        // We only want to rewrite Postgres connection strings. If parsing fails,
+        // treat it as non-Postgres and return false.
         try
         {
             var postgres = new NpgsqlConnectionStringBuilder(connectionString);
-            if (IsLocalhost(postgres.Host))
+            var originalHost = postgres.Host;
+
+            if (!ShouldRewriteHostForContainer(originalHost))
             {
-                postgres.Host = dockerHost;
-                return postgres.ToString();
+                rewritten = string.Empty;
+                return false;
             }
+
+            postgres.Host = dockerHost;
+            rewritten = postgres.ToString();
+
+            // Never print the full connection string (it contains passwords).
+            Console.WriteLine($"[TestFixture] Running in container: rewriting Postgres host '{originalHost}' -> '{dockerHost}'.");
+
+            return true;
         }
         catch
         {
-            // Not a Postgres connection string; fall through to string replacement.
+            rewritten = string.Empty;
+            return false;
+        }
+    }
+
+    private static bool ShouldRewriteHostForContainer(string? host)
+    {
+        if (IsLocalhost(host))
+        {
+            return true;
         }
 
-        return connectionString
+        // In CI, Aspire may return an IPv6 literal host for resources. Our job containers
+        // run on an IPv4-only Docker network (no IPv6 routing), so connecting to IPv6
+        // fails with "Network is unreachable".
+        return IsIpv6Literal(host);
+    }
+
+    private static bool IsIpv6Literal(string? host)
+    {
+        if (string.IsNullOrWhiteSpace(host))
+        {
+            return false;
+        }
+
+        var value = host.Trim();
+        if (value.Length >= 2 && value[0] == '[' && value[^1] == ']')
+        {
+            value = value[1..^1];
+        }
+
+        return IPAddress.TryParse(value, out var ip)
+               && ip.AddressFamily == AddressFamily.InterNetworkV6;
+    }
+
+    private static string RewriteCommonLocalhosts(string connectionString, string dockerHost) =>
+        connectionString
             .Replace("0.0.0.0", dockerHost, StringComparison.OrdinalIgnoreCase)
             .Replace("127.0.0.1", dockerHost, StringComparison.OrdinalIgnoreCase)
             .Replace("localhost", dockerHost, StringComparison.OrdinalIgnoreCase);
-    }
 
     private static bool IsRunningInContainer()
     {
