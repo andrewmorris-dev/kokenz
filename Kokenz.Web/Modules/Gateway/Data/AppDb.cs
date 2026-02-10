@@ -4,6 +4,7 @@ using Kokenz.Web.Modules.Billing.Domain.Model;
 using Kokenz.Web.Modules.Media.Domain.Model;
 using Kokenz.Web.Modules.Messaging.Domain.Model;
 using Kokenz.Web.Modules.Planning.Domain.Model;
+using Kokenz.Web.Modules.Wallet.Domain.Model;
 using Kokenz.Web.Platform.Core.Data;
 using Kokenz.Web.Platform.Core.Handler;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
@@ -48,6 +49,8 @@ public class AppDb : KokenzDb<AppUser, AppRole>,
 
     // Planning Module
     public DbSet<Goal> Goals => Set<Goal>();
+    public DbSet<ChoreAssignment> ChoreAssignments => Set<ChoreAssignment>();
+    public DbSet<ChoreOccurrence> ChoreOccurrences => Set<ChoreOccurrence>();
 
     // Billing Module
     public DbSet<Plan> Plans => Set<Plan>();
@@ -72,6 +75,11 @@ public class AppDb : KokenzDb<AppUser, AppRole>,
     public DbSet<Profile> Profiles => Set<Profile>();
     public DbSet<SignupIntent> SignupIntents => Set<SignupIntent>();
     public DbSet<AccountAccess> AccountAccesses => Set<AccountAccess>();
+
+    // Wallet Module
+    public DbSet<WalletAccount> WalletAccounts => Set<WalletAccount>();
+    public DbSet<WalletLedgerEntry> WalletLedgerEntries => Set<WalletLedgerEntry>();
+    public DbSet<WalletRedemption> WalletRedemptions => Set<WalletRedemption>();
 
     // Data Protection
     public DbSet<DataProtectionKey> DataProtectionKeys { get; set; } = null!;

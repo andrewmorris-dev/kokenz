@@ -1,0 +1,616 @@
+@page "/app/wallet"
+@attribute [Authorize]
+@using Kokenz.Shared.App.Goals
+@using Kokenz.Shared.App.Profiles
+@using Kokenz.Shared.App.Wallet
+@inject IProfileService ProfileService
+@inject IGoalService GoalService
+@inject IWalletService WalletService
+@inject INotificationService Notifications
+
+<PageTitle>Wallet</PageTitle>
+
+<div class="header header-fixed header-logo-center header-auto-show">
+    <a href="/app" class="header-title">Wallet</a>
+    <button type="button" data-back-button class="header-icon header-icon-1"><i class="fas fa-chevron-left"></i></button>
+    <button type="button" data-menu="menu-main" class="header-icon header-icon-4"><i class="fas fa-bars"></i></button>
+</div>
+
+<div class="page-content header-clear-small">
+    @if (_isLoading)
+    {
+        <div class="card card-style">
+            <div class="content text-center opacity-70">Loading wallet...</div>
+        </div>
+    }
+    else if (_activeProfile is null)
+    {
+        <div class="card card-style">
+            <div class="content text-center">
+                <h4 class="mb-2">Select a profile</h4>
+                <p class="opacity-70 mb-4">Choose who is using Kokenz to see the wallet.</p>
+                <a class="btn btn-full gradient-highlight font-600 rounded-sm" href="/app/profiles">Go to profiles</a>
+            </div>
+        </div>
+    }
+    else if (_activeProfile.Type == ProfileType.Child)
+    {
+        <div class="card card-style">
+            <div class="content text-center">
+                <div class="font-12 opacity-70">Current balance</div>
+                <div class="font-40 font-800 color-highlight">@_myBalance</div>
+            </div>
+        </div>
+
+        <div class="content mt-3 mb-0">
+            <h1 class="mb-0 font-15">My redemptions</h1>
+        </div>
+
+        @if (_myRedemptions.Count == 0)
+        {
+            <div class="card card-style">
+                <div class="content text-center opacity-70">No redemptions yet.</div>
+            </div>
+        }
+        else
+        {
+            @foreach (var redemption in _myRedemptions)
+            {
+                <div class="card card-style">
+                    <div class="content">
+                        <div class="d-flex mb-1">
+                            <div class="align-self-center">
+                                <h5 class="mb-0">@redemption.GoalName</h5>
+                                <div class="font-12 opacity-70">
+                                    Status: <span class="font-600">@redemption.Status</span>
+                                </div>
+                            </div>
+                            <div class="ms-auto align-self-center text-end">
+                                <div class="font-12 opacity-70">Charged</div>
+                                <div class="font-18 font-700">@((redemption.TokensCharged ?? 0).ToString())</div>
+                            </div>
+                        </div>
+                        <div class="font-11 opacity-70">
+                            Requested: @redemption.RequestedOnUtc.ToLocalTime().ToString("ddd MMM d, h:mm tt")
+                        </div>
+                        @if (redemption.DecidedOnUtc is not null)
+                        {
+                            <div class="font-11 opacity-70">
+                                Decided: @redemption.DecidedOnUtc.Value.ToLocalTime().ToString("ddd MMM d, h:mm tt")
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+        }
+    }
+    else
+    {
+        <div class="content">
+            <h1 class="mb-1">Parent wallet tools</h1>
+            <p class="opacity-70 mb-0">Adjust tokens and approve redemptions.</p>
+        </div>
+
+        <div class="card card-style">
+            <div class="content">
+                <div class="mb-3">
+                    <label class="form-label">Child</label>
+                    <select class="form-select" @bind="_selectedChildProfileId" @bind:after="RefreshParentViewAsync">
+                        <option value="">Select child</option>
+                        @foreach (var child in _childProfiles)
+                        {
+                            <option value="@child.Id">@child.Name</option>
+                        }
+                    </select>
+                </div>
+
+                @if (_selectedChildProfileId is null)
+                {
+                    <div class="opacity-70 text-center">Select a child to view their wallet.</div>
+                }
+                else
+                {
+                    <div class="text-center">
+                        <div class="font-12 opacity-70">Balance</div>
+                        <div class="font-40 font-800 color-highlight">@_childBalance</div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        @if (_selectedChildProfileId is not null)
+        {
+            <div class="card card-style">
+                <div class="content">
+                    <h5 class="mb-3">Adjust tokens</h5>
+
+                    <div class="row">
+                        <div class="col-4 mb-3">
+                            <label class="form-label">Amount</label>
+                            <input class="form-control" type="number" step="1" @bind="_adjustAmount"/>
+                        </div>
+                        <div class="col-8 mb-3">
+                            <label class="form-label">Reason</label>
+                            <input class="form-control" @bind="_adjustReason" maxlength="512"/>
+                        </div>
+                    </div>
+
+                    <button type="button"
+                            class="btn btn-full gradient-highlight font-600 rounded-sm"
+                            disabled="@_isAdjusting"
+                            @onclick="AdjustAsync">
+                        @(_isAdjusting ? "Saving..." : "Apply adjustment")
+                    </button>
+                </div>
+            </div>
+
+            <div class="card card-style">
+                <div class="content">
+                    <h5 class="mb-3">Pending redemptions</h5>
+
+                    @if (_pendingRedemptions.Count == 0)
+                    {
+                        <div class="opacity-70 text-center">No pending redemptions.</div>
+                    }
+                    else
+                    {
+                        @foreach (var redemption in _pendingRedemptions)
+                        {
+                            var suggested = Math.Min(redemption.GoalTokenCost, _childBalance);
+
+                            <div class="border rounded p-3 mb-3">
+                                <div class="d-flex mb-2">
+                                    <div class="align-self-center">
+                                        <div class="font-600">@redemption.GoalName</div>
+                                        <div class="font-11 opacity-70">Cost: @redemption.GoalTokenCost | Suggested charge: @suggested</div>
+                                    </div>
+                                    <div class="ms-auto align-self-center">
+                                        <span class="badge bg-orange-dark text-white">Pending</span>
+                                    </div>
+                                </div>
+
+                                <div class="row">
+                                    <div class="col-4 mb-3">
+                                        <label class="form-label">Charge (optional)</label>
+                                        <input class="form-control" type="number" min="0" step="1" @bind="redemption.TokensToChargeDraft"/>
+                                    </div>
+                                    <div class="col-8 mb-3">
+                                        <label class="form-label">Override reason (required if overriding suggested)</label>
+                                        <input class="form-control" @bind="redemption.OverrideReasonDraft" maxlength="512"/>
+                                    </div>
+                                </div>
+
+                                <div class="d-flex gap-2">
+                                    <button type="button"
+                                            class="btn btn-full gradient-highlight font-600 rounded-sm"
+                                            disabled="@_busyRedemptionIds.Contains(redemption.RedemptionId)"
+                                            @onclick="() => ApproveAsync(redemption, suggested)">
+                                        Approve
+                                    </button>
+                                    <button type="button"
+                                            class="btn btn-full bg-light-gray font-600 rounded-sm"
+                                            disabled="@_busyRedemptionIds.Contains(redemption.RedemptionId)"
+                                            @onclick="() => RejectAsync(redemption)">
+                                        Reject
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+
+            <div class="card card-style">
+                <div class="content">
+                    <h5 class="mb-3">Grant redemption</h5>
+                    <p class="opacity-70 font-12 mb-3">
+                        Use this to approve a redemption on behalf of a child even when they are blocked due to insufficient balance.
+                    </p>
+
+                    <div class="mb-3">
+                        <label class="form-label">Goal</label>
+                        <select class="form-select" @bind="_grantGoalId">
+                            <option value="">Select goal</option>
+                            @foreach (var goal in _goals)
+                            {
+                                <option value="@goal.GoalId">@goal.Name (@goal.TokenCost)</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-4 mb-3">
+                            <label class="form-label">Charge (optional)</label>
+                            <input class="form-control" type="number" min="0" step="1" @bind="_grantTokensToCharge"/>
+                        </div>
+                        <div class="col-8 mb-3">
+                            <label class="form-label">Override reason (required if overriding suggested)</label>
+                            <input class="form-control" @bind="_grantOverrideReason" maxlength="512"/>
+                        </div>
+                    </div>
+
+                    <button type="button"
+                            class="btn btn-full gradient-highlight font-600 rounded-sm"
+                            disabled="@_isGranting"
+                            @onclick="GrantAsync">
+                        @(_isGranting ? "Granting..." : "Grant redemption")
+                    </button>
+                </div>
+            </div>
+
+            <div class="card card-style">
+                <div class="content">
+                    <h5 class="mb-3">Ledger</h5>
+
+                    @if (_childLedgerEntries.Count == 0)
+                    {
+                        <div class="opacity-70 text-center">No entries.</div>
+                    }
+                    else
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-striped">
+                                <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Type</th>
+                                    <th class="text-end">Amount</th>
+                                    <th class="text-end">Balance</th>
+                                    <th>Reason</th>
+                                </tr>
+                                </thead>
+                                <tbody>
+                                @foreach (var entry in _childLedgerEntries)
+                                {
+                                    <tr>
+                                        <td class="font-11">@entry.OccurredOnUtc.ToLocalTime().ToString("MMM d")</td>
+                                        <td class="font-11">@entry.EntryType</td>
+                                        <td class="font-11 text-end">@entry.Amount</td>
+                                        <td class="font-11 text-end">@entry.BalanceAfter</td>
+                                        <td class="font-11">@entry.Reason</td>
+                                    </tr>
+                                }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    }
+
+    <div class="mt-4">
+        <AppKitFooterCard />
+    </div>
+</div>
+
+@code {
+    private bool _isLoading = true;
+
+    private ProfileSummary? _activeProfile;
+    private readonly List<ProfileSummary> _childProfiles = [];
+    private readonly List<GoalSummaryModel> _goals = [];
+
+    // Child view.
+    private int _myBalance;
+    private readonly List<WalletRedemptionItemModel> _myRedemptions = [];
+
+    // Parent view.
+    private Guid? _selectedChildProfileId;
+    private int _childBalance;
+    private readonly List<WalletLedgerEntryModel> _childLedgerEntries = [];
+    private readonly List<PendingRedemptionRow> _pendingRedemptions = [];
+    private readonly HashSet<Guid> _busyRedemptionIds = [];
+
+    private int _adjustAmount;
+    private string _adjustReason = string.Empty;
+    private bool _isAdjusting;
+
+    private Guid? _grantGoalId;
+    private int? _grantTokensToCharge;
+    private string? _grantOverrideReason;
+    private bool _isGranting;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        if (RendererInfo?.IsInteractive != true)
+        {
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        await InvokeAsync(StateHasChanged);
+
+        var profilesResult = await ProfileService.GetProfilesAsync();
+        if (!profilesResult.TryGetValueOrNotify(Notifications, "Failed to load profiles.", out var list, out _))
+        {
+            _isLoading = false;
+            return;
+        }
+
+        _activeProfile = list.ActiveProfileId is { } id
+            ? list.Profiles.FirstOrDefault(profile => profile.Id == id)
+            : null;
+
+        _childProfiles.Clear();
+        _childProfiles.AddRange(list.Profiles.Where(p => p.Type == ProfileType.Child && p.IsActive));
+
+        await RefreshGoalsAsync();
+
+        if (_activeProfile?.Type == ProfileType.Child)
+        {
+            await RefreshChildViewAsync();
+        }
+        else if (_activeProfile?.Type == ProfileType.Parent)
+        {
+            if (_selectedChildProfileId is null && _childProfiles.Count == 1)
+            {
+                _selectedChildProfileId = _childProfiles[0].Id;
+            }
+
+            if (_selectedChildProfileId is not null)
+            {
+                await RefreshParentViewAsync();
+            }
+        }
+
+        _isLoading = false;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task RefreshGoalsAsync()
+    {
+        _goals.Clear();
+        var result = await GoalService.Get();
+        if (result.TryGetValue(out var page))
+        {
+            _goals.AddRange(page.Goals);
+        }
+    }
+
+    private async Task RefreshChildViewAsync()
+    {
+        _myRedemptions.Clear();
+
+        var ledgerResult = await WalletService.GetMyLedger(take: 10);
+        if (ledgerResult.TryGetValueOrNotify(Notifications, "Failed to load wallet.", out var ledger, out _))
+        {
+            _myBalance = ledger.Balance;
+        }
+
+        var redemptionsResult = await WalletService.GetMyRedemptions(take: 50);
+        if (redemptionsResult.TryGetValue(out var list))
+        {
+            _myRedemptions.AddRange(list.Redemptions);
+        }
+    }
+
+    private async Task RefreshParentViewAsync()
+    {
+        if (_selectedChildProfileId is null)
+        {
+            return;
+        }
+
+        _childLedgerEntries.Clear();
+        _pendingRedemptions.Clear();
+
+        var ledgerResult = await WalletService.GetChildLedger(_selectedChildProfileId.Value, take: 50);
+        if (!ledgerResult.TryGetValueOrNotify(Notifications, "Failed to load child wallet.", out var ledger, out _))
+        {
+            return;
+        }
+
+        _childBalance = ledger.Balance;
+        _childLedgerEntries.AddRange(ledger.Entries.OrderByDescending(e => e.OccurredOnUtc));
+
+        var pendingResult = await WalletService.GetPendingRedemptions(take: 100);
+        if (pendingResult.TryGetValue(out var pending))
+        {
+            var rows = pending.Redemptions
+                .Where(r => r.ChildProfileId == _selectedChildProfileId.Value)
+                .Select(r => new PendingRedemptionRow(r))
+                .ToList();
+            _pendingRedemptions.AddRange(rows);
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task AdjustAsync()
+    {
+        if (_isAdjusting || _selectedChildProfileId is null)
+        {
+            return;
+        }
+
+        if (_adjustAmount == 0)
+        {
+            Notifications.ShowError("Amount cannot be 0.");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_adjustReason))
+        {
+            Notifications.ShowError("Reason is required.");
+            return;
+        }
+
+        _isAdjusting = true;
+        await InvokeAsync(StateHasChanged);
+
+        try
+        {
+            var result = await WalletService.AdjustChildTokens(_selectedChildProfileId.Value, _adjustAmount, _adjustReason);
+            if (!result.TryGetValueOrNotify(Notifications, "Adjustment failed.", out var response, out _))
+            {
+                return;
+            }
+
+            Notifications.ShowSuccess($"Balance is now {response.Balance}.");
+            _adjustAmount = 0;
+            _adjustReason = string.Empty;
+            await RefreshParentViewAsync();
+        }
+        finally
+        {
+            _isAdjusting = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task ApproveAsync(PendingRedemptionRow redemption, int suggestedTokensToCharge)
+    {
+        if (_busyRedemptionIds.Contains(redemption.RedemptionId))
+        {
+            return;
+        }
+
+        var tokensToCharge = redemption.TokensToChargeDraft;
+        var overrideReason = redemption.OverrideReasonDraft;
+
+        if (tokensToCharge is not null && tokensToCharge.Value != suggestedTokensToCharge && string.IsNullOrWhiteSpace(overrideReason))
+        {
+            Notifications.ShowError("Override reason is required when overriding the suggested amount.");
+            return;
+        }
+
+        _busyRedemptionIds.Add(redemption.RedemptionId);
+        await InvokeAsync(StateHasChanged);
+
+        try
+        {
+            var result = await WalletService.ApproveRedemption(redemption.RedemptionId, tokensToCharge, overrideReason);
+            if (!result.TryGetValueOrNotify(Notifications, "Approve failed.", out var approved, out _))
+            {
+                return;
+            }
+
+            Notifications.ShowSuccess($"Approved. Charged {approved.TokensCharged ?? 0} tokens.");
+            await RefreshParentViewAsync();
+        }
+        finally
+        {
+            _busyRedemptionIds.Remove(redemption.RedemptionId);
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task RejectAsync(PendingRedemptionRow redemption)
+    {
+        if (_busyRedemptionIds.Contains(redemption.RedemptionId))
+        {
+            return;
+        }
+
+        _busyRedemptionIds.Add(redemption.RedemptionId);
+        await InvokeAsync(StateHasChanged);
+
+        try
+        {
+            var result = await WalletService.RejectRedemption(redemption.RedemptionId, reason: redemption.OverrideReasonDraft);
+            if (!result.TryGetValueOrNotify(Notifications, "Reject failed.", out _, out _))
+            {
+                return;
+            }
+
+            Notifications.ShowSuccess("Rejected.");
+            await RefreshParentViewAsync();
+        }
+        finally
+        {
+            _busyRedemptionIds.Remove(redemption.RedemptionId);
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task GrantAsync()
+    {
+        if (_isGranting || _selectedChildProfileId is null)
+        {
+            return;
+        }
+
+        if (_grantGoalId is null || _grantGoalId == Guid.Empty)
+        {
+            Notifications.ShowError("Select a goal.");
+            return;
+        }
+
+        var goal = _goals.FirstOrDefault(g => g.GoalId == _grantGoalId.Value);
+        if (goal is null)
+        {
+            Notifications.ShowError("Goal not found.");
+            return;
+        }
+
+        var suggested = Math.Min(goal.TokenCost, _childBalance);
+        if (_grantTokensToCharge is not null && _grantTokensToCharge.Value != suggested && string.IsNullOrWhiteSpace(_grantOverrideReason))
+        {
+            Notifications.ShowError("Override reason is required when overriding the suggested amount.");
+            return;
+        }
+
+        _isGranting = true;
+        await InvokeAsync(StateHasChanged);
+
+        try
+        {
+            var result = await WalletService.GrantGoalRedemption(
+                _selectedChildProfileId.Value,
+                goal.GoalId,
+                tokensToCharge: _grantTokensToCharge,
+                overrideReason: _grantOverrideReason);
+
+            if (!result.TryGetValueOrNotify(Notifications, "Grant failed.", out var redemption, out _))
+            {
+                return;
+            }
+
+            Notifications.ShowSuccess($"Granted. Charged {redemption.TokensCharged ?? 0} tokens.");
+            _grantGoalId = null;
+            _grantTokensToCharge = null;
+            _grantOverrideReason = null;
+
+            await RefreshParentViewAsync();
+        }
+        finally
+        {
+            _isGranting = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private sealed class PendingRedemptionRow
+    {
+        public PendingRedemptionRow(WalletRedemptionItemModel redemption)
+        {
+            RedemptionId = redemption.RedemptionId;
+            ChildProfileId = redemption.ChildProfileId;
+            GoalId = redemption.GoalId;
+            GoalName = redemption.GoalName;
+            GoalTokenCost = redemption.GoalTokenCost;
+            Status = redemption.Status;
+        }
+
+        public Guid RedemptionId { get; }
+        public Guid ChildProfileId { get; }
+        public Guid GoalId { get; }
+        public string GoalName { get; }
+        public int GoalTokenCost { get; }
+        public string Status { get; }
+
+        public int? TokensToChargeDraft { get; set; }
+        public string? OverrideReasonDraft { get; set; }
+    }
+}

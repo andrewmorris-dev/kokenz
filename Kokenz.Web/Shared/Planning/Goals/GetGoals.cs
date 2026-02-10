@@ -19,7 +19,12 @@ public class GetGoals
     /// <param name="Id">The goal identifier.</param>
     /// <param name="Name">The goal name.</param>
     /// <param name="ImageAssetId">The attached image asset id, if one exists.</param>
-    public sealed record GoalItem(Guid Id, string Name, Guid? ImageAssetId);
+    public sealed record GoalItem(
+        Guid Id,
+        string Name,
+        Guid? ImageAssetId,
+        int TokenCost,
+        bool RedemptionRequiresApproval);
 
     /// <summary>
     /// Response containing the list of goals.

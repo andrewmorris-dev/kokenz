@@ -61,7 +61,12 @@ internal class CreateGoal : Kokenz.Web.Shared.Planning.Goals.CreateGoal
             var householdId = RequireHouseholdId();
             var profileId = RequireProfileId();
 
-            var goal = Goal.Create(request.Name, householdId, profileId);
+            var goal = Goal.Create(
+                request.Name,
+                request.TokenCost,
+                request.RedemptionRequiresApproval,
+                householdId,
+                profileId);
             
             db.Goals.Add(goal);
             
@@ -104,6 +109,9 @@ internal class CreateGoal : Kokenz.Web.Shared.Planning.Goals.CreateGoal
                 .NotEmpty()
                 .Must(name => !string.IsNullOrWhiteSpace(name))
                 .MaximumLength(Goal.Rules.NameMaxLength);
+
+            RuleFor(request => request.TokenCost)
+                .GreaterThanOrEqualTo(0);
         }
     }
 }

@@ -1,0 +1,273 @@
+@page "/app/chores/pending"
+@attribute [Authorize]
+@using Kokenz.Shared.App.Chores
+@using Kokenz.Shared.App.Profiles
+@inject IProfileService ProfileService
+@inject IChoreService ChoreService
+@inject INotificationService Notifications
+
+<PageTitle>Chore Approvals</PageTitle>
+
+<div class="header header-fixed header-logo-center header-auto-show">
+    <a href="/app/chores" class="header-title">Approvals</a>
+    <button type="button" data-back-button class="header-icon header-icon-1"><i class="fas fa-chevron-left"></i></button>
+    <button type="button" data-menu="menu-main" class="header-icon header-icon-4"><i class="fas fa-bars"></i></button>
+</div>
+
+<div class="page-content header-clear-small">
+    @if (_isLoading)
+    {
+        <div class="card card-style">
+            <div class="content text-center opacity-70">Loading pending approvals...</div>
+        </div>
+    }
+    else if (_activeProfile is null || _activeProfile.Type != ProfileType.Parent)
+    {
+        <div class="card card-style">
+            <div class="content text-center">
+                <h4 class="mb-2">Parent profile required</h4>
+                <p class="opacity-70 mb-4">Switch to a parent profile to approve chores.</p>
+                <a class="btn btn-full gradient-highlight font-600 rounded-sm" href="/app/profiles">Go to profiles</a>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="content">
+            <h1 class="mb-1">Pending approvals</h1>
+            <p class="opacity-70 mb-0">Approving a chore credits tokens to the child (via outbox).</p>
+        </div>
+
+        @if (_occurrences.Count == 0)
+        {
+            <div class="card card-style">
+                <div class="content text-center opacity-70">No pending approvals.</div>
+            </div>
+        }
+        else
+        {
+            @foreach (var occurrence in _occurrences)
+            {
+                <div class="card card-style">
+                    <div class="content">
+                        <div class="d-flex mb-1">
+                            <div class="align-self-center">
+                                <h5 class="mb-0">@occurrence.ChoreName</h5>
+                                <div class="font-12 opacity-70">
+                                    Child: @ResolveProfileName(occurrence.ChildProfileId)
+                                </div>
+                                <div class="font-11 opacity-70">
+                                    Completed: @(occurrence.CompletedOnUtc?.ToLocalTime().ToString("ddd MMM d, h:mm tt") ?? "n/a")
+                                </div>
+                            </div>
+                            <div class="ms-auto align-self-center text-end">
+                                <div class="font-12 opacity-70">Tokens</div>
+                                <div class="font-18 font-700 color-highlight">@occurrence.TokenAmount</div>
+                            </div>
+                        </div>
+
+                        <div class="divider mb-2"></div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Reason (optional)</label>
+                            <input class="form-control" @bind="occurrence.DecisionReasonDraft" maxlength="512"/>
+                        </div>
+
+                        <div class="d-flex gap-2">
+                            <button type="button"
+                                    class="btn btn-full gradient-highlight font-600 rounded-sm"
+                                    disabled="@_busyOccurrenceIds.Contains(occurrence.OccurrenceId)"
+                                    @onclick="() => ApproveAsync(occurrence)">
+                                Approve
+                            </button>
+                            <button type="button"
+                                    class="btn btn-full bg-light-gray font-600 rounded-sm"
+                                    disabled="@_busyOccurrenceIds.Contains(occurrence.OccurrenceId)"
+                                    @onclick="() => RejectAsync(occurrence)">
+                                Reject
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            }
+        }
+    }
+
+    <div class="mt-4">
+        <AppKitFooterCard />
+    </div>
+</div>
+
+@code {
+    private bool _isLoading = true;
+    private ProfileSummary? _activeProfile;
+    private readonly Dictionary<Guid, string> _profileNames = new();
+
+    private readonly List<OccurrenceRow> _occurrences = [];
+    private readonly HashSet<Guid> _busyOccurrenceIds = [];
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        if (RendererInfo?.IsInteractive != true)
+        {
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        await InvokeAsync(StateHasChanged);
+
+        var profilesResult = await ProfileService.GetProfilesAsync();
+        if (!profilesResult.TryGetValueOrNotify(Notifications, "Failed to load profiles.", out var list, out _))
+        {
+            _isLoading = false;
+            return;
+        }
+
+        _activeProfile = list.ActiveProfileId is { } id
+            ? list.Profiles.FirstOrDefault(profile => profile.Id == id)
+            : null;
+
+        _profileNames.Clear();
+        foreach (var profile in list.Profiles)
+        {
+            _profileNames[profile.Id] = profile.Name;
+        }
+
+        await RefreshAsync();
+
+        _isLoading = false;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task RefreshAsync()
+    {
+        _occurrences.Clear();
+
+        if (_activeProfile?.Type != ProfileType.Parent)
+        {
+            return;
+        }
+
+        var result = await ChoreService.GetPendingOccurrences(take: 100);
+        if (!result.TryGetValueOrNotify(Notifications, "Failed to load approvals.", out var model, out _))
+        {
+            return;
+        }
+
+        _occurrences.AddRange(model.Occurrences
+            .Select(o => new OccurrenceRow(o))
+            .OrderBy(o => o.CompletedOnUtc ?? o.DueAtUtc));
+    }
+
+    private async Task ApproveAsync(OccurrenceRow occurrence)
+    {
+        if (_busyOccurrenceIds.Contains(occurrence.OccurrenceId))
+        {
+            return;
+        }
+
+        _busyOccurrenceIds.Add(occurrence.OccurrenceId);
+        await InvokeAsync(StateHasChanged);
+
+        try
+        {
+            var result = await ChoreService.ApproveOccurrence(occurrence.OccurrenceId, occurrence.DecisionReasonDraft);
+            if (!result.TryGetValueOrNotify(Notifications, "Failed to approve chore.", out _, out _))
+            {
+                return;
+            }
+
+            Notifications.ShowSuccess("Approved. Tokens will be credited shortly.");
+            await RefreshAsync();
+        }
+        finally
+        {
+            _busyOccurrenceIds.Remove(occurrence.OccurrenceId);
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task RejectAsync(OccurrenceRow occurrence)
+    {
+        if (_busyOccurrenceIds.Contains(occurrence.OccurrenceId))
+        {
+            return;
+        }
+
+        _busyOccurrenceIds.Add(occurrence.OccurrenceId);
+        await InvokeAsync(StateHasChanged);
+
+        try
+        {
+            var result = await ChoreService.RejectOccurrence(occurrence.OccurrenceId, occurrence.DecisionReasonDraft);
+            if (!result.TryGetValueOrNotify(Notifications, "Failed to reject chore.", out _, out _))
+            {
+                return;
+            }
+
+            Notifications.ShowSuccess("Rejected.");
+            await RefreshAsync();
+        }
+        finally
+        {
+            _busyOccurrenceIds.Remove(occurrence.OccurrenceId);
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private string ResolveProfileName(Guid profileId)
+        => _profileNames.TryGetValue(profileId, out var name) ? name : "Child";
+
+    private sealed class OccurrenceRow
+    {
+        public OccurrenceRow(ChoreOccurrenceModel occurrence)
+        {
+            OccurrenceId = occurrence.OccurrenceId;
+            AssignmentId = occurrence.AssignmentId;
+            ChildProfileId = occurrence.ChildProfileId;
+            ChoreName = occurrence.ChoreName;
+            TokenAmount = occurrence.TokenAmount;
+            RequiresApproval = occurrence.RequiresApproval;
+            DueAtUtc = occurrence.DueAtUtc;
+            OpensAtUtc = occurrence.OpensAtUtc;
+            ClosesAtUtc = occurrence.ClosesAtUtc;
+            Status = occurrence.Status;
+            CompletedByProfileId = occurrence.CompletedByProfileId;
+            CompletedOnUtc = occurrence.CompletedOnUtc;
+            DecidedByProfileId = occurrence.DecidedByProfileId;
+            DecidedOnUtc = occurrence.DecidedOnUtc;
+            DecisionReason = occurrence.DecisionReason;
+            DecisionReasonDraft = occurrence.DecisionReason;
+        }
+
+        public Guid OccurrenceId { get; }
+        public Guid AssignmentId { get; }
+        public Guid ChildProfileId { get; }
+        public string ChoreName { get; }
+        public int TokenAmount { get; }
+        public bool RequiresApproval { get; }
+
+        public DateTimeOffset DueAtUtc { get; }
+        public DateTimeOffset OpensAtUtc { get; }
+        public DateTimeOffset ClosesAtUtc { get; }
+        public string Status { get; }
+
+        public Guid? CompletedByProfileId { get; }
+        public DateTimeOffset? CompletedOnUtc { get; }
+        public Guid? DecidedByProfileId { get; }
+        public DateTimeOffset? DecidedOnUtc { get; }
+        public string? DecisionReason { get; }
+
+        public string? DecisionReasonDraft { get; set; }
+    }
+}

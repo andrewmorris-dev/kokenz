@@ -61,7 +61,12 @@ public sealed class SeederTests
                 return;
             }
 
-            db.Goals.Add(Goal.Create(SeedGoalName, Guid.CreateVersion7(), Guid.CreateVersion7()));
+            db.Goals.Add(Goal.Create(
+                SeedGoalName,
+                tokenCost: 0,
+                redemptionRequiresApproval: true,
+                householdId: Guid.CreateVersion7(),
+                createdByProfileId: Guid.CreateVersion7()));
             await db.SaveChangesAsync(cancellationToken);
         }
     }

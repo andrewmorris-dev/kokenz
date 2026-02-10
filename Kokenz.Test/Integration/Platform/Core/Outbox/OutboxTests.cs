@@ -29,7 +29,12 @@ public sealed class OutboxTests
         using var scope = _fixture.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDb>();
 
-        var goal = Goal.Create(goalName, Guid.CreateVersion7(), Guid.CreateVersion7());
+        var goal = Goal.Create(
+            goalName,
+            tokenCost: 0,
+            redemptionRequiresApproval: true,
+            householdId: Guid.CreateVersion7(),
+            createdByProfileId: Guid.CreateVersion7());
         db.Goals.Add(goal);
 
         await db.SaveChangesAsync();

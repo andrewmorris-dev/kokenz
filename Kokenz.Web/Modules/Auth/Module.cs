@@ -34,6 +34,10 @@ public class Module : IModule
                 policy.RequireAuthenticatedUser()
                     .AddRequirements(new ProfileRequirement(ProfileType.Parent)));
 
+            options.AddPolicy(IdentityPolicyNames.ChildProfile, policy =>
+                policy.RequireAuthenticatedUser()
+                    .AddRequirements(new ProfileRequirement(ProfileType.Child)));
+
             options.AddPolicy(IdentityPolicyNames.Admin, policy =>
                 policy.RequireAuthenticatedUser()
                     .RequireRole("admin"));

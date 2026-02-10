@@ -19,7 +19,10 @@ public class CreateGoal
     /// <remarks>
     /// When executed in-process via <c>HandlerInvoker</c>, this request requires the parent profile and active account policies.
     /// </remarks>
-    public record Request(string Name) : IAuthorizeRequest
+    public record Request(
+        string Name,
+        int TokenCost = 0,
+        bool RedemptionRequiresApproval = true) : IAuthorizeRequest
     {
         private static readonly string[] PoliciesValue =
         [

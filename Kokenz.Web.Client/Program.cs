@@ -1,4 +1,6 @@
+using Kokenz.Shared.App.Chores;
 using Kokenz.Shared.App.Goals;
+using Kokenz.Shared.App.Wallet;
 using Kokenz.Shared.App.Profiles;
 using Kokenz.Shared.App.Profiles.Stores;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
@@ -31,6 +33,8 @@ builder.Services.AddScoped<IndexedDbOfflineStore>();
 builder.Services.AddScoped<IProfileStore>(sp => sp.GetRequiredService<IndexedDbOfflineStore>());
 builder.Services.AddScoped<IOfflineCommandStore>(sp => sp.GetRequiredService<IndexedDbOfflineStore>());
 builder.Services.AddGoalClientServices();
+builder.Services.AddWalletClientServices();
+builder.Services.AddChoreClientServices();
 builder.Services.AddProfileClientServices();
 
 await builder.Build().RunAsync();

@@ -24,6 +24,8 @@ public interface IGoalService
     /// </returns>
     Task<Result<GoalCreateResponse>> Create(
         string name,
+        int tokenCost,
+        bool redemptionRequiresApproval,
         GoalImageUpload? image,
         CancellationToken cancellationToken = default);
 

@@ -50,7 +50,9 @@ public class GoalService(HandlerInvoker handler, IEnumerable<IExceptionProblemMa
                 goal.Id,
                 goal.Name,
                 goal.ImageAssetId,
-                goal.ImageAssetId is { } assetId ? $"/api/media/assets/{assetId:D}" : null))
+                goal.ImageAssetId is { } assetId ? $"/api/media/assets/{assetId:D}" : null,
+                goal.TokenCost,
+                goal.RedemptionRequiresApproval))
             .ToList();
 
         return Result<GoalsPageModel>.Success(new GoalsPageModel(items));
@@ -68,6 +70,8 @@ public class GoalService(HandlerInvoker handler, IEnumerable<IExceptionProblemMa
     /// </returns>
     public async Task<Result<GoalCreateResponse>> Create(
         string name,
+        int tokenCost,
+        bool redemptionRequiresApproval,
         GoalImageUpload? image,
         CancellationToken cancellationToken = default)
     {
@@ -76,7 +80,7 @@ public class GoalService(HandlerInvoker handler, IEnumerable<IExceptionProblemMa
         try
         {
             goalResponse = await handler.Execute<CreateGoal.Request, CreateGoal.Response>(
-                new CreateGoal.Request(name),
+                new CreateGoal.Request(name, tokenCost, redemptionRequiresApproval),
                 cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

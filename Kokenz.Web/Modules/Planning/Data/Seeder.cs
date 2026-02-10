@@ -23,6 +23,11 @@ public sealed class Seeder : KokenzDbSeeder<Seeder, IModuleDb>
             : "Plan the first family goal";
 
         // Seed with placeholder scope since module seeders cannot depend on Auth/Gateway to resolve households.
-        db.Goals.Add(Goal.Create(goalName, Guid.CreateVersion7(), Guid.CreateVersion7()));
+        db.Goals.Add(Goal.Create(
+            goalName,
+            tokenCost: 0,
+            redemptionRequiresApproval: true,
+            householdId: Guid.CreateVersion7(),
+            createdByProfileId: Guid.CreateVersion7()));
     }
 }

@@ -42,6 +42,8 @@ internal sealed class CreateGoalWithImage
 
                     var form = await request.ReadFormAsync(cancellationToken);
                     var name = form["name"].ToString();
+                    var tokenCost = TryParseTokenCost(form["tokenCost"].ToString());
+                    var redemptionRequiresApproval = TryParseBool(form["redemptionRequiresApproval"].ToString(), defaultValue: true);
                     var file = form.Files.GetFile("image") ?? form.Files.GetFile("file");
 
                     Result<GoalCreateResponse> result;
@@ -53,11 +55,11 @@ internal sealed class CreateGoalWithImage
 
                         await using var stream = file.OpenReadStream();
                         var upload = new GoalImageUpload(file.FileName, contentType, stream, file.Length);
-                        result = await goalService.Create(name, upload, cancellationToken);
+                        result = await goalService.Create(name, tokenCost, redemptionRequiresApproval, upload, cancellationToken);
                     }
                     else
                     {
-                        result = await goalService.Create(name, null, cancellationToken);
+                        result = await goalService.Create(name, tokenCost, redemptionRequiresApproval, null, cancellationToken);
                     }
 
                     if (result.IsSuccess && result.Value is not null)
@@ -71,6 +73,27 @@ internal sealed class CreateGoalWithImage
                 .WithModuleName<CreateGoalWithImage>()
                 .WithTags("Gateway")
                 .RequireAuthorization(IdentityPolicyNames.ParentProfile, IdentityPolicyNames.ActiveAccount);
+        }
+
+        private static int TryParseTokenCost(string? raw)
+        {
+            return int.TryParse(raw, out var value) && value >= 0 ? value : 0;
+        }
+
+        private static bool TryParseBool(string? raw, bool defaultValue)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                return defaultValue;
+            }
+
+            // HTML form checkboxes often post "on".
+            if (string.Equals(raw, "on", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            return bool.TryParse(raw, out var value) ? value : defaultValue;
         }
     }
 }

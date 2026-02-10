@@ -1,0 +1,254 @@
+@page "/app/chores"
+@attribute [Authorize]
+@using Kokenz.Shared.App.Chores
+@using Kokenz.Shared.App.Profiles
+@inject IProfileService ProfileService
+@inject IChoreService ChoreService
+@inject INotificationService Notifications
+@inject NavigationManager Navigation
+
+<PageTitle>Chores</PageTitle>
+
+<div class="header header-fixed header-logo-center header-auto-show">
+    <a href="/app" class="header-title">Chores</a>
+    <button type="button" data-back-button class="header-icon header-icon-1"><i class="fas fa-chevron-left"></i></button>
+    <button type="button" data-menu="menu-main" class="header-icon header-icon-4"><i class="fas fa-bars"></i></button>
+</div>
+
+<div class="page-content header-clear-small">
+    @if (_isLoading)
+    {
+        <div class="card card-style">
+            <div class="content text-center opacity-70">Loading chores...</div>
+        </div>
+    }
+    else if (_activeProfile is null)
+    {
+        <div class="card card-style">
+            <div class="content text-center">
+                <h4 class="mb-2">Select a profile</h4>
+                <p class="opacity-70 mb-4">Choose who is using Kokenz to see chores.</p>
+                <a class="btn btn-full gradient-highlight font-600 rounded-sm" href="/app/profiles">Go to profiles</a>
+            </div>
+        </div>
+    }
+    else if (_activeProfile.Type == ProfileType.Parent)
+    {
+        <div class="card card-style">
+            <div class="content">
+                <h4 class="mb-2">Parent tools</h4>
+                <p class="opacity-70 mb-3">Manage schedules and approve chores.</p>
+
+                <div class="d-flex gap-2">
+                    <a class="btn btn-full gradient-highlight font-600 rounded-sm" href="/app/chores/assignments">Assignments</a>
+                    <a class="btn btn-full bg-light-gray font-600 rounded-sm" href="/app/chores/pending">
+                        Approvals
+                        @if (_pendingCount > 0)
+                        {
+                            <span class="ms-1 badge bg-highlight">@_pendingCount</span>
+                        }
+                    </a>
+                </div>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="content">
+            <h1 class="mb-1">My chores</h1>
+            <p class="opacity-70 mb-0">Complete chores to earn tokens.</p>
+        </div>
+
+        @if (_occurrences.Count == 0)
+        {
+            <div class="card card-style">
+                <div class="content text-center opacity-70">No chores scheduled.</div>
+            </div>
+        }
+        else
+        {
+            @foreach (var occurrence in _occurrences)
+            {
+                <div class="card card-style">
+                    <div class="content">
+                        <div class="d-flex mb-1">
+                            <div class="align-self-center">
+                                <h5 class="mb-0">@occurrence.ChoreName</h5>
+                                <div class="font-12 opacity-70">
+                                    Due: @FormatLocal(occurrence.DueAtUtc)
+                                </div>
+                            </div>
+                            <div class="ms-auto align-self-center text-end">
+                                <div class="font-12 opacity-70">Tokens</div>
+                                <div class="font-18 font-700 color-highlight">@occurrence.TokenAmount</div>
+                            </div>
+                        </div>
+
+                        <div class="divider mb-2"></div>
+
+                        <div class="d-flex">
+                            <div class="align-self-center">
+                                <span class="badge @StatusBadgeClass(occurrence.Status)">@occurrence.Status</span>
+                                @if (occurrence.RequiresApproval)
+                                {
+                                    <span class="badge bg-dark text-white ms-1">Needs approval</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-green-dark text-white ms-1">Trust-based</span>
+                                }
+                            </div>
+                            <div class="ms-auto align-self-center">
+                                @if (CanComplete(occurrence))
+                                {
+                                    <button type="button"
+                                            class="btn btn-xs gradient-highlight font-600 rounded-sm"
+                                            disabled="@_busyOccurrenceIds.Contains(occurrence.OccurrenceId)"
+                                            @onclick="() => CompleteAsync(occurrence)">
+                                        Complete
+                                    </button>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="font-11 opacity-70 mt-2">
+                            Window: @FormatLocal(occurrence.OpensAtUtc) to @FormatLocal(occurrence.ClosesAtUtc)
+                        </div>
+                    </div>
+                </div>
+            }
+        }
+    }
+
+    <div class="mt-4">
+        <AppKitFooterCard />
+    </div>
+</div>
+
+@code {
+    private bool _isLoading = true;
+    private ProfileSummary? _activeProfile;
+    private int _pendingCount;
+
+    private readonly List<ChoreOccurrenceModel> _occurrences = [];
+    private readonly HashSet<Guid> _busyOccurrenceIds = [];
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        // Avoid JS/local storage during prerender.
+        if (RendererInfo?.IsInteractive != true)
+        {
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        await InvokeAsync(StateHasChanged);
+
+        var profilesResult = await ProfileService.GetProfilesAsync();
+        if (!profilesResult.TryGetValueOrNotify(Notifications, "Failed to load profiles.", out var list, out _))
+        {
+            _isLoading = false;
+            return;
+        }
+
+        _activeProfile = list.ActiveProfileId is { } id
+            ? list.Profiles.FirstOrDefault(profile => profile.Id == id)
+            : null;
+
+        _occurrences.Clear();
+        _pendingCount = 0;
+
+        if (_activeProfile?.Type == ProfileType.Parent)
+        {
+            var pendingResult = await ChoreService.GetPendingOccurrences(take: 50);
+            if (pendingResult.TryGetValue(out var pending))
+            {
+                _pendingCount = pending.Occurrences.Count;
+            }
+        }
+        else if (_activeProfile?.Type == ProfileType.Child)
+        {
+            var result = await ChoreService.GetMyOccurrences(take: 100);
+            if (result.TryGetValueOrNotify(Notifications, "Failed to load chores.", out var model, out _))
+            {
+                _occurrences.AddRange(model.Occurrences.OrderBy(x => x.DueAtUtc));
+            }
+        }
+
+        _isLoading = false;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private bool CanComplete(ChoreOccurrenceModel occurrence)
+    {
+        if (!string.Equals(occurrence.Status, "pending", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        return now >= occurrence.OpensAtUtc && now <= occurrence.ClosesAtUtc;
+    }
+
+    private async Task CompleteAsync(ChoreOccurrenceModel occurrence)
+    {
+        if (_busyOccurrenceIds.Contains(occurrence.OccurrenceId))
+        {
+            return;
+        }
+
+        _busyOccurrenceIds.Add(occurrence.OccurrenceId);
+        await InvokeAsync(StateHasChanged);
+
+        try
+        {
+            var result = await ChoreService.CompleteOccurrence(occurrence.OccurrenceId);
+            if (!result.TryGetValueOrNotify(Notifications, "Failed to complete chore.", out var updated, out _))
+            {
+                return;
+            }
+
+            var index = _occurrences.FindIndex(candidate => candidate.OccurrenceId == updated.OccurrenceId);
+            if (index >= 0)
+            {
+                _occurrences[index] = updated;
+            }
+
+            var message = updated.Status.Equals("pending_approval", StringComparison.OrdinalIgnoreCase)
+                ? "Completed. Waiting for parent approval."
+                : "Completed.";
+
+            Notifications.ShowSuccess(message);
+        }
+        finally
+        {
+            _busyOccurrenceIds.Remove(occurrence.OccurrenceId);
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private static string FormatLocal(DateTimeOffset utc)
+        => utc.ToLocalTime().ToString("ddd MMM d, h:mm tt");
+
+    private static string StatusBadgeClass(string status)
+        => status.ToLowerInvariant() switch
+        {
+            "pending" => "bg-highlight text-white",
+            "pending_approval" => "bg-orange-dark text-white",
+            "approved" => "bg-green-dark text-white",
+            "rejected" => "bg-red-dark text-white",
+            "missed" => "bg-dark text-white",
+            _ => "bg-dark text-white"
+        };
+}
+

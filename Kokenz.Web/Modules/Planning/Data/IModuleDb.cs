@@ -9,4 +9,6 @@ public interface IModuleDb : IKokenzDb
     static string SchemaName => nameof(Planning).ToLower();
     
     DbSet<Goal> Goals { get; }
+    DbSet<ChoreAssignment> ChoreAssignments { get; }
+    DbSet<ChoreOccurrence> ChoreOccurrences { get; }
 }

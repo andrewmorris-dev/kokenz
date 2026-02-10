@@ -61,6 +61,15 @@ public sealed class AuthorizationDecorator(
                 code: "parent_profile_required");
         }
 
+        if (string.Equals(policy, IdentityPolicyNames.ChildProfile, StringComparison.Ordinal))
+        {
+            return new ApiProblemException(
+                StatusCodes.Status403Forbidden,
+                "Child profile required.",
+                detail: "Select a child profile to continue.",
+                code: "child_profile_required");
+        }
+
         if (string.Equals(policy, IdentityPolicyNames.ActiveAccount, StringComparison.Ordinal))
         {
             return new ApiProblemException(

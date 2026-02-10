@@ -1,4 +1,5 @@
 using Kokenz.Web.Modules.Planning.Domain.Model;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Kokenz.Web.Modules.Planning.Data.Config;
@@ -29,5 +30,13 @@ public class GoalConfig() : Kokenz.Web.Platform.Core.Data.Configs.EntityConfig<G
             .IsRequired();
 
         builder.Property(e => e.ImageAssetId);
+
+        builder.Property(e => e.TokenCost)
+            .IsRequired()
+            .HasDefaultValue(0);
+
+        builder.Property(e => e.RedemptionRequiresApproval)
+            .IsRequired()
+            .HasDefaultValue(true);
     }
 }

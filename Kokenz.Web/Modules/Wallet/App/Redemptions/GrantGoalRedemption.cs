@@ -1,0 +1,168 @@
+using FluentValidation;
+using Kokenz.Web.Modules.Wallet.Data;
+using Kokenz.Web.Modules.Wallet.Domain.Model;
+using Kokenz.Web.Platform.Core.Endpoints;
+using Kokenz.Web.Platform.Core.Handler;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+
+namespace Kokenz.Web.Modules.Wallet.App.Redemptions;
+
+/// <summary>
+/// Wallet module use case for granting an approved redemption as a parent.
+/// </summary>
+internal sealed class GrantGoalRedemption : Kokenz.Web.Shared.Wallet.Redemptions.GrantGoalRedemption
+{
+    internal sealed class Handler(IModuleDb db, IHandlerContextAccessor accessor)
+        : HandlerBase(accessor), IHandler<Request, Response>
+    {
+        public async Task<Response> Execute(Request request, CancellationToken cancellationToken)
+        {
+            var householdId = RequireHouseholdId();
+            var parentProfileId = RequireProfileId();
+
+            var childProfileId = request.ChildProfileId;
+
+            var account = await db.WalletAccounts
+                .SingleOrDefaultAsync(
+                    candidate => candidate.HouseholdId == householdId && candidate.ChildProfileId == childProfileId,
+                    cancellationToken);
+
+            if (account is null)
+            {
+                account = WalletAccount.Create(householdId, childProfileId);
+                db.WalletAccounts.Add(account);
+            }
+
+            var currentBalance = account.Balance;
+            var goalCost = request.GoalTokenCost;
+            var suggestedTokensToCharge = Math.Min(goalCost, currentBalance);
+
+            var tokensToCharge = request.TokensToCharge ?? suggestedTokensToCharge;
+            if (tokensToCharge < 0)
+            {
+                throw new ApiProblemException(
+                    StatusCodes.Status400BadRequest,
+                    "Invalid redemption amount.",
+                    "Tokens to charge cannot be negative.",
+                    code: "invalid_tokens_to_charge");
+            }
+
+            if (tokensToCharge > suggestedTokensToCharge)
+            {
+                throw new ApiProblemException(
+                    StatusCodes.Status409Conflict,
+                    "Insufficient token balance.",
+                    "Tokens to charge exceeds the available balance for this redemption.",
+                    code: "insufficient_tokens");
+            }
+
+            if (request.TokensToCharge is not null && tokensToCharge != suggestedTokensToCharge && string.IsNullOrWhiteSpace(request.OverrideReason))
+            {
+                throw new ApiProblemException(
+                    StatusCodes.Status400BadRequest,
+                    "Override reason required.",
+                    "A reason is required when overriding the default tokens-to-charge amount.",
+                    code: "override_reason_required");
+            }
+
+            var now = DateTimeOffset.UtcNow;
+
+            var redemption = WalletRedemption.CreatePending(
+                householdId,
+                childProfileId,
+                requestedByProfileId: parentProfileId,
+                request.GoalId,
+                request.GoalName,
+                goalCost,
+                request.RedemptionRequiresApproval);
+
+            db.WalletRedemptions.Add(redemption);
+
+            account.ApplyDelta(-tokensToCharge);
+
+            var entry = WalletLedgerEntry.Create(
+                householdId,
+                childProfileId,
+                actorProfileId: parentProfileId,
+                WalletLedgerEntryTypes.Spent,
+                amount: -tokensToCharge,
+                reason: $"Granted goal redemption: {request.GoalName}",
+                occurredOnUtc: now,
+                balanceAfter: account.Balance,
+                referenceType: WalletLedgerReferenceTypes.Redemption,
+                referenceId: redemption.Id);
+
+            db.WalletLedgerEntries.Add(entry);
+            redemption.Approve(parentProfileId, now, tokensToCharge, entry.Id, request.OverrideReason);
+
+            await db.SaveChangesAsync(cancellationToken);
+
+            return new Response(new Kokenz.Web.Shared.Wallet.Redemptions.WalletRedemptionResponse(
+                redemption.Id,
+                redemption.ChildProfileId,
+                redemption.GoalId,
+                redemption.GoalName,
+                redemption.GoalTokenCost,
+                redemption.RedemptionRequiresApproval,
+                Kokenz.Web.Shared.Wallet.Redemptions.WalletRedemptionStatusValues.Approved,
+                TokensCharged: tokensToCharge,
+                LedgerEntryId: entry.Id,
+                Balance: account.Balance));
+        }
+
+        private Guid RequireHouseholdId()
+        {
+            if (Context.HouseholdId is not { } householdId || householdId == Guid.Empty)
+            {
+                throw new InvalidOperationException("Active household context is required.");
+            }
+
+            return householdId;
+        }
+
+        private Guid RequireProfileId()
+        {
+            if (Context.ProfileId is not { } profileId || profileId == Guid.Empty)
+            {
+                throw new InvalidOperationException("Active profile context is required.");
+            }
+
+            return profileId;
+        }
+    }
+
+    internal sealed class Validator : AbstractValidator<Request>
+    {
+        public Validator()
+        {
+            RuleFor(request => request.ChildProfileId)
+                .NotEmpty();
+
+            RuleFor(request => request.GoalId)
+                .NotEmpty();
+
+            RuleFor(request => request.GoalName)
+                .NotEmpty()
+                .Must(value => !string.IsNullOrWhiteSpace(value))
+                .MaximumLength(WalletRedemption.Rules.GoalNameMaxLength);
+
+            RuleFor(request => request.GoalTokenCost)
+                .GreaterThanOrEqualTo(0);
+
+            When(request => request.TokensToCharge is not null, () =>
+            {
+                RuleFor(request => request.TokensToCharge)
+                    .GreaterThanOrEqualTo(0);
+            });
+
+            When(request => request.OverrideReason is not null, () =>
+            {
+                RuleFor(request => request.OverrideReason)
+                    .NotEmpty()
+                    .Must(value => !string.IsNullOrWhiteSpace(value))
+                    .MaximumLength(WalletRedemption.Rules.DecisionReasonMaxLength);
+            });
+        }
+    }
+}

@@ -52,7 +52,12 @@ internal class GetGoals : Kokenz.Web.Shared.Planning.Goals.GetGoals
             var goals = await db.Goals.AsNoTracking()
                 .Where(goal => goal.HouseholdId == householdId)
                 .OrderBy(goal => goal.Name)
-                .Select(goal => new GoalItem(goal.Id, goal.Name, goal.ImageAssetId))
+                .Select(goal => new GoalItem(
+                    goal.Id,
+                    goal.Name,
+                    goal.ImageAssetId,
+                    goal.TokenCost,
+                    goal.RedemptionRequiresApproval))
                 .ToListAsync(cancellationToken);
 
             return new Response(goals);

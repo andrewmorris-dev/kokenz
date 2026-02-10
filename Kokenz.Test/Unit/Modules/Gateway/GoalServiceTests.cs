@@ -32,7 +32,12 @@ public sealed class GoalServiceTests
         await using var stream = new MemoryStream(new byte[] { 0x6C, 0x65 });
         var upload = new GoalImageUpload("lego.png", "image/png", stream, stream.Length);
 
-        var result = await goalService.Create("Trip", upload, CancellationToken.None);
+        var result = await goalService.Create(
+            "Trip",
+            tokenCost: 100,
+            redemptionRequiresApproval: true,
+            upload,
+            CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value.ShouldNotBeNull();

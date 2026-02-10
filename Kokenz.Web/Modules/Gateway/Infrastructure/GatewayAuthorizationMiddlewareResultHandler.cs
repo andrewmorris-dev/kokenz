@@ -71,6 +71,20 @@ internal sealed class GatewayAuthorizationMiddlewareResultHandler : IAuthorizati
                 TraceId: context.TraceIdentifier);
         }
 
+        var requiresChildProfile = authorizeData?.Any(data =>
+                string.Equals(data.Policy, IdentityPolicyNames.ChildProfile, StringComparison.Ordinal))
+            ?? false;
+
+        if (requiresChildProfile)
+        {
+            return new ResultProblem(
+                "Child profile required.",
+                "Select a child profile to continue.",
+                StatusCodes.Status403Forbidden,
+                Code: "child_profile_required",
+                TraceId: context.TraceIdentifier);
+        }
+
         var requiresActiveAccount = authorizeData?.Any(data =>
                 string.Equals(data.Policy, IdentityPolicyNames.ActiveAccount, StringComparison.Ordinal))
             ?? false;

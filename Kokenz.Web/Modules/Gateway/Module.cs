@@ -1,4 +1,6 @@
+using Kokenz.Shared.App.Chores;
 using Kokenz.Shared.App.Goals;
+using Kokenz.Shared.App.Wallet;
 using Kokenz.Shared.App.Profiles;
 using Kokenz.Web.Client.Services;
 using Kokenz.Web.Modules.Auth.Data;
@@ -194,6 +196,8 @@ public class Module : IModule
         builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, Infrastructure.GatewayAuthorizationMiddlewareResultHandler>();
 
         builder.Services.AddScoped<Kokenz.Shared.App.Goals.IGoalService, GoalService>();
+        builder.Services.AddScoped<IWalletService, WalletService>();
+        builder.Services.AddScoped<IChoreService, ChoreService>();
         builder.Services.AddScoped<IProfileService, ServerProfileService>();
         builder.Services.AddScoped<IProfileSessionService, ServerProfileSessionService>();
         builder.Services.AddScoped<PricingCatalogService>();

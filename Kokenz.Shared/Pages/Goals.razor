@@ -1,0 +1,271 @@
+@page "/app/goals"
+@attribute [Authorize]
+@using Kokenz.Shared.App.Goals
+@using Kokenz.Shared.App.Profiles
+@using Kokenz.Shared.App.Wallet
+@inject IProfileService ProfileService
+@inject IGoalService GoalService
+@inject IWalletService WalletService
+@inject INotificationService Notifications
+
+<PageTitle>Goals</PageTitle>
+
+<div class="header header-fixed header-logo-center header-auto-show">
+    <a href="/app" class="header-title">Goals</a>
+    <button type="button" data-back-button class="header-icon header-icon-1"><i class="fas fa-chevron-left"></i></button>
+    <button type="button" data-menu="menu-main" class="header-icon header-icon-4"><i class="fas fa-bars"></i></button>
+</div>
+
+<div class="page-content header-clear-small">
+    @if (_isLoading)
+    {
+        <div class="card card-style">
+            <div class="content text-center opacity-70">Loading goals...</div>
+        </div>
+    }
+    else if (_activeProfile is null)
+    {
+        <div class="card card-style">
+            <div class="content text-center">
+                <h4 class="mb-2">Select a profile</h4>
+                <p class="opacity-70 mb-4">Choose who is using Kokenz to see goals.</p>
+                <a class="btn btn-full gradient-highlight font-600 rounded-sm" href="/app/profiles">Go to profiles</a>
+            </div>
+        </div>
+    }
+    else
+    {
+        @if (_activeProfile.Type == ProfileType.Parent)
+        {
+            <div class="card card-style">
+                <div class="content">
+                    <h5 class="mb-3">Create goal</h5>
+
+                    <div class="mb-3">
+                        <label class="form-label">Name</label>
+                        <input class="form-control" @bind="_newGoalName" maxlength="200"/>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-6 mb-3">
+                            <label class="form-label">Token cost</label>
+                            <input class="form-control" type="number" min="0" step="1" @bind="_newGoalTokenCost"/>
+                        </div>
+                        <div class="col-6 mb-3">
+                            <label class="form-label">Redemption requires approval</label>
+                            <div class="form-check mt-2">
+                                <input class="form-check-input" type="checkbox" id="goalApproval" @bind="_newGoalRequiresApproval"/>
+                                <label class="form-check-label" for="goalApproval">Parent approves</label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button type="button"
+                            class="btn btn-full gradient-highlight font-600 rounded-sm"
+                            disabled="@_isSubmitting"
+                            @onclick="CreateGoalAsync">
+                        @(_isSubmitting ? "Creating..." : "Create goal")
+                    </button>
+
+                    <div class="font-11 opacity-70 mt-2">
+                        Image upload is not wired in the UI yet (backend supports it).
+                    </div>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="content">
+                <h1 class="mb-1">Goals</h1>
+                <p class="opacity-70 mb-0">Redeem tokens for rewards.</p>
+            </div>
+        }
+
+        @if (_goals.Count == 0)
+        {
+            <div class="card card-style">
+                <div class="content text-center opacity-70">No goals yet.</div>
+            </div>
+        }
+        else
+        {
+            @foreach (var goal in _goals)
+            {
+                <div class="card card-style">
+                    <div class="content">
+                        <div class="d-flex mb-1">
+                            <div class="align-self-center">
+                                <h5 class="mb-0">@goal.Name</h5>
+                                <div class="font-12 opacity-70">
+                                    Cost: <span class="font-600">@goal.TokenCost</span> tokens
+                                </div>
+                            </div>
+                            <div class="ms-auto align-self-center text-end">
+                                @if (goal.RedemptionRequiresApproval)
+                                {
+                                    <span class="badge bg-dark text-white">Needs approval</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-green-dark text-white">Instant</span>
+                                }
+                            </div>
+                        </div>
+
+                        @if (_activeProfile.Type == ProfileType.Child)
+                        {
+                            <div class="divider mb-2"></div>
+
+                            <button type="button"
+                                    class="btn btn-full gradient-highlight font-600 rounded-sm"
+                                    disabled="@_busyGoalIds.Contains(goal.GoalId)"
+                                    @onclick="() => RedeemAsync(goal.GoalId)">
+                                Redeem
+                            </button>
+                        }
+                    </div>
+                </div>
+            }
+        }
+    }
+
+    <div class="mt-4">
+        <AppKitFooterCard />
+    </div>
+</div>
+
+@code {
+    private bool _isLoading = true;
+    private bool _isSubmitting;
+
+    private ProfileSummary? _activeProfile;
+    private readonly List<GoalSummaryModel> _goals = [];
+    private readonly HashSet<Guid> _busyGoalIds = [];
+
+    private string _newGoalName = string.Empty;
+    private int _newGoalTokenCost;
+    private bool _newGoalRequiresApproval = true;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        if (RendererInfo?.IsInteractive != true)
+        {
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        await InvokeAsync(StateHasChanged);
+
+        var profilesResult = await ProfileService.GetProfilesAsync();
+        if (!profilesResult.TryGetValueOrNotify(Notifications, "Failed to load profiles.", out var list, out _))
+        {
+            _isLoading = false;
+            return;
+        }
+
+        _activeProfile = list.ActiveProfileId is { } id
+            ? list.Profiles.FirstOrDefault(profile => profile.Id == id)
+            : null;
+
+        await RefreshGoalsAsync();
+
+        _isLoading = false;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task RefreshGoalsAsync()
+    {
+        _goals.Clear();
+
+        var result = await GoalService.Get();
+        if (result.TryGetValueOrNotify(Notifications, "Failed to load goals.", out var page, out _))
+        {
+            _goals.AddRange(page.Goals);
+        }
+    }
+
+    private async Task CreateGoalAsync()
+    {
+        if (_isSubmitting)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_newGoalName))
+        {
+            Notifications.ShowError("Goal name is required.");
+            return;
+        }
+
+        _isSubmitting = true;
+        await InvokeAsync(StateHasChanged);
+
+        try
+        {
+            var result = await GoalService.Create(
+                _newGoalName,
+                _newGoalTokenCost,
+                _newGoalRequiresApproval,
+                image: null);
+
+            if (!result.TryGetValueOrNotify(Notifications, "Goal creation failed.", out _, out _))
+            {
+                return;
+            }
+
+            Notifications.ShowSuccess("Goal created.");
+            _newGoalName = string.Empty;
+            _newGoalTokenCost = 0;
+            _newGoalRequiresApproval = true;
+
+            await RefreshGoalsAsync();
+        }
+        finally
+        {
+            _isSubmitting = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task RedeemAsync(Guid goalId)
+    {
+        if (_busyGoalIds.Contains(goalId))
+        {
+            return;
+        }
+
+        _busyGoalIds.Add(goalId);
+        await InvokeAsync(StateHasChanged);
+
+        try
+        {
+            var result = await WalletService.RedeemGoal(goalId);
+            if (!result.TryGetValueOrNotify(Notifications, "Redemption failed.", out var redemption, out _))
+            {
+                return;
+            }
+
+            var message = redemption.Status.Equals("approved", StringComparison.OrdinalIgnoreCase)
+                ? $"Redeemed. Charged {redemption.TokensCharged ?? 0} tokens."
+                : "Redemption requested. Waiting for parent approval.";
+
+            Notifications.ShowSuccess(message);
+        }
+        finally
+        {
+            _busyGoalIds.Remove(goalId);
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+}
+

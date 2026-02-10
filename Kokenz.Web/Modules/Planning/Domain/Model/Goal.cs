@@ -19,6 +19,22 @@ public class Goal : EntityWithAuditAndStatus<Guid>
     public Guid? ImageAssetId { get; private set; }
 
     /// <summary>
+    /// Token cost required to redeem this goal.
+    /// </summary>
+    /// <remarks>
+    /// A cost of <c>0</c> allows a goal to be redeemed for free.
+    /// </remarks>
+    public int TokenCost { get; private set; }
+
+    /// <summary>
+    /// Whether this goal requires parent approval before it can be redeemed.
+    /// </summary>
+    /// <remarks>
+    /// Defaults to <c>true</c> for new goals.
+    /// </remarks>
+    public bool RedemptionRequiresApproval { get; private set; } = true;
+
+    /// <summary>
     /// Creates a new <see cref="Goal"/> with the provided name.
     /// </summary>
     /// <param name="name">The goal name. Must not be blank and must not exceed <see cref="Rules.NameMaxLength"/>.</param>
@@ -29,7 +45,12 @@ public class Goal : EntityWithAuditAndStatus<Guid>
     /// <remarks>
     /// Raises a <c>GoalCreated</c> domain event.
     /// </remarks>
-    public static Goal Create(string name, Guid householdId, Guid createdByProfileId)
+    public static Goal Create(
+        string name,
+        int tokenCost,
+        bool redemptionRequiresApproval,
+        Guid householdId,
+        Guid createdByProfileId)
     {
         if (householdId == Guid.Empty)
         {
@@ -46,6 +67,11 @@ public class Goal : EntityWithAuditAndStatus<Guid>
             throw new ArgumentException("Goal name is required.", nameof(name));
         }
 
+        if (tokenCost < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(tokenCost), "Token cost cannot be negative.");
+        }
+
         var trimmedName = name.Trim();
         if (trimmedName.Length > Rules.NameMaxLength)
         {
@@ -57,7 +83,9 @@ public class Goal : EntityWithAuditAndStatus<Guid>
             Id = Guid.CreateVersion7(),
             HouseholdId = householdId,
             CreatedByProfileId = createdByProfileId,
-            Name = trimmedName
+            Name = trimmedName,
+            TokenCost = tokenCost,
+            RedemptionRequiresApproval = redemptionRequiresApproval
         };
         
         goal.AddEvent(new GoalCreated(goal.Id, goal.Name));

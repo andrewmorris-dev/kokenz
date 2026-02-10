@@ -52,6 +52,13 @@ public sealed class ProfileAuthorizationHandler(
                 return;
             }
         }
+        else if (requirement.RequiredType is ProfileType.Child)
+        {
+            if (resolved.IsParent)
+            {
+                return;
+            }
+        }
 
         context.Succeed(requirement);
     }

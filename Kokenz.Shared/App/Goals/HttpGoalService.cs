@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -20,11 +21,15 @@ internal sealed class HttpGoalService(HttpClient httpClient) : IGoalService
     /// </summary>
     public async Task<Result<GoalCreateResponse>> Create(
         string name,
+        int tokenCost,
+        bool redemptionRequiresApproval,
         GoalImageUpload? image,
         CancellationToken cancellationToken = default)
     {
         using var content = new MultipartFormDataContent();
         content.Add(new StringContent(name ?? string.Empty), "name");
+        content.Add(new StringContent(tokenCost.ToString(CultureInfo.InvariantCulture)), "tokenCost");
+        content.Add(new StringContent(redemptionRequiresApproval ? "true" : "false"), "redemptionRequiresApproval");
 
         if (image is not null)
         {
