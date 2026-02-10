@@ -13,6 +13,12 @@ env:
   # mounted toolcache volume (act-toolcache -> /opt/hostedtoolcache).
   # This avoids zipping/unzipping multi-GB caches and makes subsequent restores fast.
   NUGET_PACKAGES: /opt/hostedtoolcache/nuget/packages
+  # NuGet also has HTTP metadata caches and plugins cache; persisting them helps
+  # avoid repeated index/registration downloads across runs.
+  NUGET_HTTP_CACHE_PATH: /opt/hostedtoolcache/nuget/http-cache
+  NUGET_PLUGINS_CACHE_PATH: /opt/hostedtoolcache/nuget/plugins-cache
+  # CI optimization: don't download/keep XML docs for packages.
+  NUGET_XMLDOC_MODE: skip
 
 jobs:
   test:
@@ -32,8 +38,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "${NUGET_PACKAGES}"
+          mkdir -p "${NUGET_PACKAGES}" "${NUGET_HTTP_CACHE_PATH}" "${NUGET_PLUGINS_CACHE_PATH}"
           echo "Using NUGET_PACKAGES=${NUGET_PACKAGES}"
+          echo "Using NUGET_HTTP_CACHE_PATH=${NUGET_HTTP_CACHE_PATH}"
+          echo "Using NUGET_PLUGINS_CACHE_PATH=${NUGET_PLUGINS_CACHE_PATH}"
+          dotnet nuget locals all --list
 
       - name: Validate required secrets
         shell: bash
@@ -68,6 +77,30 @@ jobs:
             --username "$TELERIK_USERNAME" \
             --password "$TELERIK_PASSWORD" \
             --store-password-in-clear-text
+          dotnet nuget list source
+
+      - name: Enable NuGet source mapping (avoid Telerik feed for non-Telerik packages)
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # Create a repo-level NuGet.config so NuGet merges it with the user config
+          # where the Telerik credentials are stored.
+          cat > NuGet.config <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSourceMapping>
+              <packageSource key="telerik">
+                <package pattern="Telerik.*" />
+              </packageSource>
+              <packageSource key="nuget.org">
+                <package pattern="*" />
+              </packageSource>
+            </packageSourceMapping>
+          </configuration>
+          EOF
+
+          echo "NuGet source mapping enabled."
 
       - name: Configure Telerik license (TELERIK_LICENSE_PATH)
         shell: bash
