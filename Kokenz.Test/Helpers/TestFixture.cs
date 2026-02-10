@@ -1,4 +1,5 @@
 using Aspire.Hosting;
+using Aspire.Hosting.ApplicationModel;
 using Kokenz.Web.Platform.Core.Data.Seeder;
 using Kokenz.Migrations;
 using Microsoft.AspNetCore.Hosting;
@@ -277,7 +278,9 @@ public class TestFixture : IAsyncLifetime
         var dockerHost = Environment.GetEnvironmentVariable("KOKENZ_TEST_DOCKER_HOST");
         if (string.IsNullOrWhiteSpace(dockerHost))
         {
-            dockerHost = "host.docker.internal";
+            // Prefer Aspire's container tunnel hostname (when enabled) to provide a
+            // stable container-to-host route in CI runners.
+            dockerHost = KnownHostNames.DefaultContainerTunnelHostName;
         }
 
         dockerHost = dockerHost.Trim();
