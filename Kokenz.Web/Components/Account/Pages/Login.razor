@@ -93,6 +93,7 @@
     protected override async Task OnInitializedAsync()
     {
         Input ??= new();
+        Input.Passkey ??= new PasskeyInputModel();
 
         editContext = new EditContext(Input);
 

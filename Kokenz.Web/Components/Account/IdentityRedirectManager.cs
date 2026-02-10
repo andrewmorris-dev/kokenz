@@ -8,6 +8,10 @@ internal sealed class IdentityRedirectManager(NavigationManager navigationManage
 {
     public const string StatusCookieName = "Identity.StatusMessage";
 
+    // Web-host identity flows should always route through /profiles so the gateway can establish
+    // the HttpOnly device-session cookie via a form POST before entering /app.
+    private const string ProfileSelectionPath = "/profiles";
+
     private static readonly CookieBuilder StatusCookieBuilder = new()
     {
         SameSite = SameSiteMode.Strict,
@@ -34,6 +38,13 @@ internal sealed class IdentityRedirectManager(NavigationManager navigationManage
         navigationManager.NavigateTo(uri, forceLoad: forceLoad);
     }
 
+    public void RedirectTo(string uri, Dictionary<string, object?> queryParameters)
+    {
+        var uriWithoutQuery = navigationManager.ToAbsoluteUri(uri).GetLeftPart(UriPartial.Path);
+        var newUri = navigationManager.GetUriWithQueryParameters(uriWithoutQuery, queryParameters);
+        RedirectTo(newUri);
+    }
+
     public void RedirectToReturnUrl(string? returnUrl, string defaultUrl, bool forceLoad = false)
     {
         var target = string.IsNullOrWhiteSpace(returnUrl) || string.Equals(returnUrl, "/", StringComparison.Ordinal)
@@ -46,7 +57,7 @@ internal sealed class IdentityRedirectManager(NavigationManager navigationManage
     public void RedirectToProfileSelection(string? returnUrl, bool forceLoad = false)
     {
         var normalizedReturnUrl = NormalizeReturnUrl(returnUrl);
-        var targetBase = ResolveProfileSelectionPath(normalizedReturnUrl);
+        var targetBase = ProfileSelectionPath;
 
         if (!string.IsNullOrWhiteSpace(normalizedReturnUrl))
         {
@@ -58,13 +69,6 @@ internal sealed class IdentityRedirectManager(NavigationManager navigationManage
         }
 
         RedirectTo(targetBase, forceLoad);
-    }
-
-    public void RedirectTo(string uri, Dictionary<string, object?> queryParameters)
-    {
-        var uriWithoutQuery = navigationManager.ToAbsoluteUri(uri).GetLeftPart(UriPartial.Path);
-        var newUri = navigationManager.GetUriWithQueryParameters(uriWithoutQuery, queryParameters);
-        RedirectTo(newUri);
     }
 
     public void RedirectToWithStatus(string uri, string message, HttpContext context, bool forceLoad = false)
@@ -94,12 +98,6 @@ internal sealed class IdentityRedirectManager(NavigationManager navigationManage
 
         return returnUrl.StartsWith("/", StringComparison.Ordinal) ? returnUrl : "/" + returnUrl;
     }
-
-    private static string ResolveProfileSelectionPath(string? returnUrl)
-        => !string.IsNullOrWhiteSpace(returnUrl)
-            && returnUrl.StartsWith("/app", StringComparison.OrdinalIgnoreCase)
-            ? "/app/profiles"
-            : "/profiles";
 
     public void RedirectToCurrentPage() => RedirectTo(CurrentPath, forceLoad: true);
 

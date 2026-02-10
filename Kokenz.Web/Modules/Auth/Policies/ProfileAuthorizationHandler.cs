@@ -39,20 +39,17 @@ public sealed class ProfileAuthorizationHandler(
             return;
         }
 
-        if (requirement.RequiredType is ProfileType requiredType)
+        if (requirement.RequiredType is ProfileType.Parent)
         {
-            if (requiredType == ProfileType.Parent)
+            if (!resolved.IsParent)
             {
-                if (!resolved.IsParent)
-                {
-                    return;
-                }
+                return;
+            }
 
-                if (resolved.ParentVerifiedUntilUtc is not { } verifiedUntilUtc ||
-                    verifiedUntilUtc <= DateTimeOffset.UtcNow)
-                {
-                    return;
-                }
+            if (resolved.RequiresPin && (resolved.ParentVerifiedUntilUtc is not { } verifiedUntilUtc ||
+                verifiedUntilUtc <= DateTimeOffset.UtcNow))
+            {
+                return;
             }
         }
 

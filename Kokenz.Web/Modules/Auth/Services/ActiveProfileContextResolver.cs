@@ -110,11 +110,18 @@ internal sealed class ActiveProfileContextResolver(
         }
 
         var isParent = profile.Type == ProfileType.Parent;
+        var requiresPin = profile.RequiresPin;
         var verifiedUntil = session.ParentVerifiedUntilUtc;
 
         var changed = false;
 
-        if (isParent && verifiedUntil is { } until && until > now)
+        if (isParent && !requiresPin && verifiedUntil is not null)
+        {
+            session.ClearParentVerification(now);
+            verifiedUntil = null;
+            changed = true;
+        }
+        else if (isParent && requiresPin && verifiedUntil is { } until && until > now)
         {
             var idleMinutes = options.Value.DeviceSession.ParentVerifiedIdleMinutes;
             if (idleMinutes > 0)
@@ -144,6 +151,7 @@ internal sealed class ActiveProfileContextResolver(
             profile.HouseholdId,
             profile.Id,
             isParent,
+            requiresPin,
             verifiedUntil));
     }
 

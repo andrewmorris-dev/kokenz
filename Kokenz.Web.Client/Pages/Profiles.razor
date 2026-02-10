@@ -138,8 +138,33 @@
                             }
                         </div>
                     }
+                    @if (ActiveProfile.Profile is { Type: ProfileType.Parent })
+                    {
+                        <div class="col">
+                            <button type="button"
+                                    class="d-block text-center bg-white border-radius-6px box-shadow-quadruple-large h-100 p-30px transition-inner-all border-0 w-100"
+                                    @onclick="() => CreateProfileDialog.Open(ProfileType.Child)">
+                                <div class="rounded-circle bg-very-light-gray d-inline-flex align-items-center justify-content-center mb-10px"
+                                     style="width:112px;height:112px;">
+                                    <i class="fa-solid fa-plus fs-30 text-base-color" aria-hidden="true"></i>
+                                </div>
+                                <div class="text-dark-gray fw-600 fs-18 mb-5px">Add profile</div>
+                                <div class="fs-13 text-medium-gray">Create a child or parent profile</div>
+                            </button>
+                        </div>
+                    }
                 </div>
             </form>
+
+            @if (_autoSelectProfileId is { } autoProfileId)
+            {
+                <form id="auto-profile-select-form" method="post" action="/api/gateway/profiles/select" class="d-none">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="selectionPath" value="/profiles" />
+                    <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+                    <input type="hidden" name="profileId" value="@autoProfileId" />
+                </form>
+            }
         }
     </div>
 </section>

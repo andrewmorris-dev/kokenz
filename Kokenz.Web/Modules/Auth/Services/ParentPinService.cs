@@ -118,7 +118,7 @@ public sealed class ParentPinService(
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    private void EnsureParentProfile(Profile profile)
+    private static void EnsureParentProfile(Profile profile)
     {
         if (profile.Type != ProfileType.Parent)
         {

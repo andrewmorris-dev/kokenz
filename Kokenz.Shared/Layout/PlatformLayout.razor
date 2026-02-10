@@ -10,9 +10,17 @@
 
 @code {
     private Type ResolvedLayout
-        => FormFactor.IsWebHost()
-            ? (IsAppRoute ? LayoutResolver.AppLayout : LayoutResolver.WebLayout)
-            : LayoutResolver.AppLayout;
+    {
+        get
+        {
+            if (!FormFactor.IsWebHost())
+            {
+                return LayoutResolver.AppLayout;
+            }
+
+            return IsAppRoute ? LayoutResolver.AppLayout : LayoutResolver.WebLayout;
+        }
+    }
 
     private bool IsAppRoute
         => new Uri(NavigationManager.Uri).AbsolutePath.StartsWith("/app", StringComparison.OrdinalIgnoreCase);

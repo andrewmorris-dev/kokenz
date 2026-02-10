@@ -10,4 +10,7 @@ public sealed record WelcomeEmailTemplateModel(string EmailAddress);
 
 public sealed record ParentPinResetTemplateModel(string ResetToken);
 
-public sealed record ParentPinResetCompletedTemplateModel;
+public sealed record ParentPinResetCompletedTemplateModel
+{
+    public static readonly ParentPinResetCompletedTemplateModel Instance = new();
+}

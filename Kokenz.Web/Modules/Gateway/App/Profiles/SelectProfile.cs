@@ -74,78 +74,78 @@ internal sealed class SelectProfile
                 .WithTags("Gateway")
                 .RequireAuthorization();
         }
+
+        private static string? NormalizePin(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return null;
+            }
+
+            return value.Trim();
+        }
+
+        private static string NormalizeSelectionPath(string? value)
+        {
+            if (string.Equals(value, "/app/profiles", StringComparison.OrdinalIgnoreCase))
+            {
+                return "/app/profiles";
+            }
+
+            return "/profiles";
+        }
+
+        private static string? NormalizeReturnUrl(string? returnUrl)
+        {
+            if (string.IsNullOrWhiteSpace(returnUrl) || string.Equals(returnUrl, "/", StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            if (Uri.TryCreate(returnUrl, UriKind.Absolute, out var absolute))
+            {
+                return absolute.PathAndQuery;
+            }
+
+            if (!Uri.IsWellFormedUriString(returnUrl, UriKind.Relative))
+            {
+                return null;
+            }
+
+            return returnUrl.StartsWith("/", StringComparison.Ordinal) ? returnUrl : "/" + returnUrl;
+        }
+
+        private static string BuildFailureRedirect(string selectionPath, string? returnUrl, string error, Guid? profileId)
+        {
+            var query = new Dictionary<string, string?>(StringComparer.Ordinal)
+            {
+                ["error"] = error
+            };
+
+            if (!string.IsNullOrWhiteSpace(returnUrl))
+            {
+                query["returnUrl"] = returnUrl;
+            }
+
+            if (profileId is { } id)
+            {
+                query["profileId"] = id.ToString("D");
+            }
+
+            return QueryHelpers.AddQueryString(selectionPath, query);
+        }
+
+        private static string MapError(Exception ex)
+            => ex switch
+            {
+                ParentPinRequiredException => ProfileSelectionErrors.PinRequired,
+                InvalidParentPinException => ProfileSelectionErrors.PinInvalid,
+                PinLockedException => ProfileSelectionErrors.PinLocked,
+                ParentPinNotSetException => ProfileSelectionErrors.PinNotSet,
+                ProfileNotFoundException => ProfileSelectionErrors.ProfileNotFound,
+                ProfileInactiveException => ProfileSelectionErrors.ProfileInactive,
+                ValidationException => ProfileSelectionErrors.PinInvalidFormat,
+                _ => ProfileSelectionErrors.SelectFailed
+            };
     }
-
-    private static string? NormalizePin(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return null;
-        }
-
-        return value.Trim();
-    }
-
-    private static string NormalizeSelectionPath(string? value)
-    {
-        if (string.Equals(value, "/app/profiles", StringComparison.OrdinalIgnoreCase))
-        {
-            return "/app/profiles";
-        }
-
-        return "/profiles";
-    }
-
-    private static string? NormalizeReturnUrl(string? returnUrl)
-    {
-        if (string.IsNullOrWhiteSpace(returnUrl) || string.Equals(returnUrl, "/", StringComparison.Ordinal))
-        {
-            return null;
-        }
-
-        if (Uri.TryCreate(returnUrl, UriKind.Absolute, out var absolute))
-        {
-            return absolute.PathAndQuery;
-        }
-
-        if (!Uri.IsWellFormedUriString(returnUrl, UriKind.Relative))
-        {
-            return null;
-        }
-
-        return returnUrl.StartsWith("/", StringComparison.Ordinal) ? returnUrl : "/" + returnUrl;
-    }
-
-    private static string BuildFailureRedirect(string selectionPath, string? returnUrl, string error, Guid? profileId)
-    {
-        var query = new Dictionary<string, string?>(StringComparer.Ordinal)
-        {
-            ["error"] = error
-        };
-
-        if (!string.IsNullOrWhiteSpace(returnUrl))
-        {
-            query["returnUrl"] = returnUrl;
-        }
-
-        if (profileId is { } id)
-        {
-            query["profileId"] = id.ToString("D");
-        }
-
-        return QueryHelpers.AddQueryString(selectionPath, query);
-    }
-
-    private static string MapError(Exception ex)
-        => ex switch
-        {
-            ParentPinRequiredException => ProfileSelectionErrors.PinRequired,
-            InvalidParentPinException => ProfileSelectionErrors.PinInvalid,
-            PinLockedException => ProfileSelectionErrors.PinLocked,
-            ParentPinNotSetException => ProfileSelectionErrors.PinNotSet,
-            ProfileNotFoundException => ProfileSelectionErrors.ProfileNotFound,
-            ProfileInactiveException => ProfileSelectionErrors.ProfileInactive,
-            ValidationException => ProfileSelectionErrors.PinInvalidFormat,
-            _ => ProfileSelectionErrors.SelectFailed
-        };
 }

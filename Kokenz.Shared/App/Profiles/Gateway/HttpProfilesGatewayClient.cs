@@ -188,7 +188,7 @@ internal sealed class HttpProfilesGatewayClient : IProfilesGatewayClient
     private sealed record CreateChildResponse(Guid ProfileId);
 }
 
-internal sealed class ProfilesGatewayClientException : Exception
+public sealed class ProfilesGatewayClientException : Exception
 {
     public HttpStatusCode StatusCode { get; }
 

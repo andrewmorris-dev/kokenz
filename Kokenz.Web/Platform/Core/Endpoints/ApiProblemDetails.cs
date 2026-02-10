@@ -32,6 +32,13 @@ public static class ApiProblemDetails
             }
         };
 
+    public static ProblemDetails NotFound(
+        string resource,
+        string identifier,
+        string detail,
+        IBaseUrlResolver? baseUrlResolver) =>
+        NotFound(resource, identifier, detail, baseUrlResolver?.ResolveBaseUrl());
+
     /// <summary>
     /// Creates a 409 <see cref="ProblemDetails"/> payload used when a request cannot be completed due to a resource conflict.
     /// </summary>
@@ -64,13 +71,6 @@ public static class ApiProblemDetails
 
         return problem;
     }
-
-    public static ProblemDetails NotFound(
-        string resource,
-        string identifier,
-        string detail,
-        IBaseUrlResolver? baseUrlResolver) =>
-        NotFound(resource, identifier, detail, baseUrlResolver?.ResolveBaseUrl());
 
     public static ProblemDetails Conflict(
         string detail,

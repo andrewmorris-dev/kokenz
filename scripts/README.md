@@ -40,11 +40,21 @@ Run against a specific project/solution:
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\sonar-local.ps1 -Path path\to\YourApp.csproj
 ```
 
+Run analysis + refresh suppressions + rebuild once (updates `.editorconfig` from `scripts/sonar-suppressions.json`):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\sonar-local.ps1 -Path path\to\YourApp.csproj -UpdateSuppressions
+```
+
 Skip restore:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\sonar-local.ps1 -NoRestore
 ```
+
+Notes on restore:
+- By default, `sonar-local.ps1` runs `dotnet restore --force-evaluate` with `RunLocalSonarAnalyzers=true` so the conditional analyzer packages are present in `project.assets.json`.
+- Use `-NoRestore` only if you've already restored with `RunLocalSonarAnalyzers=true` (otherwise you may get `0` Sonar issues).
 
 Parse existing SARIF without building (fast iteration on glob patterns):
 
@@ -101,22 +111,19 @@ since that usually indicates local-vs-CI/server drift.
 
 ## `sonar-generate-suppressions.ps1`
 
-Generate a centralized `GlobalSuppressions*.cs` file (assembly-level suppressions) from the local `issues.json`.
+Refresh local Sonar suppressions by updating `.editorconfig` from the local `issues.json`.
 
-This is primarily intended to deal with noisy false-positives like `S1144` (unused members/types) for patterns that are
-intentionally discovered via reflection/DI registration, without adding suppression attributes to each feature file.
+This is intended to deal with noisy false-positives (for example, reflection/DI-discovered code that static analysis
+can't easily prove is used) without adding suppression attributes to each feature file.
 
-Note: for Sonar's `S*` rules, the Roslyn analyzer does not currently appear to honor `SuppressMessage`-based suppressions
-reliably. The effective approach is to generate `.editorconfig` rule severity overrides (`dotnet_diagnostic.*.severity`),
-which Roslyn analyzers do honor.
+This script reads its suppression recipes from `scripts/sonar-suppressions.json`, so you can just say "run suppressions"
+and it will apply all configured rules without per-rule commands.
 
 ### What It Does
 
 - Reads `artifacts/sonar-local/issues.json` produced by `sonar-local.ps1`.
-- Finds in-scope issues that match a convention (by default: `S1144` for types named `Endpoint`/`Handler`/`Validator`
-  under `**/Modules/**/App/**`).
-- Optionally emits a C# file containing `[assembly: SuppressMessage(...)]` attributes targeting the specific symbols.
-- Optionally updates an `.editorconfig` block to disable the rule for the in-scope files.
+- Applies the configured rules in `scripts/sonar-suppressions.json`.
+- Updates one managed `.editorconfig` block per rule, using `dotnet_diagnostic.<RuleId>.severity = none`.
 
 ### Usage
 
@@ -126,28 +133,84 @@ which Roslyn analyzers do honor.
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\sonar-local.ps1 -Path path\to\YourApp.csproj
 ```
 
-2. Recommended: generate `.editorconfig` suppressions (works with Roslyn analyzers):
+2. Refresh suppressions (updates `.editorconfig` based on the latest `issues.json`):
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\sonar-generate-suppressions.ps1 `
-  -EditorConfigOutFile .\.editorconfig
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\sonar-generate-suppressions.ps1
 ```
 
-3. Optional: generate a C# `GlobalSuppressions*.cs` file (must be compiled into the target assembly):
+3. Rebuild / rerun `sonar-local.ps1` and confirm the noisy false positives are gone.
+
+Optional: apply only a single rule from the config:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\sonar-generate-suppressions.ps1 `
-  -OutFile path\to\YourApp\GlobalSuppressions.S1144.g.cs
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\sonar-generate-suppressions.ps1 -RuleId S1144
 ```
-
-4. Rebuild / rerun `sonar-local.ps1` and confirm the noisy false positives are gone.
 
 ### Notes
 
-- Suppressions are per-assembly. If the solution has multiple projects producing issues, generate one suppression file per project.
-- This script is conservative by default and will intentionally skip any in-scope `S1144` issues that do not match the convention,
-  so you don't accidentally blanket-ignore real unused code.
+- This script edits the repo (typically `.editorconfig`). It does not commit anything.
+- `.editorconfig` suppressions apply anywhere Roslyn analyzers run (IDE, local builds, CI).
+- Rule recipes live in `scripts/sonar-suppressions.json`. For each rule you can set:
+  - `filePathRegex` to restrict scope (repo-relative forward-slash paths).
+  - `expectedMessageRegex` + `allowedCapturedValues` to only suppress known false positives.
+  - `skipFileIfUnexpected=true` to avoid suppressing files that contain unexpected findings for that rule.
 
 ## `stripe-webhook-bootstrap.ps1`
 
 Bootstrap helper for local Stripe webhook development.
+
+## `actions-local.ps1`
+
+Run a `.gitea/workflows/*.yml` workflow locally using the same `act_runner` engine as Gitea Actions.
+
+This is for iterating quickly on the workflow without pushing commits and waiting for the Actions UI.
+
+### Setup
+
+Create a local env file at repo root: `.env.actions.local` (gitignored).
+
+It should include at least:
+
+```env
+TELERIK_USERNAME=...
+TELERIK_PASSWORD=...
+TELERIK_LICENSE=...   # contents of telerik-license.txt
+```
+
+### Usage
+
+Run the PR CI workflow locally (defaults):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\actions-local.ps1
+```
+
+Run a different workflow/job:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\actions-local.ps1 -Workflow .gitea/workflows/your-workflow.yml -Event pull_request -Job test
+```
+
+## `pr-ci-local.ps1`
+
+Fast local preflight for PR CI without running Gitea Actions. This is usually the quickest way to validate
+that restore/build/tests will pass before pushing a PR.
+
+It reads secrets from an env file (key=value). Default lookup:
+1. `C:\Projects\kokenz-actions.env` (if present)
+2. repo-root `.env.actions.local`
+
+### Usage
+
+Run Unit + Integration:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\pr-ci-local.ps1
+```
+
+Run Unit only:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\pr-ci-local.ps1 -SkipIntegration
+```

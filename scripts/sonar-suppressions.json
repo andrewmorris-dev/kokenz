@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "editorconfigPath": ".editorconfig",
+  "rules": [
+    {
+      "ruleId": "S1144",
+      "description": "S1144 is noisy for reflection/DI-discovered nested types in module App files. Suppress only when all S1144 findings in a file match the Endpoint/Handler/Validator convention.",
+      "filePathRegex": "/Modules/.+/App/.+\\.cs$",
+      "expectedMessageRegex": "(?i)\\bclass\\s+'([^']+)'",
+      "expectedCaptureGroup": 1,
+      "allowedCapturedValues": [
+        "Endpoint",
+        "Handler",
+        "Validator"
+      ],
+      "skipFileIfUnexpected": true
+    },
+    {
+      "ruleId": "S1075",
+      "description": "S1075 false-positives for URL path normalization (leading '/') in routing/navigation helpers. Suppress only the 'path-delimiter' variant.",
+      "expectedMessageRegex": "(?i)hardcoded\\s+path-delimiter",
+      "skipFileIfUnexpected": true
+    }
+  ]
+}

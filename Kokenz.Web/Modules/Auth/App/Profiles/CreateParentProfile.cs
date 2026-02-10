@@ -5,6 +5,7 @@ using Kokenz.Web.Platform.Core.Data.Entities;
 using Kokenz.Web.Platform.Core.Endpoints;
 using Kokenz.Web.Platform.Core.Handler;
 using Kokenz.Web.Platform.Core.Outbox;
+using Kokenz.Web.Shared.Auth.Profiles;
 using Kokenz.Web.Shared.Auth.Users;
 using Kokenz.Web.Shared.Auth.Users.Events;
 using Microsoft.AspNetCore.Identity;
@@ -81,7 +82,7 @@ internal class CreateParentProfile : Kokenz.Web.Shared.Auth.Profiles.CreateParen
 
             if (household is null)
             {
-                household = Household.Create(userId);
+                household = Household.Create(userId, ProfileProvisioningDefaults.DefaultHouseholdName);
                 db.Households.Add(household);
             }
 

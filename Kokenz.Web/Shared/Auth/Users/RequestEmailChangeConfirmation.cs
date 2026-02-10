@@ -15,5 +15,8 @@ public class RequestEmailChangeConfirmation
     /// <summary>
     /// Indicates the request was accepted.
     /// </summary>
-    public sealed record Response;
+    public sealed record Response
+    {
+        public static readonly Response Instance = new();
+    }
 }

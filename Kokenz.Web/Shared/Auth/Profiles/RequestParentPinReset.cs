@@ -17,5 +17,8 @@ public class RequestParentPinReset
     /// <remarks>
     /// The server may return success even when no matching account exists to prevent account enumeration.
     /// </remarks>
-    public record Response;
+    public record Response
+    {
+        public static readonly Response Instance = new();
+    }
 }

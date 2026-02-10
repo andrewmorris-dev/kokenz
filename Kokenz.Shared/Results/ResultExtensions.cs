@@ -15,20 +15,12 @@ public static class ResultExtensions
         // Prefer field-level validation errors when present (they're the most actionable).
         if (problem.Errors is { Count: > 0 })
         {
-            foreach (var (_, messages) in problem.Errors)
+            var validationMessage = problem.Errors
+                .SelectMany(pair => pair.Value)
+                .FirstOrDefault(message => !string.IsNullOrWhiteSpace(message));
+            if (!string.IsNullOrWhiteSpace(validationMessage))
             {
-                if (messages is null)
-                {
-                    continue;
-                }
-
-                foreach (var message in messages)
-                {
-                    if (!string.IsNullOrWhiteSpace(message))
-                    {
-                        return message.Trim();
-                    }
-                }
+                return validationMessage.Trim();
             }
         }
 

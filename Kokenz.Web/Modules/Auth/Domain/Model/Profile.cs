@@ -24,7 +24,7 @@ public class Profile : EntityWithAuditAndStatus<Guid>
     /// <summary>
     /// Whether this profile requires a parent PIN for privileged actions.
     /// </summary>
-    public bool RequiresPin => Type == ProfileType.Parent;
+    public bool RequiresPin => Type == ProfileType.Parent && !string.IsNullOrWhiteSpace(PinHash);
 
     /// <summary>
     /// Creates a parent profile and emits a <see cref="ParentProfileCreated"/> domain event.

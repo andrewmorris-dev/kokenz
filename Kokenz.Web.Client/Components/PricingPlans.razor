@@ -67,7 +67,7 @@
                                                     data-plan-id="@plan.Id"
                                                     data-billing-option="@option.Id"
                                                     aria-pressed="@IsBillingSelected(plan, option.Id)"
-                                                    @onclick="() => SelectBillingOption(plan.Id, option.Id)">
+                                                    @onclick="() => SelectBillingOption(option.Id)">
                                                 @option.Label
                                             </button>
                                         }
@@ -306,7 +306,7 @@
             ? "btn btn-very-small btn-dark-gray fw-600 border-0"
             : "btn btn-very-small btn-transparent-dark-gray fw-600 border-0";
 
-    private void SelectBillingOption(string planId, string optionId)
+    private void SelectBillingOption(string optionId)
     {
         if (string.IsNullOrWhiteSpace(optionId))
         {

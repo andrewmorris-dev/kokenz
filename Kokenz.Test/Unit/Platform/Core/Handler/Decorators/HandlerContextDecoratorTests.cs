@@ -88,7 +88,7 @@ public static class HandlerContextDecoratorTests
             var httpAccessor = new HttpContextAccessor { HttpContext = httpContext };
             var tokenResolver = new FixedTokenResolver("device-session-token");
             var activeProfileResolver = new FixedActiveProfileResolver(
-                new ActiveProfileContext(householdId, profileId, IsParent: true, ParentVerifiedUntilUtc: null));
+                new ActiveProfileContext(householdId, profileId, IsParent: true, RequiresPin: false, ParentVerifiedUntilUtc: null));
 
             var decorator = new HandlerContextDecorator(
                 accessor,

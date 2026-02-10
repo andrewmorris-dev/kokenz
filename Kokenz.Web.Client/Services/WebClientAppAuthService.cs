@@ -7,11 +7,7 @@ public sealed class WebClientAppAuthService : IAppAuthService, IAccessTokenProvi
     public bool IsAuthenticated => false;
     public string? UserDisplayName => null;
 
-    public event Action? AuthenticationStateChanged
-    {
-        add { }
-        remove { }
-    }
+    public event Action? AuthenticationStateChanged;
 
     public Task<bool> BeginSignInAsync(string? returnUrl = null, CancellationToken cancellationToken = default)
         => Task.FromResult(false);

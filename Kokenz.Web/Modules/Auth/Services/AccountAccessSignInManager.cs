@@ -19,11 +19,18 @@ public sealed class AccountAccessSignInManager : SignInManager<AppUser>
         IHttpContextAccessor contextAccessor,
         IUserClaimsPrincipalFactory<AppUser> claimsFactory,
         IOptions<IdentityOptions> optionsAccessor,
-        ILogger<SignInManager<AppUser>> logger,
+        ILoggerFactory loggerFactory,
         IAuthenticationSchemeProvider schemes,
         IUserConfirmation<AppUser> confirmation,
         IModuleDbReadOnly db)
-        : base(userManager, contextAccessor, claimsFactory, optionsAccessor, logger, schemes, confirmation)
+        : base(
+            userManager,
+            contextAccessor,
+            claimsFactory,
+            optionsAccessor,
+            loggerFactory.CreateLogger<SignInManager<AppUser>>(),
+            schemes,
+            confirmation)
     {
         _db = db;
     }

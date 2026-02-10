@@ -67,19 +67,19 @@ public sealed class OutboxProcessor(
             var @event = DeserializeEvent(message, registry);
             using var contextScope = contextAccessor?.Set(BuildContext(message));
             await dispatcher.Dispatch(new[] { @event }, cancellationToken).ConfigureAwait(false);
-            renewalCts.Cancel();
+            await renewalCts.CancelAsync().ConfigureAwait(false);
             await renewalTask.ConfigureAwait(false);
             await queue.MarkProcessedAsync(message, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            renewalCts.Cancel();
+            await renewalCts.CancelAsync().ConfigureAwait(false);
             await renewalTask.ConfigureAwait(false);
             throw;
         }
         catch (Exception ex)
         {
-            renewalCts.Cancel();
+            await renewalCts.CancelAsync().ConfigureAwait(false);
             await renewalTask.ConfigureAwait(false);
             await HandleFailureAsync(queue, message, ex, cancellationToken).ConfigureAwait(false);
         }
@@ -204,22 +204,23 @@ public sealed class OutboxProcessor(
 
         var renewalDelay = TimeSpan.FromSeconds(Math.Max(1, lockDuration.TotalSeconds * 0.5));
 
-        try
+        while (!cancellationToken.IsCancellationRequested)
         {
-            while (!cancellationToken.IsCancellationRequested)
+            try
             {
                 await Task.Delay(renewalDelay, cancellationToken).ConfigureAwait(false);
-
-                var unlockedOn = DateTimeOffset.UtcNow.Add(lockDuration);
-                var extended = await queue.ExtendLockAsync(message, unlockedOn, cancellationToken).ConfigureAwait(false);
-                if (!extended)
-                {
-                    break;
-                }
             }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+
+            var unlockedOn = DateTimeOffset.UtcNow.Add(lockDuration);
+            var extended = await queue.ExtendLockAsync(message, unlockedOn, cancellationToken).ConfigureAwait(false);
+            if (!extended)
+            {
+                break;
+            }
         }
     }
 }

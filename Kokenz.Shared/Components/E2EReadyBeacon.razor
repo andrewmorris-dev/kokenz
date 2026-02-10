@@ -54,7 +54,7 @@
         var isReady = !ExpectInteractive || isInteractive;
 
         var nextReady = isReady ? "true" : "false";
-        var nextMode = mode;
+        string nextMode;
 
         if (!ExpectInteractive)
         {
@@ -103,4 +103,3 @@
         Navigation.LocationChanged -= OnLocationChanged;
     }
 }
-

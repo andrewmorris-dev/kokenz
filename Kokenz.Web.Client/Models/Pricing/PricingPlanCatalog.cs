@@ -127,11 +127,19 @@ public static class PricingPlanCatalog
                 continue;
             }
 
-            var priceLabel = price is null
-                ? option.DefaultPrice
-                : option.IntervalKey.Equals("annual", StringComparison.OrdinalIgnoreCase)
-                    ? FormatMonthlyEquivalent(price.Currency, price.AmountCents)
-                    : FormatPrice(price.Currency, price.AmountCents);
+            string priceLabel;
+            if (price is null)
+            {
+                priceLabel = option.DefaultPrice;
+            }
+            else if (option.IntervalKey.Equals("annual", StringComparison.OrdinalIgnoreCase))
+            {
+                priceLabel = FormatMonthlyEquivalent(price.Currency, price.AmountCents);
+            }
+            else
+            {
+                priceLabel = FormatPrice(price.Currency, price.AmountCents);
+            }
 
             pricingOptions.Add(new PricingOptionViewModel(
                 option.Id,

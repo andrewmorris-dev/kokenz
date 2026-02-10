@@ -4,6 +4,7 @@ public sealed record ActiveProfileContext(
     Guid HouseholdId,
     Guid ProfileId,
     bool IsParent,
+    bool RequiresPin,
     DateTimeOffset? ParentVerifiedUntilUtc);
 
 public interface IActiveProfileContextResolver
@@ -13,4 +14,3 @@ public interface IActiveProfileContextResolver
         string deviceSessionToken,
         CancellationToken cancellationToken = default);
 }
-

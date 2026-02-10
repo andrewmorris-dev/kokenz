@@ -84,7 +84,7 @@ internal class AttachGoalImage : Kokenz.Web.Shared.Planning.Goals.AttachGoalImag
 
             if (goal is null)
             {
-                throw new ArgumentException($"Goal '{request.GoalId}' was not found.", nameof(request.GoalId));
+                throw new ArgumentException($"Goal '{request.GoalId}' was not found.", nameof(request));
             }
 
             // Media asset existence is validated by the gateway before invoking this handler.

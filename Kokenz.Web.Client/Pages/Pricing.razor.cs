@@ -10,6 +10,7 @@ public class PricingPageComponent : ComponentBase, IDisposable
     private const string PricingStateKey = "pricing-page";
     private PersistingComponentStateSubscription? _persistingSubscription;
     private PricingPageModel? _pricingData;
+    private bool _disposed;
 
     [Inject]
     protected IPricingPageService PricingPageService { get; set; } = null!;
@@ -70,6 +71,23 @@ public class PricingPageComponent : ComponentBase, IDisposable
 
     public void Dispose()
     {
-        _persistingSubscription?.Dispose();
+        Dispose(disposing: true);
+        GC.SuppressFinalize(this);
+    }
+
+    protected virtual void Dispose(bool disposing)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (disposing)
+        {
+            _persistingSubscription?.Dispose();
+            _persistingSubscription = null;
+        }
+
+        _disposed = true;
     }
 }

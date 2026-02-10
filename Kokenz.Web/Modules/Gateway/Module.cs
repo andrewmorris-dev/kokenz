@@ -239,13 +239,12 @@ public class Module : IModule
         }
 
         var authOptions = app.Configuration.GetSection(AuthOptions.SectionName).Get<AuthOptions>() ?? new AuthOptions();
-        if (app.Environment.IsDevelopment() && string.IsNullOrWhiteSpace(authOptions.DataProtection.CertificateBase64))
+        if (app.Environment.IsDevelopment()
+            && string.IsNullOrWhiteSpace(authOptions.DataProtection.CertificateBase64)
+            && app.Logger.IsEnabled(LogLevel.Warning))
         {
-            if (app.Logger.IsEnabled(LogLevel.Warning))
-            {
-                app.Logger.LogWarning(
-                    "Auth data protection certificate not configured. Data protection keys are not protected in Development.");
-            }
+            app.Logger.LogWarning(
+                "Auth data protection certificate not configured. Data protection keys are not protected in Development.");
         }
     }
 }

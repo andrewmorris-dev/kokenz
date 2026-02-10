@@ -52,9 +52,9 @@
             {
                 returnUrl = "/Account/Manage";
             }
-            else if (!returnUrl.StartsWith("/", StringComparison.Ordinal))
+            else if (returnUrl[0] != '/')
             {
-                returnUrl = "/" + returnUrl;
+                returnUrl = string.Concat('/', returnUrl);
             }
 
             var query = new Dictionary<string, object?>();

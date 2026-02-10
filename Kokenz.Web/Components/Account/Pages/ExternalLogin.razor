@@ -8,6 +8,7 @@
 @using Kokenz.Web.Platform.Core.Data
 @using Kokenz.Web.Platform.Core.Handler
 @using Kokenz.Web.Platform.Core.Outbox
+@using Kokenz.Web.Shared.Auth.Profiles
 @using Kokenz.Web.Shared.Auth.Signup
 @using Kokenz.Web.Shared.Auth.Users.Events
 @using Kokenz.Web.Shared.Billing.Entitlements
@@ -158,7 +159,6 @@
             if (!string.IsNullOrWhiteSpace(Input.Email))
             {
                 await OnValidSubmitAsync();
-                return;
             }
         }
     }
@@ -210,20 +210,38 @@
                         "Account/RegisterConfirmation",
                         new Dictionary<string, object?> { ["email"] = Input.Email });
                 }
-                else
-                {
-                    await SignInManager.SignInAsync(user, isPersistent: false, externalLoginInfo.LoginProvider);
-                    RedirectManager.RedirectToProfileSelection(ReturnUrl, forceLoad: true);
-                }
-            }
-        }
+                 else
+                 {
+                     await SignInManager.SignInAsync(user, isPersistent: false, externalLoginInfo.LoginProvider);
+
+                     // Provision the new account owner's initial household + owner profile.
+                     try
+                     {
+                         var principal = await SignInManager.CreateUserPrincipalAsync(user);
+                         HttpContext.User = principal;
+
+                         _ = await HandlerInvoker.Execute<
+                             CreateParentProfile.Request,
+                             CreateParentProfile.Response>(
+                             new CreateParentProfile.Request(ProfileProvisioningDefaults.DefaultOwnerProfileName),
+                             CancellationToken.None);
+                     }
+                     catch (Exception ex)
+                     {
+                         Logger.LogWarning(ex, "Failed to provision owner profile for newly registered external user {UserId}.", user.Id);
+                     }
+
+                     RedirectManager.RedirectToProfileSelection(ReturnUrl, forceLoad: true);
+                 }
+             }
+         }
         else
         {
             message = $"Error: {string.Join(",", result.Errors.Select(error => error.Description))}";
         }
     }
 
-    private AppUser CreateUser()
+    private static AppUser CreateUser()
     {
         try
         {

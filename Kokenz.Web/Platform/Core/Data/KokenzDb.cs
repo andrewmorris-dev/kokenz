@@ -27,15 +27,15 @@ public abstract class KokenzDb<TUser, TRole>(DbContextOptions options, IHandlerC
     /// <summary>
     /// Applies Kokenz conventions in addition to consumer-provided model configuration.
     /// </summary>
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    protected override void OnModelCreating(ModelBuilder builder)
     {
-        base.OnModelCreating(modelBuilder);
+        base.OnModelCreating(builder);
 
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(IKokenzDb).Assembly);
+        builder.ApplyConfigurationsFromAssembly(typeof(IKokenzDb).Assembly);
 
         // Apply global query filter for soft-deletable entities so only active records are returned
-        // TODO: Make overrides so that inactive and deleted records can be queried when needed
-        foreach (var entity in modelBuilder.Model.GetEntityTypes())
+        // NOTE: Consider adding opt-out/override support so inactive/deleted records can be queried when needed.
+        foreach (var entity in builder.Model.GetEntityTypes())
         {
             // skip owned types; only root entities need the audit-state filter
             if (entity.IsOwned())
@@ -66,13 +66,13 @@ public abstract class KokenzDb<TUser, TRole>(DbContextOptions options, IHandlerC
             entity.SetQueryFilter(Expression.Lambda(body, parameter));
         }
 
-        KokenzOnModelCreating(modelBuilder);
+        KokenzOnModelCreating(builder);
 
         if (Database.IsNpgsql())
         {
-            ApplyApplicationRowVersioning(modelBuilder);
+            ApplyApplicationRowVersioning(builder);
         }
-        modelBuilder.IgnoreDomainEvents();
+        builder.IgnoreDomainEvents();
     }
 
     /// <summary>
@@ -256,12 +256,9 @@ public abstract class KokenzDb<TUser, TRole>(DbContextOptions options, IHandlerC
         if (preserveExisting)
         {
             var current = property.GetValue(entity);
-            if (current is not null)
+            if (current is not null && !(isGuid && current is Guid guid && guid == Guid.Empty))
             {
-                if (!(isGuid && current is Guid guid && guid == Guid.Empty))
-                {
-                    return;
-                }
+                return;
             }
         }
 

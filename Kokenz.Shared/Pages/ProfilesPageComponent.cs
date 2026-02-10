@@ -31,6 +31,8 @@ public abstract class ProfilesPageComponent : ComponentBase, IDisposable
 
     protected virtual string[] AvatarPool => DefaultAvatarPool;
 
+    private bool _disposed;
+
     protected override async Task OnInitializedAsync()
     {
         ProfileService.ProfilesChanged += HandleProfilesChanged;
@@ -39,7 +41,23 @@ public abstract class ProfilesPageComponent : ComponentBase, IDisposable
 
     public void Dispose()
     {
-        ProfileService.ProfilesChanged -= HandleProfilesChanged;
+        Dispose(disposing: true);
+        GC.SuppressFinalize(this);
+    }
+
+    protected virtual void Dispose(bool disposing)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (disposing)
+        {
+            ProfileService.ProfilesChanged -= HandleProfilesChanged;
+        }
+
+        _disposed = true;
     }
 
     protected async Task LoadProfilesAsync(bool forceRefresh = false)

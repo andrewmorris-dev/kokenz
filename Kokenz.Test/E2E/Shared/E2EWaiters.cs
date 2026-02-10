@@ -32,38 +32,78 @@ public static class E2EWaiters
     {
         ArgumentNullException.ThrowIfNull(page);
 
+        static bool IsExecutionContextDestroyed(PlaywrightException ex)
+            => ex.Message.Contains("Execution context was destroyed", StringComparison.OrdinalIgnoreCase)
+               || ex.Message.Contains("most likely because of a navigation", StringComparison.OrdinalIgnoreCase)
+               || ex.Message.Contains("Target closed", StringComparison.OrdinalIgnoreCase);
+
         var waitTimeout = timeout ?? TimeSpan.FromSeconds(60);
+        var deadline = DateTimeOffset.UtcNow.Add(waitTimeout);
+
         // The E2E-ready beacon may only flip to ready after hydration (especially in InteractiveAuto
-        // when WASM is selected). Wait up to the caller's timeout to avoid flaky interactions under load.
-        var beaconTimeout = waitTimeout;
-        IElementHandle? element = null;
+        // when WASM is selected). Also, fast redirects (like /profiles auto-select) can race with
+        // attribute reads and destroy the JS execution context. Retry until the caller's timeout.
+        while (true)
+        {
+            var remaining = deadline - DateTimeOffset.UtcNow;
+            if (remaining <= TimeSpan.Zero)
+            {
+                break;
+            }
+
+            IElementHandle? element = null;
+
+            try
+            {
+                element = await page.WaitForSelectorAsync(ReadySelector, new PageWaitForSelectorOptions
+                {
+                    State = WaitForSelectorState.Attached,
+                    Timeout = (float)remaining.TotalMilliseconds
+                });
+            }
+            catch (TimeoutException)
+            {
+                break;
+            }
+            catch (PlaywrightException ex) when (IsExecutionContextDestroyed(ex))
+            {
+                continue;
+            }
+
+            if (element is null)
+            {
+                break;
+            }
+
+            try
+            {
+                var mode = await element.GetAttributeAsync("data-mode");
+                var path = await element.GetAttributeAsync("data-path");
+                var timestampRaw = await element.GetAttributeAsync("data-ts");
+                _ = long.TryParse(timestampRaw, out var timestamp);
+
+                return new AppReadyPayload
+                {
+                    Mode = mode,
+                    Path = path,
+                    Timestamp = timestamp
+                };
+            }
+            catch (PlaywrightException ex) when (IsExecutionContextDestroyed(ex))
+            {
+                // The element came from a previous document during a fast redirect/hydration swap.
+                // Retry until the timeout expires.
+                continue;
+            }
+        }
 
         try
         {
-            element = await page.WaitForSelectorAsync(ReadySelector, new PageWaitForSelectorOptions
-            {
-                State = WaitForSelectorState.Attached,
-                Timeout = (float)beaconTimeout.TotalMilliseconds
-            });
-        }
-        catch (TimeoutException)
-        {
             await page.WaitForLoadStateAsync(LoadState.DOMContentLoaded);
         }
-
-        if (element is not null)
+        catch
         {
-            var mode = await element.GetAttributeAsync("data-mode");
-            var path = await element.GetAttributeAsync("data-path");
-            var timestampRaw = await element.GetAttributeAsync("data-ts");
-            _ = long.TryParse(timestampRaw, out var timestamp);
-
-            return new AppReadyPayload
-            {
-                Mode = mode,
-                Path = path,
-                Timestamp = timestamp
-            };
+            // Ignore load-state failures so we still return a fallback payload.
         }
 
         var fallbackPath = page.Url;

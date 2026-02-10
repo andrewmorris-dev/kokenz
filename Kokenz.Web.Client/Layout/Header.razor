@@ -86,16 +86,13 @@
                                         <span class="fw-600">@activeProfile.Name</span>
                                     </NavLink>
                                 }
-                                @if (!IsAccountRoute)
+                                @if (!IsAccountRoute && ActiveProfile.Profile is { Type: ProfileType.Parent })
                                 {
-                                    @if (ActiveProfile.Profile is { Type: ProfileType.Parent })
-                                    {
-                                        <button type="button"
-                                                class="btn btn-small btn-rounded btn-base-color btn-box-shadow text-uppercase-inherit"
-                                                @onclick="OpenCreateProfile">
-                                            New profile
-                                        </button>
-                                    }
+                                    <button type="button"
+                                            class="btn btn-small btn-rounded btn-base-color btn-box-shadow text-uppercase-inherit"
+                                            @onclick="OpenCreateProfile">
+                                        New profile
+                                    </button>
                                 }
                                 <NavLink href="/Account/Manage" class="btn btn-small btn-rounded btn-dark-gray btn-box-shadow text-uppercase-inherit" @onclick="CloseMenu" data-blazor-navigate="false">
                                     Account
@@ -130,10 +127,10 @@
     private string DefaultLogo2x => IsAccountRoute
         ? "img/logo-dark@2x.png"
         : "img/logo-white@2x.png";
-    private string AltLogo => "img/logo-dark.png";
-    private string AltLogo2x => "img/logo-dark@2x.png";
-    private string MobileLogo => "img/logo-dark.png";
-    private string MobileLogo2x => "img/logo-dark@2x.png";
+    private static string AltLogo => "img/logo-dark.png";
+    private static string AltLogo2x => "img/logo-dark@2x.png";
+    private static string MobileLogo => "img/logo-dark.png";
+    private static string MobileLogo2x => "img/logo-dark@2x.png";
     private RenderFragment PromoNav => @<div class="col-auto menu-order position-static">
         <button class="navbar-toggler float-start"
                 type="button"

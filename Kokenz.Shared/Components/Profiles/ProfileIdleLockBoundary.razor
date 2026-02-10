@@ -27,7 +27,6 @@
     private bool _idleLockEnabled;
     private DateTimeOffset _lastActivityUtc = DateTimeOffset.UtcNow;
     private CancellationTokenSource? _cts;
-    private Task? _loop;
     private volatile bool _lockInProgress;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -48,7 +47,7 @@
         await RefreshActiveProfileAsync();
 
         _cts = new CancellationTokenSource();
-        _loop = RunAsync(_cts.Token);
+        _ = RunAsync(_cts.Token);
     }
 
     public void Dispose()
@@ -177,6 +176,7 @@
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            _lockInProgress = false;
         }
     }
 
@@ -193,7 +193,19 @@
         var isAppRoute = current.StartsWith("/app", StringComparison.OrdinalIgnoreCase);
 
         // Web-host uses the web profile selector to establish the HttpOnly cookie.
-        var destination = FormFactor.IsWebHost() ? "/profiles" : (isAppRoute ? "/app/profiles" : "/profiles");
+        string destination;
+        if (FormFactor.IsWebHost())
+        {
+            destination = "/profiles";
+        }
+        else if (isAppRoute)
+        {
+            destination = "/app/profiles";
+        }
+        else
+        {
+            destination = "/profiles";
+        }
         var uri = Navigation.GetUriWithQueryParameters(
             destination,
             new Dictionary<string, object?>

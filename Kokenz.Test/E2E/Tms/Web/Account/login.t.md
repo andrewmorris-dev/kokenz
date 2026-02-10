@@ -3,7 +3,7 @@ Tags: web, account, auth, login, e2e
 Meta: owner = web, area = auth, feature = login
 
 Notes:
-- After authentication, you may be redirected to `/profiles` (or `/app/profiles`) to select a profile and establish a device session before continuing.
+- After authentication (web), you are redirected to `/profiles` to select a profile and establish a device session before continuing.
 
 ## S1 Happy Path
 * C1 Register, sign out, and sign back in (email/password)

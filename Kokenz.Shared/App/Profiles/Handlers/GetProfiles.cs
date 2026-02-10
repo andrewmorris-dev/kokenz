@@ -123,12 +123,9 @@ internal sealed class GetProfilesHandler : IClientHandler<GetProfilesQuery, Prof
         CancellationToken cancellationToken)
     {
         var mergedIds = mergedProfiles.Select(profile => profile.Id).ToHashSet();
-        foreach (var profile in localProfiles)
+        foreach (var profile in localProfiles.Where(profile => !mergedIds.Contains(profile.Id)))
         {
-            if (!mergedIds.Contains(profile.Id))
-            {
-                await _store.RemoveProfileAsync(profile.Id, cancellationToken);
-            }
+            await _store.RemoveProfileAsync(profile.Id, cancellationToken);
         }
     }
 

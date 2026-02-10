@@ -53,18 +53,12 @@ public class ResendEmailConfirmationPageComponent : ComponentBase
                 return baseUrlErrors[0];
             }
 
-            foreach (var entry in errors)
+            var message = errors.Values
+                .SelectMany(messages => messages)
+                .FirstOrDefault(candidate => !string.IsNullOrWhiteSpace(candidate));
+            if (!string.IsNullOrWhiteSpace(message))
             {
-                if (entry.Value is { Length: > 0 })
-                {
-                    foreach (var message in entry.Value)
-                    {
-                        if (!string.IsNullOrWhiteSpace(message))
-                        {
-                            return message;
-                        }
-                    }
-                }
+                return message;
             }
         }
 

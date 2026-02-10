@@ -8,7 +8,10 @@ public class GetGoals
     /// <summary>
     /// Request to list goals.
     /// </summary>
-    public sealed record Request;
+    public sealed record Request
+    {
+        public static readonly Request Instance = new();
+    }
 
     /// <summary>
     /// A single goal item returned in a goals list.

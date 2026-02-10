@@ -11,6 +11,7 @@ public sealed class TestAuthHandler : AuthenticationHandler<AuthenticationScheme
 {
     public const string SchemeName = "Test";
     public const string RoleHeader = "X-Test-Role";
+    public const string UserIdHeader = "X-Test-UserId";
     private const string ScopeHeader = "X-Test-Scope";
     private const string ClientIdHeader = "X-Test-ClientId";
     private const string AuthTypeHeader = "X-Test-Auth-Type";
@@ -36,10 +37,11 @@ public sealed class TestAuthHandler : AuthenticationHandler<AuthenticationScheme
             return Task.FromResult(resultOverride);
         }
 
+        var userId = ResolveUserId();
         var claims = new List<Claim>
         {
-            new Claim("sub", TestUserId.ToString()),
-            new Claim(ClaimTypes.NameIdentifier, TestUserId.ToString())
+            new Claim("sub", userId.ToString()),
+            new Claim(ClaimTypes.NameIdentifier, userId.ToString())
         };
 
         var scope = ResolveScope();
@@ -63,6 +65,22 @@ public sealed class TestAuthHandler : AuthenticationHandler<AuthenticationScheme
         var principal = new ClaimsPrincipal(identity);
         var ticket = new AuthenticationTicket(principal, SchemeName);
         return Task.FromResult(AuthenticateResult.Success(ticket));
+    }
+
+    private Guid ResolveUserId()
+    {
+        if (!Context.Request.Headers.TryGetValue(UserIdHeader, out var headerValue))
+        {
+            return TestUserId;
+        }
+
+        var value = headerValue.ToString();
+        if (string.IsNullOrWhiteSpace(value) || string.Equals(value, "none", StringComparison.OrdinalIgnoreCase))
+        {
+            return TestUserId;
+        }
+
+        return Guid.TryParse(value.Trim(), out var parsed) ? parsed : TestUserId;
     }
 
     private AuthenticateResult? ResolveAuthResultOverride()

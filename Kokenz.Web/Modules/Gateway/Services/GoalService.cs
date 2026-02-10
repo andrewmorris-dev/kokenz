@@ -99,7 +99,7 @@ public class GoalService(HandlerInvoker handler, IEnumerable<IExceptionProblemMa
 
         Guid? mediaAssetId = null;
         string? mediaDownloadUrl = null;
-        var imageStatus = GoalImageStatus.None;
+        GoalImageStatus imageStatus;
         string? imageError = null;
 
         try

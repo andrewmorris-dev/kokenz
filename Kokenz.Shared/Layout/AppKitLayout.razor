@@ -93,6 +93,8 @@
         }
         catch (JSException)
         {
+            // JS can be unavailable during prerender/hydration or if scripts fail to load; retry on the next render/navigation.
+            _needsInit = true;
         }
     }
 

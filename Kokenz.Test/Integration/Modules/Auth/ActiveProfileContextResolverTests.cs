@@ -52,12 +52,13 @@ public sealed class ActiveProfileContextResolverTests
             resolved = await resolver.ResolveAsync(TestAuthHandler.TestUserId, token);
         }
 
-        resolved.ShouldNotBeNull();
-        resolved!.ProfileId.ShouldBe(profileId);
-        resolved.HouseholdId.ShouldNotBe(Guid.Empty);
-        resolved.IsParent.ShouldBeTrue();
-        resolved.ParentVerifiedUntilUtc.ShouldNotBeNull();
-        resolved.ParentVerifiedUntilUtc!.Value.ShouldBeGreaterThan(seededUntil);
+         resolved.ShouldNotBeNull();
+         resolved!.ProfileId.ShouldBe(profileId);
+         resolved.HouseholdId.ShouldNotBe(Guid.Empty);
+         resolved.IsParent.ShouldBeTrue();
+         resolved.RequiresPin.ShouldBeTrue();
+         resolved.ParentVerifiedUntilUtc.ShouldNotBeNull();
+         resolved.ParentVerifiedUntilUtc!.Value.ShouldBeGreaterThan(seededUntil);
 
         using (var scope = _fixture.Services.CreateScope())
         {

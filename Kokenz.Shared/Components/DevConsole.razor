@@ -256,9 +256,14 @@ else
             }
             catch (TaskCanceledException)
             {
+                break;
             }
-            catch (JSException)
+            catch (JSException ex)
             {
+                _ready = false;
+                Logs.Add(new DevConsoleLog("JS", ex.Message, ex.StackTrace ?? string.Empty, DateTimeOffset.UtcNow.ToString("O")));
+                await InvokeAsync(StateHasChanged);
+                break;
             }
 
             await Task.Delay(TimeSpan.FromSeconds(2), token);
@@ -286,8 +291,10 @@ else
             var formatted = await Js.InvokeAsync<string>("devConsole.format");
             await Js.InvokeVoidAsync("navigator.clipboard.writeText", formatted);
         }
-        catch (JSException)
+        catch (JSException ex)
         {
+            Logs.Add(new DevConsoleLog("JS", ex.Message, ex.StackTrace ?? string.Empty, DateTimeOffset.UtcNow.ToString("O")));
+            await InvokeAsync(StateHasChanged);
         }
     }
 
@@ -298,7 +305,7 @@ else
     {
         if (_cts != null)
         {
-            _cts.Cancel();
+            await _cts.CancelAsync();
             _cts.Dispose();
         }
 

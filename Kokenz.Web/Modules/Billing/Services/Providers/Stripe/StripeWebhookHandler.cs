@@ -496,21 +496,6 @@ internal sealed class StripeWebhookHandler(
         return value.GetString();
     }
 
-    private static DateTimeOffset GetRequiredUnixTime(JsonElement element, string name)
-    {
-        if (!element.TryGetProperty(name, out var value))
-        {
-            throw new InvalidOperationException($"Stripe payload is missing '{name}'.");
-        }
-
-        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var seconds))
-        {
-            return DateTimeOffset.FromUnixTimeSeconds(seconds);
-        }
-
-        throw new InvalidOperationException($"Stripe payload '{name}' must be a unix timestamp.");
-    }
-
     private static DateTimeOffset? GetOptionalUnixTime(JsonElement element, string name)
     {
         if (!element.TryGetProperty(name, out var value))

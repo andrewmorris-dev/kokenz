@@ -18,5 +18,8 @@ public class LockProfileSelection
     /// <summary>
     /// Indicates the lock operation completed.
     /// </summary>
-    public sealed record Response;
+    public sealed record Response
+    {
+        public static readonly Response Instance = new();
+    }
 }

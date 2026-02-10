@@ -20,7 +20,7 @@ public static class ProfileAuthorizationHandlerTests
 
             var handler = new ProfileAuthorizationHandler(
                 new FixedTokenResolver("token"),
-                new FixedActiveProfileResolver(new ActiveProfileContext(Guid.NewGuid(), Guid.NewGuid(), IsParent: false, ParentVerifiedUntilUtc: null)));
+                new FixedActiveProfileResolver(new ActiveProfileContext(Guid.NewGuid(), Guid.NewGuid(), IsParent: false, RequiresPin: false, ParentVerifiedUntilUtc: null)));
 
             await handler.HandleAsync(authContext);
 
@@ -37,7 +37,7 @@ public static class ProfileAuthorizationHandlerTests
 
             var handler = new ProfileAuthorizationHandler(
                 new FixedTokenResolver(null),
-                new FixedActiveProfileResolver(new ActiveProfileContext(Guid.NewGuid(), Guid.NewGuid(), IsParent: true, ParentVerifiedUntilUtc: DateTimeOffset.UtcNow.AddMinutes(5))));
+                new FixedActiveProfileResolver(new ActiveProfileContext(Guid.NewGuid(), Guid.NewGuid(), IsParent: true, RequiresPin: true, ParentVerifiedUntilUtc: DateTimeOffset.UtcNow.AddMinutes(5))));
 
             await handler.HandleAsync(authContext);
 
@@ -54,10 +54,12 @@ public static class ProfileAuthorizationHandlerTests
             var now = DateTimeOffset.UtcNow;
             var cases = new[]
             {
-                new { Context = new ActiveProfileContext(Guid.NewGuid(), Guid.NewGuid(), IsParent: false, ParentVerifiedUntilUtc: now.AddMinutes(5)), Expected = false },
-                new { Context = new ActiveProfileContext(Guid.NewGuid(), Guid.NewGuid(), IsParent: true, ParentVerifiedUntilUtc: null), Expected = false },
-                new { Context = new ActiveProfileContext(Guid.NewGuid(), Guid.NewGuid(), IsParent: true, ParentVerifiedUntilUtc: now.AddMinutes(-1)), Expected = false },
-                new { Context = new ActiveProfileContext(Guid.NewGuid(), Guid.NewGuid(), IsParent: true, ParentVerifiedUntilUtc: now.AddMinutes(5)), Expected = true }
+                new { Context = new ActiveProfileContext(Guid.NewGuid(), Guid.NewGuid(), IsParent: false, RequiresPin: false, ParentVerifiedUntilUtc: now.AddMinutes(5)), Expected = false },
+                // When a parent profile does not require a PIN (no PIN set), verification window is not enforced.
+                new { Context = new ActiveProfileContext(Guid.NewGuid(), Guid.NewGuid(), IsParent: true, RequiresPin: false, ParentVerifiedUntilUtc: null), Expected = true },
+                new { Context = new ActiveProfileContext(Guid.NewGuid(), Guid.NewGuid(), IsParent: true, RequiresPin: true, ParentVerifiedUntilUtc: null), Expected = false },
+                new { Context = new ActiveProfileContext(Guid.NewGuid(), Guid.NewGuid(), IsParent: true, RequiresPin: true, ParentVerifiedUntilUtc: now.AddMinutes(-1)), Expected = false },
+                new { Context = new ActiveProfileContext(Guid.NewGuid(), Guid.NewGuid(), IsParent: true, RequiresPin: true, ParentVerifiedUntilUtc: now.AddMinutes(5)), Expected = true }
             };
 
             foreach (var testCase in cases)
@@ -93,4 +95,3 @@ public static class ProfileAuthorizationHandlerTests
             => Task.FromResult(context);
     }
 }
-

@@ -2,6 +2,7 @@ using Kokenz.Shared.App.Profiles;
 using Kokenz.Shared.Results;
 using Kokenz.Web.Client.State.Profiles;
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 
 namespace Kokenz.Web.Client.Pages;
 
@@ -24,12 +25,17 @@ public partial class Profiles : IDisposable
 
     [Inject] private IProfileService ProfileService { get; set; } = null!;
     [Inject] private ActiveProfileState ActiveProfile { get; set; } = null!;
+    [Inject] private IJSRuntime JS { get; set; } = null!;
 
     private readonly List<ProfileSummary> _profiles = [];
     private Guid? _activeProfileId;
     private bool _isLoading = true;
     private string? _errorMessage;
     private string? _selectionErrorMessage;
+
+    private Guid? _autoSelectProfileId;
+    private bool _autoSelectSubmitted;
+    private IJSObjectReference? _formsModule;
 
     private bool _isPinDrawerOpen;
     private ProfileSummary? _pinProfile;
@@ -38,6 +44,7 @@ public partial class Profiles : IDisposable
 
     private string? _pendingErrorCode;
     private Guid? _pendingErrorProfileId;
+    private bool _disposed;
 
     private bool HasProfiles => _profiles.Count > 0;
 
@@ -56,6 +63,35 @@ public partial class Profiles : IDisposable
         await LoadProfilesAsync();
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (RendererInfo?.IsInteractive != true)
+        {
+            return;
+        }
+
+        if (_autoSelectProfileId is null || _autoSelectSubmitted)
+        {
+            return;
+        }
+
+        _autoSelectSubmitted = true;
+
+        try
+        {
+            // This uses a tiny JS helper to submit a hidden HTML form (POST) to the gateway so the server can set the
+            // HttpOnly device-session cookie. Blazor cannot do a POST navigation via NavigationManager.
+            _formsModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "/js/forms.js");
+            await _formsModule.InvokeVoidAsync("submitFormById", "auto-profile-select-form");
+        }
+        catch
+        {
+            // If JS interop fails, fall back to the manual selection UI.
+            _autoSelectProfileId = null;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
     protected override void OnParametersSet()
     {
         _pendingErrorCode = string.IsNullOrWhiteSpace(ErrorCode) ? null : ErrorCode;
@@ -70,7 +106,24 @@ public partial class Profiles : IDisposable
 
     public void Dispose()
     {
-        ProfileService.ProfilesChanged -= HandleProfilesChanged;
+        Dispose(disposing: true);
+        GC.SuppressFinalize(this);
+    }
+
+    protected virtual void Dispose(bool disposing)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (disposing)
+        {
+            ProfileService.ProfilesChanged -= HandleProfilesChanged;
+            _ = _formsModule?.DisposeAsync();
+        }
+
+        _disposed = true;
     }
 
     private async Task LoadProfilesAsync(bool forceRefresh = false)
@@ -78,6 +131,8 @@ public partial class Profiles : IDisposable
         _isLoading = true;
         _errorMessage = null;
         _selectionErrorMessage = null;
+        _autoSelectProfileId = null;
+        _autoSelectSubmitted = false;
         await InvokeAsync(StateHasChanged);
 
         var result = await ProfileService.GetProfilesAsync(forceRefresh);
@@ -96,6 +151,22 @@ public partial class Profiles : IDisposable
                 ? _profiles.FirstOrDefault(profile => profile.Id == _activeProfileId.Value)
                 : null;
             ActiveProfile.Set(active);
+
+            // If there is exactly one profile and none is selected yet, auto-select it (no PIN) and
+            // redirect through the cookie-based POST endpoint.
+            if (!_activeProfileId.HasValue && _profiles.Count == 1)
+            {
+                var only = _profiles[0];
+                var canSelect = only.IsActive
+                                && only.SyncStatus == SyncStatus.Synced
+                                && !only.RequiresPin
+                                && !only.IsPinLocked;
+
+                if (canSelect)
+                {
+                    _autoSelectProfileId = only.Id;
+                }
+            }
         }
 
         _isLoading = false;

@@ -9,6 +9,7 @@
 @using Kokenz.Web.Platform.Core.Data
 @using Kokenz.Web.Platform.Core.Handler
 @using Kokenz.Web.Platform.Core.Outbox
+@using Kokenz.Web.Shared.Auth.Profiles
 @using Kokenz.Web.Shared.Auth.Signup
 @using Kokenz.Web.Shared.Auth.Users.Events
 @using Kokenz.Web.Shared.Billing.Entitlements
@@ -196,11 +197,30 @@
         else
         {
             await SignInManager.SignInAsync(user, isPersistent: false);
+
+            // Provision the new account owner's initial household + owner profile. We do this in-process so
+            // it participates in the same error-mapping conventions as other handlers.
+            try
+            {
+                var principal = await SignInManager.CreateUserPrincipalAsync(user);
+                HttpContext.User = principal;
+
+                _ = await HandlerInvoker.Execute<
+                    CreateParentProfile.Request,
+                    CreateParentProfile.Response>(
+                    new CreateParentProfile.Request(ProfileProvisioningDefaults.DefaultOwnerProfileName),
+                    CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Failed to provision owner profile for newly registered user {UserId}.", user.Id);
+            }
+
             RedirectManager.RedirectToProfileSelection(ReturnUrl, forceLoad: true);
         }
     }
 
-    private AppUser CreateUser()
+    private static AppUser CreateUser()
     {
         try
         {
@@ -298,6 +318,7 @@
         {
             selectedPlanInterval = null;
             selectedPlanPriceId = null;
+            Input.PlanPriceId = null;
             return;
         }
 
@@ -305,6 +326,7 @@
         preferredInterval = selection.PreferredInterval;
         selectedPlanInterval = selection.OptionId;
         selectedPlanPriceId = selection.PriceId;
+        Input.PlanPriceId = selectedPlanPriceId;
     }
 
     private PlanSelection? ResolvePlanSelection()
@@ -339,6 +361,7 @@
         preferredInterval = selection.PreferredInterval;
         selectedPlanInterval = selection.OptionId;
         selectedPlanPriceId = selection.PriceId;
+        Input.PlanPriceId = selectedPlanPriceId;
         return Task.CompletedTask;
     }
 

@@ -15,6 +15,7 @@ using Kokenz.Web.Modules.Gateway.Services;
 using Kokenz.Web.Modules.Auth.Data;
 using Kokenz.Web.Platform.Core.Handler;
 using Kokenz.Web.Platform.Core.Endpoints;
+using Kokenz.Web.Shared.Auth.Profiles;
 using Kokenz.Web.Shared.Auth.Signup;
 using Kokenz.Web.Shared.Billing.Checkout;
 
@@ -144,7 +145,38 @@ internal static class IdentityComponentsEndpointRouteBuilderExtensions
 
             await signInManager.SignInAsync(user, isPersistent: false);
 
-            return TypedResults.LocalRedirect(ResolveReturnUrl(returnUrl));
+            // Provision the new account owner's household + default owner profile (if missing).
+            // This endpoint is the "paid plan" activation path, so we need the same provisioning done
+            // during free-plan registration.
+            try
+            {
+                var principal = await signInManager.CreateUserPrincipalAsync(user);
+                context.User = principal;
+
+                _ = await handler.Execute<
+                    CreateParentProfile.Request,
+                    CreateParentProfile.Response>(
+                    new CreateParentProfile.Request(ProfileProvisioningDefaults.DefaultOwnerProfileName),
+                    context.RequestAborted);
+            }
+            catch (Exception exception)
+            {
+                loggerFactory.CreateLogger("AccountCheckoutComplete")
+                    .LogWarning(
+                        exception,
+                        "Failed to provision owner profile after checkout completion for user {UserId}.",
+                        user.Id);
+            }
+
+            // Always route through /profiles so the user establishes/refreshes the device-session cookie
+            // (and can choose who is using the device) before entering /app.
+            var resolvedReturnUrl = ResolveReturnUrl(returnUrl);
+            var redirect = UriHelper.BuildRelative(
+                context.Request.PathBase,
+                "/profiles",
+                QueryString.Create("returnUrl", resolvedReturnUrl));
+
+            return TypedResults.LocalRedirect(redirect);
         });
 
         accountGroup.MapPost("/PasskeyCreationOptions", async (
@@ -276,12 +308,20 @@ internal static class IdentityComponentsEndpointRouteBuilderExtensions
     {
         if (string.IsNullOrWhiteSpace(returnUrl) || returnUrl == "/")
         {
-            return "/Account/Manage";
+            return "/app";
         }
 
-        return Uri.IsWellFormedUriString(returnUrl, UriKind.Relative)
-            ? returnUrl
-            : "/Account/Manage";
+        if (Uri.TryCreate(returnUrl, UriKind.Absolute, out var absolute))
+        {
+            return absolute.PathAndQuery;
+        }
+
+        if (!Uri.IsWellFormedUriString(returnUrl, UriKind.Relative))
+        {
+            return "/app";
+        }
+
+        return returnUrl.StartsWith("/", StringComparison.Ordinal) ? returnUrl : "/" + returnUrl;
     }
 
     private static void SetStatusCookie(HttpContext context, string message)

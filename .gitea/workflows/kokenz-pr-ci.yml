@@ -1,0 +1,105 @@
+name: PR CI
+
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]   # TEMP: remove once validated
+
+env:
+  DOTNET_VERSION: 10.0.x
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      # NOTE: Gitea Actions caching requires act-runner cache config. This step is optional
+      # during initial bring-up (it will be a no-op or may fail depending on runner config).
+      - name: Cache NuGet packages (best-effort)
+        continue-on-error: true
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      - name: Validate required secrets
+        shell: bash
+        env:
+          TELERIK_USERNAME: ${{ secrets.TELERIK_USERNAME }}
+          TELERIK_PASSWORD: ${{ secrets.TELERIK_PASSWORD }}
+          TELERIK_LICENSE: ${{ secrets.TELERIK_LICENSE }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in TELERIK_USERNAME TELERIK_PASSWORD TELERIK_LICENSE; do
+            if [ -z "${!name:-}" ]; then
+              echo "Missing required repo secret: $name" >&2
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "Configure repo secrets under: Settings -> Actions -> Secrets" >&2
+            exit 1
+          fi
+
+      - name: Configure Telerik NuGet feed
+        shell: bash
+        env:
+          TELERIK_USERNAME: ${{ secrets.TELERIK_USERNAME }}
+          TELERIK_PASSWORD: ${{ secrets.TELERIK_PASSWORD }}
+        run: |
+          set -euo pipefail
+          dotnet nuget remove source telerik >/dev/null 2>&1 || true
+          dotnet nuget add source "https://nuget.telerik.com/v3/index.json" \
+            --name "telerik" \
+            --username "$TELERIK_USERNAME" \
+            --password "$TELERIK_PASSWORD" \
+            --store-password-in-clear-text
+
+      - name: Configure Telerik license (TELERIK_LICENSE_PATH)
+        shell: bash
+        env:
+          TELERIK_LICENSE: ${{ secrets.TELERIK_LICENSE }}
+        run: |
+          set -euo pipefail
+          license_path="${RUNNER_TEMP}/telerik-license.txt"
+          printf "%s" "$TELERIK_LICENSE" > "$license_path"
+          echo "TELERIK_LICENSE_PATH=$license_path" >> "$GITHUB_ENV"
+
+      - name: Restore
+        run: dotnet restore Kokenz.Test/Kokenz.Test.csproj
+
+      - name: Build
+        run: dotnet build Kokenz.Test/Kokenz.Test.csproj --configuration Debug --no-restore
+
+      - name: Unit tests
+        run: dotnet test Kokenz.Test/Kokenz.Test.csproj --configuration Debug --no-build --filter "Category=Unit" --verbosity normal
+
+      - name: Detect Docker socket (Aspire integration tests)
+        id: docker
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -S /var/run/docker.sock ]; then
+            echo "docker_socket=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "docker_socket=false" >> "$GITHUB_OUTPUT"
+            echo "No /var/run/docker.sock; skipping integration tests (runner needs docker socket mounted into job containers)." >&2
+          fi
+
+      - name: Integration tests (Aspire)
+        if: steps.docker.outputs.docker_socket == 'true'
+        run: dotnet test Kokenz.Test/Kokenz.Test.csproj --configuration Debug --no-build --filter "Category=Integration" --verbosity normal
+

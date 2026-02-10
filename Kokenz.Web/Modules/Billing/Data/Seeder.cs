@@ -584,17 +584,14 @@ public sealed class Seeder : KokenzDbSeeder<Seeder, IModuleDb>
         var activePromotion = matchingPromotions.FirstOrDefault(promotion =>
             promotion.InactivatedOn is null && promotion.DeletedOn is null);
 
-        if (activePromotion is null)
+        if (activePromotion is null && allowUpdates)
         {
-            if (allowUpdates)
+            var inactivePromotion = matchingPromotions.FirstOrDefault(promotion =>
+                promotion.DeletedOn is null && promotion.InactivatedOn is not null);
+            if (inactivePromotion is not null)
             {
-                var inactivePromotion = matchingPromotions.FirstOrDefault(promotion =>
-                    promotion.DeletedOn is null && promotion.InactivatedOn is not null);
-                if (inactivePromotion is not null)
-                {
-                    inactivePromotion.Activate();
-                    activePromotion = inactivePromotion;
-                }
+                inactivePromotion.Activate();
+                activePromotion = inactivePromotion;
             }
         }
 

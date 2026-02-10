@@ -1,48 +1,41 @@
 <#
 .SYNOPSIS
-  Generate assembly-level suppressions (GlobalSuppressions) from artifacts/sonar-local/issues.json.
+  Refresh local Sonar (Roslyn) suppressions by updating .editorconfig blocks from artifacts/sonar-local/issues.json.
 
 .DESCRIPTION
-  This script is a pragmatic way to suppress known false positives (especially S1144)
-  without "peppering" feature files with attributes/pragma directives.
+  This script is the "run suppressions" step.
 
-  It reads the JSON produced by scripts/sonar-local.ps1 and emits a single C# file
-  containing [assembly: SuppressMessage(...)] attributes targeting specific symbols.
+  It:
+  - Reads artifacts/sonar-local/issues.json produced by scripts/sonar-local.ps1
+  - Applies suppression recipes from scripts/sonar-suppressions.json
+  - Updates (or creates) one managed .editorconfig block per rule:
+      # BEGIN: Sonar S1144 suppressions (generated)
+      ...
+      # END: Sonar S1144 suppressions (generated)
 
-  Notes:
-  - Suppressions are per-assembly: the output file must live under (or be included by)
-    the project that contains the flagged types.
-  - The default behavior is conservative: it only suppresses S1144 for nested types
-    named Endpoint/Handler/Validator under **/Modules/**/App/**.
+  Add new rules by editing scripts/sonar-suppressions.json. This lets you refresh suppressions
+  without having to run per-rule commands.
+
+.NOTES
+  - This edits the repo (typically .editorconfig). It never commits.
+  - Prefer .editorconfig suppressions for S* rules; SuppressMessage-based GlobalSuppressions is not reliable for SonarAnalyzer.
 #>
 
 [CmdletBinding()]
 param(
   [string]$RepoRoot,
 
-  # Path to issues.json produced by scripts/sonar-local.ps1
+  # issues.json produced by scripts/sonar-local.ps1
   [string]$IssuesJson,
 
-  # Output C# file to generate (must be compiled into the target assembly).
-  # NOTE: SonarAnalyzer currently does not appear to honor SuppressMessage-based global suppressions for S* rules.
-  # Prefer -EditorConfigOutFile for an effective (Roslyn-supported) suppression mechanism.
-  [string]$OutFile,
+  # Suppression configuration file. Default: scripts/sonar-suppressions.json
+  [string]$Config,
 
-  # Optional: update/create an .editorconfig block that disables the rule for the in-scope files.
-  # This is the recommended path for Roslyn analyzers (including SonarAnalyzer).
+  # .editorconfig to update. If omitted, uses config.editorconfigPath (default: .editorconfig at repo root).
   [string]$EditorConfigOutFile,
 
-  # The rule to generate suppressions for.
-  [string]$RuleId = "S1144",
-
-  # Only suppress these type names (convention-based).
-  [string[]]$TypeNames = @("Endpoint", "Handler", "Validator"),
-
-  # Restrict suppressions to files under this path pattern (repo-relative, forward-slash).
-  # This is intentionally narrow; widen only if you're confident.
-  [string]$FilePathRegex = "/Modules/.+/App/.+\.cs$",
-
-  [string]$Justification = "Discovered via reflection/DI registration."
+  # Optional: apply only a single rule from the config (e.g. "S1144").
+  [string]$RuleId
 )
 
 Set-StrictMode -Version Latest
@@ -50,6 +43,25 @@ $ErrorActionPreference = "Stop"
 
 function Get-DefaultRepoRoot {
   return (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
+}
+
+function Resolve-RepoRelativePath {
+  param(
+    [Parameter(Mandatory = $true)][string]$RepoRoot,
+    [Parameter(Mandatory = $true)][string]$Path
+  )
+
+  if ([string]::IsNullOrWhiteSpace($Path)) { return $null }
+  if ([IO.Path]::IsPathRooted($Path)) { return (Resolve-Path -LiteralPath $Path).Path }
+
+  $candidate = Join-Path $RepoRoot $Path
+  if (Test-Path -LiteralPath $candidate) { return (Resolve-Path -LiteralPath $candidate).Path }
+
+  $candidate = Join-Path $PSScriptRoot $Path
+  if (Test-Path -LiteralPath $candidate) { return (Resolve-Path -LiteralPath $candidate).Path }
+
+  # Fall back to repo-root relative, even if it doesn't exist yet (e.g., .editorconfig).
+  return (Join-Path $RepoRoot $Path)
 }
 
 function Set-OrReplace-BlockInFile {
@@ -91,167 +103,215 @@ function Set-OrReplace-BlockInFile {
   $newLines | Set-Content -LiteralPath $Path -Encoding ASCII
 }
 
-function Get-NamespaceFromFileText {
-  param([Parameter(Mandatory = $true)][string]$Text)
+function Get-StringArray {
+  param([object]$Value)
 
-  # File-scoped namespace: namespace X.Y.Z;
-  if ($Text -match "(?m)^\s*namespace\s+([A-Za-z0-9_.]+)\s*;") { return $Matches[1] }
-
-  # Block namespace: namespace X.Y.Z {
-  if ($Text -match "(?m)^\s*namespace\s+([A-Za-z0-9_.]+)\s*\{") { return $Matches[1] }
-
-  return $null
+  if ($null -eq $Value) { return @() }
+  if ($Value -is [string]) { return @($Value) }
+  if ($Value -is [System.Array]) { return @($Value | ForEach-Object { [string]$_ }) }
+  return @([string]$Value)
 }
 
-function Get-OuterTypeNameFromFileText {
+function Get-ExistingFilesFromEditorConfigBlock {
   param(
-    [Parameter(Mandatory = $true)][string]$Text,
-    [string]$PreferredName
+    [Parameter(Mandatory = $true)][string]$EditorConfigPath,
+    [Parameter(Mandatory = $true)][string]$BeginMarker,
+    [Parameter(Mandatory = $true)][string]$EndMarker
   )
 
-  # Heuristic: prefer matching the file name (common convention), otherwise take the least-indented type declaration.
-  $pattern = "(?m)^(?<indent>\s*)(?:\[[^\]]+\]\s*)*(?:(?:public|internal|private|protected)\s+)*(?:(?:sealed|static|abstract|partial)\s+)*" +
-    "(?<kind>class|record|struct|interface)\s+(?<name>[A-Za-z_][A-Za-z0-9_]*)\b"
+  if (-not (Test-Path -LiteralPath $EditorConfigPath)) { return @() }
 
-  $matches = [regex]::Matches($Text, $pattern)
-  if (-not $matches -or $matches.Count -eq 0) { return $null }
+  $lines = Get-Content -LiteralPath $EditorConfigPath
+  $beginIdx = -1
+  $endIdx = -1
 
-  if ($PreferredName) {
-    foreach ($m in $matches) {
-      if ($m.Groups["name"].Value -eq $PreferredName) { return $PreferredName }
+  for ($i = 0; $i -lt $lines.Count; $i++) {
+    if ($lines[$i] -eq $BeginMarker) { $beginIdx = $i; break }
+  }
+  if ($beginIdx -lt 0) { return @() }
+
+  for ($i = $beginIdx + 1; $i -lt $lines.Count; $i++) {
+    if ($lines[$i] -eq $EndMarker) { $endIdx = $i; break }
+  }
+  if ($endIdx -lt 0) { return @() }
+
+  $files = New-Object "System.Collections.Generic.List[string]"
+  for ($i = $beginIdx + 1; $i -lt $endIdx; $i++) {
+    $line = $lines[$i].Trim()
+    if ($line -match '^\[(.+)\]$') {
+      $files.Add($Matches[1]) | Out-Null
     }
   }
 
-  $best = $null
-  $bestIndent = [int]::MaxValue
-  foreach ($m in $matches) {
-    $indent = $m.Groups["indent"].Value.Length
-    if ($indent -lt $bestIndent) { $bestIndent = $indent; $best = $m }
-  }
-
-  if (-not $best) { return $null }
-  return $best.Groups["name"].Value
+  return $files.ToArray()
 }
 
 if (-not $RepoRoot) { $RepoRoot = Get-DefaultRepoRoot }
 $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).Path
 
-if (-not $IssuesJson) { $IssuesJson = Join-Path $RepoRoot "artifacts\sonar-local\issues.json" }
-if (-not (Test-Path -LiteralPath $IssuesJson)) {
-  throw "issues.json not found at '$IssuesJson'. Run scripts/sonar-local.ps1 first."
+if (-not $Config) { $Config = Join-Path $PSScriptRoot "sonar-suppressions.json" }
+$configPath = Resolve-RepoRelativePath -RepoRoot $RepoRoot -Path $Config
+if (-not (Test-Path -LiteralPath $configPath)) {
+  throw "Suppression config not found at '$configPath'."
 }
 
-if ([string]::IsNullOrWhiteSpace($OutFile) -and [string]::IsNullOrWhiteSpace($EditorConfigOutFile)) {
-  throw "Provide -OutFile and/or -EditorConfigOutFile."
+$cfg = Get-Content -Raw -LiteralPath $configPath | ConvertFrom-Json
+if (-not $cfg) { throw "Failed to parse suppression config: $configPath" }
+
+$rules = @($cfg.rules)
+if (-not $rules -or $rules.Count -eq 0) {
+  throw "No rules found in suppression config: $configPath"
 }
 
-$issues = (Get-Content -Raw -LiteralPath $IssuesJson | ConvertFrom-Json).issues
-if (-not $issues) { throw "No issues found in '$IssuesJson'." }
-
-$targets = New-Object "System.Collections.Generic.SortedSet[string]"
-$expectedFiles = New-Object "System.Collections.Generic.SortedSet[string]"
-$unexpectedByFile = @{}
-
-foreach ($issue in $issues) {
-  if ($issue.ruleId -ne $RuleId) { continue }
-  if (-not $issue.file) { continue }
-
-  $file = [string]$issue.file
-  if ($file -notmatch $FilePathRegex) { continue }
-  if ($file -notmatch '\.cs$') { continue }
-
-  # Only handle "unused class 'X'." style diagnostics.
-  if ($issue.message -notmatch "(?i)\bclass\s+'([^']+)'") {
-    if (-not $unexpectedByFile.ContainsKey($file)) { $unexpectedByFile[$file] = @() }
-    $unexpectedByFile[$file] += $issue.message
-    continue
+if ($RuleId) {
+  $rules = @($rules | Where-Object { $_.ruleId -eq $RuleId })
+  if (-not $rules -or $rules.Count -eq 0) {
+    throw "Rule '$RuleId' not found in suppression config: $configPath"
   }
-
-  $inner = $Matches[1]
-  if ($TypeNames -notcontains $inner) {
-    if (-not $unexpectedByFile.ContainsKey($file)) { $unexpectedByFile[$file] = @() }
-    $unexpectedByFile[$file] += $issue.message
-    continue
-  }
-
-  [void]$expectedFiles.Add($file)
-
-  $abs = Join-Path $RepoRoot ($file -replace "/", "\\")
-  if (-not (Test-Path -LiteralPath $abs)) {
-    Write-Warning "Skipping missing file: $file"
-    continue
-  }
-
-  $text = Get-Content -Raw -LiteralPath $abs
-  $ns = Get-NamespaceFromFileText -Text $text
-  if (-not $ns) {
-    Write-Warning "Skipping (no namespace found): $file"
-    continue
-  }
-
-  $preferredOuter = [IO.Path]::GetFileNameWithoutExtension($file)
-  $outer = Get-OuterTypeNameFromFileText -Text $text -PreferredName $preferredOuter
-  if (-not $outer) {
-    Write-Warning "Skipping (no containing type found): $file"
-    continue
-  }
-
-  $target = if ($outer -eq $inner) { "~T:$ns.$inner" } else { "~T:$ns.$outer+$inner" }
-  [void]$targets.Add($target)
 }
 
-$checkId = "${RuleId}:Unused private types or members should be removed"
-
-$filesForEditorConfig = New-Object "System.Collections.Generic.SortedSet[string]"
-foreach ($f in $expectedFiles) {
-  if (-not $unexpectedByFile.ContainsKey($f)) { [void]$filesForEditorConfig.Add($f) }
+if (-not $IssuesJson) { $IssuesJson = Join-Path $RepoRoot "artifacts\\sonar-local\\issues.json" }
+$issuesPath = Resolve-RepoRelativePath -RepoRoot $RepoRoot -Path $IssuesJson
+if (-not (Test-Path -LiteralPath $issuesPath)) {
+  throw "issues.json not found at '$issuesPath'. Run scripts/sonar-local.ps1 first."
 }
 
-if ($OutFile) {
-  $outLines = New-Object System.Collections.Generic.List[string]
-  $outLines.Add("// <auto-generated/>") | Out-Null
-  $outLines.Add("using System.Diagnostics.CodeAnalysis;") | Out-Null
-  $outLines.Add("") | Out-Null
-  $outLines.Add("// Generated by scripts/sonar-generate-suppressions.ps1 from: $($IssuesJson -replace '\\','/')") | Out-Null
-  $outLines.Add("// NOTE: Keep this file in the project that contains the suppressed symbols (assembly-level suppressions).") | Out-Null
-  $outLines.Add("// NOTE: SonarAnalyzer may ignore SuppressMessage-based suppressions for S* rules; prefer .editorconfig where possible.") | Out-Null
-  $outLines.Add("") | Out-Null
-
-  foreach ($t in $targets) {
-    $outLines.Add("[assembly: SuppressMessage(""SonarAnalyzer.CSharp"", ""$checkId"", Justification = ""$Justification"", Scope = ""type"", Target = ""$t"")]") | Out-Null
-  }
-
-  $outDir = Split-Path -Parent $OutFile
-  if ($outDir -and -not (Test-Path -LiteralPath $outDir)) {
-    New-Item -ItemType Directory -Path $outDir | Out-Null
-  }
-
-  $outLines | Set-Content -LiteralPath $OutFile -Encoding ASCII
-  Write-Host ("Wrote {0} suppressions to {1}" -f $targets.Count, $OutFile)
+if (-not $EditorConfigOutFile) {
+  $EditorConfigOutFile = if ($cfg.PSObject.Properties["editorconfigPath"]) { [string]$cfg.editorconfigPath } else { ".editorconfig" }
 }
+$editorConfigPath = Resolve-RepoRelativePath -RepoRoot $RepoRoot -Path $EditorConfigOutFile
 
-if ($EditorConfigOutFile) {
-  $begin = "# BEGIN: Sonar $RuleId suppressions (generated)"
-  $end = "# END: Sonar $RuleId suppressions (generated)"
+$issuesDoc = Get-Content -Raw -LiteralPath $issuesPath | ConvertFrom-Json
+$issues = @($issuesDoc.issues)
+
+foreach ($rule in $rules) {
+  $rid = [string]$rule.ruleId
+  if ([string]::IsNullOrWhiteSpace($rid)) { continue }
+
+  $desc = $null
+  if ($rule.PSObject.Properties["description"]) { $desc = [string]$rule.description }
+
+  $filePathRegex = $null
+  if ($rule.PSObject.Properties["filePathRegex"]) { $filePathRegex = [string]$rule.filePathRegex }
+
+  $expectedMessageRegex = $null
+  if ($rule.PSObject.Properties["expectedMessageRegex"]) { $expectedMessageRegex = [string]$rule.expectedMessageRegex }
+
+  $expectedCaptureGroup = 1
+  if ($rule.PSObject.Properties["expectedCaptureGroup"]) {
+    try { $expectedCaptureGroup = [int]$rule.expectedCaptureGroup } catch { $expectedCaptureGroup = 1 }
+  }
+
+  $allowedCapturedValues = @()
+  if ($rule.PSObject.Properties["allowedCapturedValues"]) {
+    $allowedCapturedValues = Get-StringArray -Value $rule.allowedCapturedValues
+  }
+
+  if ($allowedCapturedValues.Count -gt 0 -and [string]::IsNullOrWhiteSpace($expectedMessageRegex)) {
+    throw "Rule '$rid' has allowedCapturedValues but no expectedMessageRegex (config: $configPath)."
+  }
+
+  $skipFileIfUnexpected = $true
+  if ($rule.PSObject.Properties["skipFileIfUnexpected"]) {
+    $skipFileIfUnexpected = [bool]$rule.skipFileIfUnexpected
+  }
+
+  $expectedFiles = New-Object "System.Collections.Generic.SortedSet[string]"
+  $unexpectedByFile = @{}
+
+  foreach ($issue in $issues) {
+    if ($issue.ruleId -ne $rid) { continue }
+    if (-not $issue.file) { continue }
+
+    $file = [string]$issue.file
+    if ([string]::IsNullOrWhiteSpace($file)) { continue }
+    if ($filePathRegex -and ($file -notmatch $filePathRegex)) { continue }
+
+    $msg = [string]$issue.message
+
+    $isExpected = $true
+    if (-not [string]::IsNullOrWhiteSpace($expectedMessageRegex)) {
+      if ($msg -match $expectedMessageRegex) {
+        if ($allowedCapturedValues.Count -gt 0) {
+          $cap = $null
+          try { $cap = $Matches[$expectedCaptureGroup] } catch { $cap = $null }
+          if ([string]::IsNullOrWhiteSpace($cap)) {
+            $isExpected = $false
+          } elseif ($allowedCapturedValues -notcontains $cap) {
+            $isExpected = $false
+          }
+        }
+      } else {
+        $isExpected = $false
+      }
+    }
+
+    if ($isExpected) {
+      [void]$expectedFiles.Add($file)
+    } else {
+      if (-not $unexpectedByFile.ContainsKey($file)) { $unexpectedByFile[$file] = New-Object "System.Collections.Generic.List[string]" }
+      $unexpectedByFile[$file].Add($msg) | Out-Null
+    }
+  }
+
+  $filesForEditorConfig = New-Object "System.Collections.Generic.SortedSet[string]"
+  $skippedFiles = New-Object "System.Collections.Generic.List[string]"
+
+  foreach ($f in $expectedFiles) {
+    if ($skipFileIfUnexpected -and $unexpectedByFile.ContainsKey($f)) {
+      $skippedFiles.Add($f) | Out-Null
+      continue
+    }
+    [void]$filesForEditorConfig.Add($f)
+  }
+
+  $begin = "# BEGIN: Sonar $rid suppressions (generated)"
+  $end = "# END: Sonar $rid suppressions (generated)"
+
+  # IMPORTANT: Suppressed issues do not appear in issues.json. To keep suppressions stable,
+  # merge newly-discovered suppressions with the existing block entries instead of replacing from scratch.
+  $existing = Get-ExistingFilesFromEditorConfigBlock -EditorConfigPath $editorConfigPath -BeginMarker $begin -EndMarker $end
+  $merged = New-Object "System.Collections.Generic.SortedSet[string]"
+
+  foreach ($f in $existing) {
+    if ([string]::IsNullOrWhiteSpace($f)) { continue }
+    if ($filePathRegex -and ($f -notmatch $filePathRegex)) { continue }
+
+    $abs = Join-Path $RepoRoot ($f -replace "/", "\\")
+    if (-not (Test-Path -LiteralPath $abs)) { continue }
+
+    [void]$merged.Add($f)
+  }
+  foreach ($f in $filesForEditorConfig) { [void]$merged.Add($f) }
 
   $block = New-Object System.Collections.Generic.List[string]
   $block.Add($begin) | Out-Null
-  $block.Add("# Generated by scripts/sonar-generate-suppressions.ps1 from: $($IssuesJson -replace '\\','/')") | Out-Null
-  $block.Add("# Disables $RuleId in specific files to reduce reflection/DI false positives.") | Out-Null
+  $block.Add("# Generated by scripts/sonar-generate-suppressions.ps1") | Out-Null
+  $block.Add("# Source: $($issuesPath -replace '\\','/')") | Out-Null
+  $block.Add("# Config: $($configPath -replace '\\','/')") | Out-Null
+  if (-not [string]::IsNullOrWhiteSpace($desc)) {
+    $block.Add("# $desc") | Out-Null
+  }
   $block.Add("") | Out-Null
 
-  foreach ($f in $filesForEditorConfig) {
+  foreach ($f in $merged) {
     $block.Add("[$f]") | Out-Null
-    $block.Add("dotnet_diagnostic.$RuleId.severity = none") | Out-Null
+    $block.Add("dotnet_diagnostic.$rid.severity = none") | Out-Null
     $block.Add("") | Out-Null
   }
 
   $block.Add($end) | Out-Null
 
-  Set-OrReplace-BlockInFile -Path $EditorConfigOutFile -BeginMarker $begin -EndMarker $end -BlockLines $block.ToArray()
-  Write-Host ("Updated {0} with {1} file-level suppressions." -f $EditorConfigOutFile, $filesForEditorConfig.Count)
+  Set-OrReplace-BlockInFile -Path $editorConfigPath -BeginMarker $begin -EndMarker $end -BlockLines $block.ToArray()
 
-  if ($unexpectedByFile.Count -gt 0) {
-    Write-Warning ("Skipped {0} file(s) from .editorconfig suppression because they had unexpected '{1}' findings (not matching the convention filter)." -f $unexpectedByFile.Count, $RuleId)
+  Write-Host ("Updated {0}: {1} file(s) suppressed for {2}." -f $editorConfigPath, $merged.Count, $rid)
+
+  if ($skippedFiles.Count -gt 0) {
+    Write-Warning ("{0}: skipped {1} file(s) due to unexpected findings; suppressions were not applied to those files." -f $rid, $skippedFiles.Count)
+    Write-Verbose ("{0}: skipped files: {1}" -f $rid, ($skippedFiles.ToArray() -join ", "))
+  }
+
+  if (-not $skipFileIfUnexpected -and $unexpectedByFile.Count -gt 0) {
+    Write-Warning ("{0}: {1} file(s) had unexpected findings, but skipFileIfUnexpected=false so suppressions may hide real issues." -f $rid, $unexpectedByFile.Count)
   }
 }

@@ -68,11 +68,12 @@ public sealed class StripeSignatureVerifier
             return new StripeSignatureValidationResult(false, "Stripe signature header is malformed.", null);
         }
 
+        var signatureTime = DateTimeOffset.FromUnixTimeSeconds(timestamp);
+
         var tolerance = _options.ToleranceSeconds;
         if (tolerance > 0)
         {
             var now = DateTimeOffset.UtcNow;
-            var signatureTime = DateTimeOffset.FromUnixTimeSeconds(timestamp);
             if (Math.Abs((now - signatureTime).TotalSeconds) > tolerance)
             {
                 return new StripeSignatureValidationResult(false, "Stripe signature timestamp is outside tolerance.", signatureTime);
@@ -80,15 +81,12 @@ public sealed class StripeSignatureVerifier
         }
 
         var computed = ComputeSignature(_options.WebhookSecret, timestamp, payload);
-        foreach (var signature in signatures)
+        if (signatures.Any(signature => SecureEquals(signature, computed)))
         {
-            if (SecureEquals(signature, computed))
-            {
-                return new StripeSignatureValidationResult(true, null, DateTimeOffset.FromUnixTimeSeconds(timestamp));
-            }
+            return new StripeSignatureValidationResult(true, null, signatureTime);
         }
 
-        return new StripeSignatureValidationResult(false, "Stripe signature does not match.", DateTimeOffset.FromUnixTimeSeconds(timestamp));
+        return new StripeSignatureValidationResult(false, "Stripe signature does not match.", signatureTime);
     }
 
     private static string ComputeSignature(string secret, long timestamp, string payload)
@@ -132,12 +130,9 @@ public sealed class StripeSignatureVerifier
                     timestamp = parsed;
                 }
             }
-            else if (key.Equals("v1", StringComparison.OrdinalIgnoreCase))
+            else if (key.Equals("v1", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(value))
             {
-                if (!string.IsNullOrWhiteSpace(value))
-                {
-                    signatures.Add(value);
-                }
+                signatures.Add(value);
             }
         }
 

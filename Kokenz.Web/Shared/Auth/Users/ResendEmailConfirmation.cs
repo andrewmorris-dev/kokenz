@@ -18,5 +18,8 @@ public class ResendEmailConfirmation
     /// <remarks>
     /// The server may return success even when no matching account exists to prevent account enumeration.
     /// </remarks>
-    public sealed record Response;
+    public sealed record Response
+    {
+        public static readonly Response Instance = new();
+    }
 }

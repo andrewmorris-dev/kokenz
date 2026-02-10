@@ -91,13 +91,9 @@ internal class SelectProfile : Kokenz.Web.Shared.Auth.Profiles.SelectProfile
             }
 
             DateTimeOffset? parentVerifiedUntilUtc = null;
-            if (profile.Type == ProfileType.Parent)
+            if (profile.Type == ProfileType.Parent && profile.RequiresPin)
             {
-                if (string.IsNullOrWhiteSpace(profile.PinHash))
-                {
-                    throw new ParentPinNotSetException(profile.Id);
-                }
-
+                // Parent PIN is optional until set. Once set, selecting the parent profile requires the PIN.
                 if (string.IsNullOrWhiteSpace(request.Pin))
                 {
                     throw new ParentPinRequiredException();

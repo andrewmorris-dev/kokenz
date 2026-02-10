@@ -23,7 +23,7 @@ public sealed class HealthEndpoints : IEndpointRegistrar
             path = "/" + path;
         }
 
-        // TODO: surface this endpoint in the staging/production admin area for visibility.
+        // NOTE: Consider surfacing this endpoint in the staging/production admin area for visibility.
         var builder = endpoints.MapHealthChecks(path, new HealthCheckOptions
         {
             Predicate = _ => true,

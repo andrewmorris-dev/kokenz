@@ -76,21 +76,6 @@ public sealed class ApiExceptionHandlingMiddleware(RequestDelegate next, ILogger
                 Errors: exception.Errors));
     }
 
-    private static bool TryMapException(HttpContext context, Exception exception, out ProblemDescriptor problem)
-    {
-        var mappers = context.RequestServices.GetServices<IExceptionProblemMapper>();
-        foreach (var mapper in mappers)
-        {
-            if (mapper.TryMap(exception, out problem))
-            {
-                return true;
-            }
-        }
-
-        problem = default!;
-        return false;
-    }
-
     private static Task WriteProblemAsync(HttpContext context, ProblemDescriptor problem)
     {
         Dictionary<string, object?>? extensions = null;
@@ -128,5 +113,20 @@ public sealed class ApiExceptionHandlingMiddleware(RequestDelegate next, ILogger
                 statusCode: problem.StatusCode,
                 extensions: extensions)
             .ExecuteAsync(context);
+    }
+
+    private static bool TryMapException(HttpContext context, Exception exception, out ProblemDescriptor problem)
+    {
+        var mappers = context.RequestServices.GetServices<IExceptionProblemMapper>();
+        foreach (var mapper in mappers)
+        {
+            if (mapper.TryMap(exception, out problem))
+            {
+                return true;
+            }
+        }
+
+        problem = default!;
+        return false;
     }
 }

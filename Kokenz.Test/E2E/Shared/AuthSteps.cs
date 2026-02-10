@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Playwright;
@@ -61,70 +62,157 @@ public static class AuthSteps
 
     public static async Task EnsureProfileSelectedAsync(IPage page, string baseUrl, string email, string pin = DefaultPin)
     {
-        if (!page.Url.Contains("/profiles", StringComparison.OrdinalIgnoreCase))
+        ArgumentNullException.ThrowIfNull(page);
+
+        var deadline = DateTimeOffset.UtcNow.AddMinutes(1);
+
+        while (true)
         {
-            try
+            var remaining = deadline - DateTimeOffset.UtcNow;
+            if (remaining <= TimeSpan.Zero)
             {
-                await page.WaitForURLAsync(ProfilesUrlPattern, new PageWaitForURLOptions
+                break;
+            }
+
+            var url = page.Url;
+
+            if (url.Contains("/profiles", StringComparison.OrdinalIgnoreCase))
+            {
+                await E2EWaiters.WaitForAppReadyAsync(page, remaining);
+
+                // Auto-select can navigate away from /profiles almost immediately. If the auto-select form is present,
+                // prefer to wait for the redirect instead of fighting with the UI.
+                var autoSelectForm = page.Locator("#auto-profile-select-form");
+                if (await autoSelectForm.CountAsync() > 0)
                 {
-                    WaitUntil = WaitUntilState.DOMContentLoaded,
-                    Timeout = 15000
-                });
-            }
-            catch (TimeoutException)
-            {
-                return;
-            }
-        }
-
-        await E2EWaiters.WaitForAppReadyAsync(page, TimeSpan.FromSeconds(60));
-
-        var profileForm = page.Locator(ProfileSelectionFormSelector);
-        if (await profileForm.CountAsync() == 0)
-        {
-            await page.Locator("button:has-text(\"Create profile\")").First.ClickAsync();
-
-            var createDialog = page.Locator(".kokenz-overlay-dialog:has-text(\"Create profile\")");
-            await createDialog.WaitForAsync();
-            await createDialog.Locator("input.form-control").FillAsync("Parent");
-            await createDialog.Locator("select.form-select").SelectOptionAsync(new[] { "Parent" });
-            await createDialog.Locator("button:has-text(\"Create profile\")").ClickAsync();
-            await createDialog.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Detached });
-
-            try
-            {
-                await profileForm.WaitForAsync();
-            }
-            catch (TimeoutException ex)
-            {
-                var title = await page.TitleAsync();
-                string? bodySnippet = null;
-                try
-                {
-                    var body = await page.Locator("body").InnerTextAsync();
-                    if (!string.IsNullOrWhiteSpace(body))
+                    try
                     {
-                        body = body.Trim();
-                        bodySnippet = body.Length <= 2000 ? body : body[..2000];
+                        var navTimeoutMs = (float)Math.Min(15_000, remaining.TotalMilliseconds);
+                        await page.WaitForURLAsync(
+                            new Regex("^(?!.*\\/profiles\\b).*$", RegexOptions.IgnoreCase),
+                            new PageWaitForURLOptions
+                            {
+                                WaitUntil = WaitUntilState.Load,
+                                Timeout = navTimeoutMs
+                            });
+
+                        await E2EWaiters.WaitForAppReadyAsync(page, remaining);
+                        return;
+                    }
+                    catch (TimeoutException)
+                    {
+                        // Fall back to the manual selection UI.
                     }
                 }
-                catch
+
+                var profileForm = page.Locator(ProfileSelectionFormSelector);
+                if (await profileForm.CountAsync() == 0)
                 {
+                    var createButton = page.Locator("button:has-text(\"Create profile\")").First;
+                        if (await createButton.CountAsync() == 0)
+                        {
+                            // The page may still be transitioning. Either a selection form appears, or we redirect away.
+                        var waitForRedirectNavigation = page.WaitForURLAsync(
+                            new Regex("^(?!.*\\/profiles\\b).*$", RegexOptions.IgnoreCase),
+                            new PageWaitForURLOptions
+                            {
+                                WaitUntil = WaitUntilState.Load,
+                                Timeout = 15000
+                            });
+                        var waitForForm = profileForm.WaitForAsync(new LocatorWaitForOptions
+                        {
+                            Timeout = 15000
+                        });
+
+                        var completedFormOrRedirect = await Task.WhenAny(waitForRedirectNavigation, waitForForm);
+                        if (completedFormOrRedirect == waitForRedirectNavigation)
+                        {
+                            _ = waitForForm.ContinueWith(
+                                task => _ = task.Exception,
+                                TaskContinuationOptions.OnlyOnFaulted);
+                            await waitForRedirectNavigation;
+                            await E2EWaiters.WaitForAppReadyAsync(page, remaining);
+                            return;
+                        }
+
+                        _ = waitForRedirectNavigation.ContinueWith(
+                            task => _ = task.Exception,
+                            TaskContinuationOptions.OnlyOnFaulted);
+                        await waitForForm;
+                    }
+                    else
+                    {
+                        await createButton.ClickAsync();
+
+                        var createDialog = page.Locator(".kokenz-overlay-dialog:has-text(\"Create profile\")");
+                        await createDialog.WaitForAsync();
+                        await createDialog.Locator("input.form-control").FillAsync("Parent");
+                        await createDialog.Locator("select.form-select").SelectOptionAsync(new[] { "Parent" });
+                        await createDialog.Locator("button:has-text(\"Create profile\")").ClickAsync();
+                        await createDialog.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Detached });
+
+                        try
+                        {
+                            await profileForm.WaitForAsync();
+                        }
+                        catch (TimeoutException ex)
+                        {
+                            var title = await page.TitleAsync();
+                            string? bodySnippet = null;
+                            try
+                            {
+                                var body = await page.Locator("body").InnerTextAsync();
+                                if (!string.IsNullOrWhiteSpace(body))
+                                {
+                                    body = body.Trim();
+                                    bodySnippet = body.Length <= 2000 ? body : body[..2000];
+                                }
+                            }
+                            catch
+                            {
+                            }
+
+                            throw new TimeoutException(
+                                $"Timed out waiting for profiles list after creating the first profile. Url={page.Url}, Title={title}, Body={bodySnippet}.",
+                                ex);
+                        }
+                    }
                 }
 
-                throw new TimeoutException(
-                    $"Timed out waiting for profiles list after creating the first profile. Url={page.Url}, Title={title}, Body={bodySnippet}.",
-                    ex);
-            }
-        }
+                var profileCard = page.Locator($"{ProfileSelectionFormSelector} button:has(img)").First;
 
-        var profileCard = page.Locator($"{ProfileSelectionFormSelector} button:has(img)").First;
-        await profileCard.ClickAsync();
+                // Profile selection has 2 valid UX flows:
+                // - RequiresPin=false: submit form and navigate away from /profiles.
+                // - RequiresPin=true: open the PIN dialog and submit from there.
+                var pinDialog = page.Locator(".kokenz-overlay-dialog:has-text(\"Enter PIN\")");
+                var waitForPinDialog = pinDialog.WaitForAsync(new LocatorWaitForOptions
+                {
+                    State = WaitForSelectorState.Visible,
+                    Timeout = 15000
+                });
+                var waitForSelectionNavigation = page.WaitForURLAsync(
+                    new Regex("^(?!.*\\/profiles\\b).*$", RegexOptions.IgnoreCase),
+                    new PageWaitForURLOptions
+                    {
+                        WaitUntil = WaitUntilState.Load,
+                        Timeout = 15000
+                    });
 
-        var pinDialog = page.Locator(".kokenz-overlay-dialog:has-text(\"Enter PIN\")");
-        await pinDialog.WaitForAsync();
+                await profileCard.ClickAsync();
 
-        await pinDialog.Locator("button:has-text(\"Forgot PIN?\")").ClickAsync();
+                var completed = await Task.WhenAny(waitForPinDialog, waitForSelectionNavigation);
+                if (completed == waitForSelectionNavigation)
+                {
+                    _ = waitForPinDialog.ContinueWith(task => _ = task.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                    await waitForSelectionNavigation;
+                    await E2EWaiters.WaitForAppReadyAsync(page, remaining);
+                    return;
+                }
+
+                _ = waitForSelectionNavigation.ContinueWith(task => _ = task.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                await waitForPinDialog;
+
+                await pinDialog.Locator("button:has-text(\"Forgot PIN?\")").ClickAsync();
 
         var resetDialog = page.Locator(".kokenz-overlay-dialog:has-text(\"Reset PIN\")");
         await resetDialog.WaitForAsync();
@@ -159,23 +247,60 @@ public static class AuthSteps
             });
 
         await E2EWaiters.WaitForAppReadyAsync(page, TimeSpan.FromSeconds(60));
+                return;
+            }
+
+            // If we are no longer on /profiles, selection likely already happened (auto-select) or this flow returns to a
+            // public page. Avoid hanging tests on an intermediate URL we may have already passed through.
+            if (!url.Contains("/Account/", StringComparison.OrdinalIgnoreCase)
+                || url.Contains("/Account/Manage", StringComparison.OrdinalIgnoreCase))
+            {
+                await E2EWaiters.WaitForAppReadyAsync(page, remaining);
+                return;
+            }
+
+            await page.WaitForLoadStateAsync(LoadState.DOMContentLoaded);
+            await page.WaitForTimeoutAsync(250);
+        }
+
+        var finalTitle = await page.TitleAsync();
+        throw new TimeoutException($"Timed out waiting for profile selection flow. Url={page.Url}, Title={finalTitle}.");
+    }
+
+    public static async Task SetParentPinAsync(string baseUrl, string email, string pin = DefaultPin)
+    {
+        var token = await GetParentPinResetTokenAsync(baseUrl, email);
+
+        using var handler = new HttpClientHandler
+        {
+            ServerCertificateCustomValidationCallback =
+                HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
+        };
+
+        using var client = new HttpClient(handler)
+        {
+            Timeout = TimeSpan.FromSeconds(10)
+        };
+
+        var payload = new
+        {
+            email,
+            token,
+            newPin = pin
+        };
+
+        using var response = await client.PostAsJsonAsync($"{baseUrl}/api/auth/profiles/parent/pin/confirm", payload);
+        if (!response.IsSuccessStatusCode)
+        {
+            var body = await response.Content.ReadAsStringAsync();
+            throw new InvalidOperationException(
+                $"Setting parent PIN failed for {email}. Status={(int)response.StatusCode} {response.StatusCode}. Body={body}");
+        }
     }
 
     private static async Task WaitForManageAsync(IPage page, string baseUrl, string email)
     {
-        // Post-auth should route via /profiles (device session establishment), but handle either path.
-        await page.WaitForURLAsync(
-            new Regex("(/profiles\\b|/Account/Manage\\b)", RegexOptions.IgnoreCase),
-            new PageWaitForURLOptions
-            {
-                WaitUntil = WaitUntilState.DOMContentLoaded,
-                Timeout = 60000
-            });
-
-        if (page.Url.Contains("/profiles", StringComparison.OrdinalIgnoreCase))
-        {
-            await EnsureProfileSelectedAsync(page, baseUrl, email, DefaultPin);
-        }
+        await EnsureProfileSelectedAsync(page, baseUrl, email, DefaultPin);
 
         await page.WaitForURLAsync(ManageUrlPattern, new PageWaitForURLOptions
         {

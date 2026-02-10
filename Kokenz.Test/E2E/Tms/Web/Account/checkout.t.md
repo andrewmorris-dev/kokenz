@@ -13,4 +13,6 @@ Meta: automation = Kokenz.Test.E2E.Web.Account.CheckoutSuccessTests.CheckoutSucc
     * Continue to checkout and return to success page
     * Receive Stripe webhooks for checkout and subscription
     * Click continue to sign in
-    * Login (and select a profile if prompted) and land on /Account/Manage
+    * Land on /profiles to select/establish a device session
+    * Select a profile (or auto-select if only 1 profile is available and no PIN is required)
+    * Land on /app

@@ -8,5 +8,8 @@ public class ClearProfile
     /// <summary>
     /// Indicates the clear operation completed.
     /// </summary>
-    public record Response;
+    public record Response
+    {
+        public static readonly Response Instance = new();
+    }
 }
