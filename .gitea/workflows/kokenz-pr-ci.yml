@@ -8,6 +8,11 @@ on:
 
 env:
   DOTNET_VERSION: 10.0.x
+  # Self-hosted runner optimization:
+  # Persist NuGet packages across workflow runs by storing them on the runner's
+  # mounted toolcache volume (act-toolcache -> /opt/hostedtoolcache).
+  # This avoids zipping/unzipping multi-GB caches and makes subsequent restores fast.
+  NUGET_PACKAGES: /opt/hostedtoolcache/nuget/packages
 
 jobs:
   test:
@@ -23,17 +28,12 @@ jobs:
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
-      # NOTE: Use explicit restore/save so caches can be saved even if later steps fail
-      # (some runners don't reliably run post-steps on failure).
-      - name: Cache NuGet packages (restore, best-effort)
-        id: nuget-cache
-        continue-on-error: true
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/.nuget/packages
-          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets') }}
-          restore-keys: |
-            ${{ runner.os }}-nuget-
+      - name: Init NuGet cache folder
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "${NUGET_PACKAGES}"
+          echo "Using NUGET_PACKAGES=${NUGET_PACKAGES}"
 
       - name: Validate required secrets
         shell: bash
@@ -86,7 +86,7 @@ jobs:
         run: dotnet build Kokenz.Test/Kokenz.Test.csproj --configuration Debug --no-restore
 
       - name: Unit tests
-        run: dotnet test Kokenz.Test/Kokenz.Test.csproj --configuration Debug --no-build --filter "Category=Unit" --verbosity normal
+        run: dotnet test Kokenz.Test/Kokenz.Test.csproj --configuration Debug --no-build --filter "Category=Unit" --verbosity normal --results-directory TestResults --logger "trx;LogFileName=unit.trx"
 
       - name: Detect Docker socket (Aspire integration tests)
         id: docker
@@ -102,12 +102,12 @@ jobs:
 
       - name: Integration tests (Aspire)
         if: steps.docker.outputs.docker_socket == 'true'
-        run: dotnet test Kokenz.Test/Kokenz.Test.csproj --configuration Debug --no-build --filter "Category=Integration" --verbosity normal
+        run: dotnet test Kokenz.Test/Kokenz.Test.csproj --configuration Debug --no-build --filter "Category=Integration" --verbosity normal --results-directory TestResults --logger "trx;LogFileName=integration.trx"
 
-      - name: Cache NuGet packages (save, best-effort)
-        if: always() && steps.nuget-cache.outputs.cache-hit != 'true'
+      - name: Upload test results
+        if: always()
         continue-on-error: true
-        uses: actions/cache/save@v4
+        uses: actions/upload-artifact@v4
         with:
-          path: ~/.nuget/packages
-          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets') }}
+          name: test-results
+          path: TestResults
