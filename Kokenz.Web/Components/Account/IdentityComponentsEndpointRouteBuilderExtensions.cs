@@ -154,8 +154,6 @@ internal static class IdentityComponentsEndpointRouteBuilderExtensions
             var principal = await signInManager.CreateUserPrincipalAsync(user);
             context.User = principal;
 
-            var resolvedReturnUrl = ResolveReturnUrl(returnUrl);
-
             // Provision the new account owner's household + default owner profile (if missing).
             // This endpoint is the "paid plan" activation path, so we need the same provisioning done
             // during free-plan registration.
@@ -252,12 +250,9 @@ internal static class IdentityComponentsEndpointRouteBuilderExtensions
                 }
             }
 
-            // Route through /profiles so the user can select a profile (or the middleware can auto-select) before entering /app.
-            var redirect = UriHelper.BuildRelative(
-                context.Request.PathBase,
-                "/profiles",
-                QueryString.Create("returnUrl", resolvedReturnUrl));
-
+            // After a successful paid checkout we want to land (and remain) on /profiles. This enables the user
+            // to create/manage additional profiles immediately, and avoids accidental redirects to /app.
+            var redirect = UriHelper.BuildRelative(context.Request.PathBase, "/profiles");
             return TypedResults.LocalRedirect(redirect);
         });
 

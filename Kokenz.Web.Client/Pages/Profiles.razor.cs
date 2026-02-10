@@ -3,6 +3,7 @@ using Kokenz.Shared.Results;
 using Kokenz.Web.Client.State.Profiles;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
+using System.Threading;
 
 namespace Kokenz.Web.Client.Pages;
 
@@ -36,6 +37,7 @@ public partial class Profiles : IDisposable
     private Guid? _autoSelectProfileId;
     private bool _autoSelectSubmitted;
     private IJSObjectReference? _formsModule;
+    private int _loadVersion;
 
     private bool _isPinDrawerOpen;
     private ProfileSummary? _pinProfile;
@@ -66,6 +68,11 @@ public partial class Profiles : IDisposable
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (RendererInfo?.IsInteractive != true)
+        {
+            return;
+        }
+
+        if (_activeProfileId.HasValue)
         {
             return;
         }
@@ -128,6 +135,8 @@ public partial class Profiles : IDisposable
 
     private async Task LoadProfilesAsync(bool forceRefresh = false)
     {
+        var loadVersion = Interlocked.Increment(ref _loadVersion);
+
         _isLoading = true;
         _errorMessage = null;
         _selectionErrorMessage = null;
@@ -136,6 +145,14 @@ public partial class Profiles : IDisposable
         await InvokeAsync(StateHasChanged);
 
         var result = await ProfileService.GetProfilesAsync(forceRefresh);
+
+        // Ignore stale results when overlapping refreshes complete out of order (e.g., ProfilesChanged fired while
+        // another load is still in-flight).
+        if (loadVersion != _loadVersion)
+        {
+            return;
+        }
+
         if (!result.TryGetValueOrError("Failed to load profiles.", out var list, out var error))
         {
             _errorMessage = error;
@@ -162,7 +179,11 @@ public partial class Profiles : IDisposable
 
             // If there is exactly one profile and none is selected yet, auto-select it (no PIN) and
             // redirect through the cookie-based POST endpoint.
-            if (!_activeProfileId.HasValue && _profiles.Count == 1)
+            // Only do this when we are acting as a "gate" page (i.e., a returnUrl was supplied). If the user
+            // navigates to /profiles intentionally (no returnUrl) we should not auto-redirect them away.
+            if (!_activeProfileId.HasValue
+                && _profiles.Count == 1
+                && !string.IsNullOrWhiteSpace(ReturnUrl))
             {
                 var only = _profiles[0];
                 var canSelect = only.IsActive
