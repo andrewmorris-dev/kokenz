@@ -513,6 +513,28 @@ jobs:
               request_json(comments_url, method="POST", payload={"body": body})
           PY
 
+  preview_tls:
+    name: Preview TLS (Tailscale)
+    runs-on: [self-hosted, tailscale-host]
+    needs: preview
+    if: github.event_name == 'pull_request' && github.event.action != 'closed' && vars.TAILSCALE_AUTOMATION == 'true'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          fetch-tags: true
+
+      - name: Ensure preview HTTPS mapping
+        shell: pwsh
+        env:
+          PREVIEW_PORT: ${{ needs.preview.outputs.preview_port }}
+        run: |
+          if (-not $env:PREVIEW_PORT) {
+            throw "Preview port not available."
+          }
+          .\scripts\tailscale\ensure-preview-port.ps1 -Port $env:PREVIEW_PORT
+
   e2e:
     name: E2E Tests (PR Preview)
     runs-on: ubuntu-latest
