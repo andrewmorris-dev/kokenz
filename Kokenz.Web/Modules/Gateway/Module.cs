@@ -13,6 +13,9 @@ using Kokenz.Web.Modules.Gateway.Services;
 using Kokenz.Web.Platform.Core.Health;
 using Kokenz.Web.Platform.Core.Module;
 using Kokenz.Web.Platform.Core.Services;
+using Duende.IdentityServer;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
@@ -101,6 +104,17 @@ public class Module : IModule
             options.LogoutPath = "/Account/Logout";
             options.AccessDeniedPath = "/Account/AccessDenied";
         });
+        if (builder.Configuration.GetValue("Kokenz:Preview:RelaxCookies", false))
+        {
+            // Preview deployments run behind a TLS terminator (e.g., tailscale serve) while Kestrel
+            // still sees HTTP. Browsers reject SameSite=None cookies unless Secure is set, which
+            // causes login loops in preview. Relax to Lax only for preview.
+            builder.Services.ConfigureApplicationCookie(options =>
+            {
+                options.Cookie.SameSite = SameSiteMode.Lax;
+                options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+            });
+        }
 
         var authority = authOptions.Authority ?? authOptions.IssuerUri;
         var hasAuthority = !string.IsNullOrWhiteSpace(authority);
@@ -191,6 +205,16 @@ public class Module : IModule
                 options.EnableTokenCleanup = true;
                 options.TokenCleanupInterval = 3600;
             });
+        if (builder.Configuration.GetValue("Kokenz:Preview:RelaxCookies", false))
+        {
+            // Mirror the preview cookie settings for IdentityServer's session cookie so
+            // auth stays consistent across redirects in preview.
+            builder.Services.Configure<CookieAuthenticationOptions>(IdentityServerConstants.DefaultCookieAuthenticationScheme, options =>
+            {
+                options.Cookie.SameSite = SameSiteMode.Lax;
+                options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+            });
+        }
 
         // Ensure Gateway endpoints always return a Result envelope for auth failures (401/403).
         builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, Infrastructure.GatewayAuthorizationMiddlewareResultHandler>();

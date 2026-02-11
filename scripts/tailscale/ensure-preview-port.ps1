@@ -29,7 +29,7 @@ if ($exists) {
 }
 
 Write-Host "Configuring Tailscale serve for $key -> http://127.0.0.1:$Port"
-tailscale serve --bg --https=$Port $Port --yes | Out-Host
+tailscale serve --bg --yes --https=$Port $Port | Out-Host
 
 $status = tailscale serve status --json | ConvertFrom-Json
 $verified = $false
