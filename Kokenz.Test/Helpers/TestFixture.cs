@@ -13,6 +13,7 @@ using Kokenz.Web.Modules.Gateway.Data;
 using Microsoft.EntityFrameworkCore;
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
 
 namespace Kokenz.Test.Helpers;
 
@@ -264,6 +265,11 @@ public class TestFixture : IAsyncLifetime
         // only valid from the host's network perspective (for example: an IPv6 literal
         // that isn't routable from our IPv4-only job containers). Rewrite those hosts
         // to a stable host gateway alias so the job container can connect.
+        if (TryRewriteAzureStorageConnectionStringForContainer(connectionString, dockerHost, out var storageRewritten))
+        {
+            return storageRewritten;
+        }
+
         if (TryRewritePostgresConnectionStringForContainer(connectionString, dockerHost, portOverride, out var rewritten))
         {
             return rewritten;
@@ -382,6 +388,97 @@ public class TestFixture : IAsyncLifetime
             rewritten = string.Empty;
             return false;
         }
+    }
+
+    private static bool TryRewriteAzureStorageConnectionStringForContainer(
+        string connectionString,
+        string dockerHost,
+        out string rewritten)
+    {
+        if (!connectionString.Contains("BlobEndpoint=", StringComparison.OrdinalIgnoreCase)
+            && !connectionString.Contains("QueueEndpoint=", StringComparison.OrdinalIgnoreCase)
+            && !connectionString.Contains("TableEndpoint=", StringComparison.OrdinalIgnoreCase))
+        {
+            rewritten = string.Empty;
+            return false;
+        }
+
+        var blobPort = GetPortOverride("KOKENZ_AZURITE_BLOB_PORT");
+        var queuePort = GetPortOverride("KOKENZ_AZURITE_QUEUE_PORT");
+        var tablePort = GetPortOverride("KOKENZ_AZURITE_TABLE_PORT");
+
+        var segments = connectionString.Split(';', StringSplitOptions.RemoveEmptyEntries);
+        var builder = new StringBuilder();
+        var mutated = false;
+
+        foreach (var segment in segments)
+        {
+            var separatorIndex = segment.IndexOf('=');
+            if (separatorIndex <= 0 || separatorIndex == segment.Length - 1)
+            {
+                builder.Append(segment).Append(';');
+                continue;
+            }
+
+            var key = segment[..separatorIndex];
+            var value = segment[(separatorIndex + 1)..];
+
+            if (key.Equals("BlobEndpoint", StringComparison.OrdinalIgnoreCase))
+            {
+                value = RewriteEndpoint(value, dockerHost, blobPort, ref mutated);
+            }
+            else if (key.Equals("QueueEndpoint", StringComparison.OrdinalIgnoreCase))
+            {
+                value = RewriteEndpoint(value, dockerHost, queuePort, ref mutated);
+            }
+            else if (key.Equals("TableEndpoint", StringComparison.OrdinalIgnoreCase))
+            {
+                value = RewriteEndpoint(value, dockerHost, tablePort, ref mutated);
+            }
+
+            builder.Append(key).Append('=').Append(value).Append(';');
+        }
+
+        if (!mutated)
+        {
+            rewritten = string.Empty;
+            return false;
+        }
+
+        rewritten = builder.ToString().TrimEnd(';');
+        return true;
+    }
+
+    private static string RewriteEndpoint(string endpointValue, string dockerHost, int? portOverride, ref bool mutated)
+    {
+        if (!Uri.TryCreate(endpointValue, UriKind.Absolute, out var endpoint))
+        {
+            return endpointValue;
+        }
+
+        var uriBuilder = new UriBuilder(endpoint)
+        {
+            Host = dockerHost
+        };
+
+        if (portOverride.HasValue && portOverride.Value > 0)
+        {
+            uriBuilder.Port = portOverride.Value;
+        }
+
+        var rewritten = uriBuilder.Uri.ToString().TrimEnd('/');
+        if (!string.Equals(rewritten, endpointValue, StringComparison.OrdinalIgnoreCase))
+        {
+            mutated = true;
+        }
+
+        return rewritten;
+    }
+
+    private static int? GetPortOverride(string envVar)
+    {
+        var value = Environment.GetEnvironmentVariable(envVar);
+        return int.TryParse(value, out var port) && port > 0 ? port : (int?)null;
     }
 
     private static int? GetPostgresPortOverride(DistributedApplication app, string resourceName, string endpointName)

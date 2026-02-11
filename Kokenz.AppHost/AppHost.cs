@@ -62,6 +62,18 @@ var externalPostgresPort = Environment.GetEnvironmentVariable("KOKENZ_POSTGRES_H
 var externalPostgresPortValue = int.TryParse(externalPostgresPort, out var parsedPort) && parsedPort > 0
     ? parsedPort
     : (int?)null;
+var azuriteBlobPort = Environment.GetEnvironmentVariable("KOKENZ_AZURITE_BLOB_PORT");
+var azuriteQueuePort = Environment.GetEnvironmentVariable("KOKENZ_AZURITE_QUEUE_PORT");
+var azuriteTablePort = Environment.GetEnvironmentVariable("KOKENZ_AZURITE_TABLE_PORT");
+var azuriteBlobPortValue = int.TryParse(azuriteBlobPort, out var parsedBlobPort) && parsedBlobPort > 0
+    ? parsedBlobPort
+    : (int?)null;
+var azuriteQueuePortValue = int.TryParse(azuriteQueuePort, out var parsedQueuePort) && parsedQueuePort > 0
+    ? parsedQueuePort
+    : (int?)null;
+var azuriteTablePortValue = int.TryParse(azuriteTablePort, out var parsedTablePort) && parsedTablePort > 0
+    ? parsedTablePort
+    : (int?)null;
 
 if (useExternalEndpoints)
 {
@@ -85,7 +97,28 @@ var storage = builder.AddAzureStorage("storage");
 
 if (!executionContext.IsPublishMode && builder.Configuration.GetValue("Storage:UseEmulator", true))
 {
-    storage.RunAsEmulator(emulator => emulator.WithDataVolume());
+    storage.RunAsEmulator(emulator =>
+    {
+        emulator.WithDataVolume();
+
+        if (useExternalEndpoints)
+        {
+            if (azuriteBlobPortValue.HasValue)
+            {
+                emulator.WithBlobPort(azuriteBlobPortValue.Value);
+            }
+
+            if (azuriteQueuePortValue.HasValue)
+            {
+                emulator.WithQueuePort(azuriteQueuePortValue.Value);
+            }
+
+            if (azuriteTablePortValue.HasValue)
+            {
+                emulator.WithTablePort(azuriteTablePortValue.Value);
+            }
+        }
+    });
 }
 
 var kokenzContainer = storage.AddBlobContainer("kokenz-storage", "kokenz");

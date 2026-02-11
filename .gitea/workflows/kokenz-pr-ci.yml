@@ -136,32 +136,65 @@ jobs:
             echo "No /var/run/docker.sock; skipping integration tests (runner needs docker socket mounted into job containers)." >&2
           fi
 
-      - name: Allocate Postgres host port (Aspire)
+      - name: Allocate host ports (Aspire)
         if: steps.docker.outputs.docker_socket == 'true'
         shell: bash
         run: |
           set -euo pipefail
           base=40000
           range=20000
-          attempts=30
+          attempts=40
           seed="${GITEA_RUN_ID:-${GITHUB_RUN_ID:-$RANDOM}}"
+          used_ports=()
 
-          port=""
-          for i in $(seq 1 "$attempts"); do
-            candidate=$(( base + ((seed + RANDOM + i) % range) ))
-            if ! docker ps --format '{{.Ports}}' | grep -Eq "(:|\\])${candidate}->"; then
-              port="$candidate"
+          port_taken() {
+            local candidate="$1"
+            for used in "${used_ports[@]}"; do
+              if [ "$used" -eq "$candidate" ]; then
+                return 0
+              fi
+            done
+            return 1
+          }
+
+          allocate_port() {
+            local label="$1"
+            local chosen=""
+            for i in $(seq 1 "$attempts"); do
+              candidate=$(( base + ((seed + RANDOM + i) % range) ))
+              if docker ps --format '{{.Ports}}' | grep -Eq "(:|\\])${candidate}->"; then
+                continue
+              fi
+              if port_taken "$candidate"; then
+                continue
+              fi
+              used_ports+=("$candidate")
+              chosen="$candidate"
               break
+            done
+
+            if [ -z "$chosen" ]; then
+              echo "Failed to allocate a free port for ${label} after ${attempts} attempts." >&2
+              exit 1
             fi
-          done
 
-          if [ -z "$port" ]; then
-            echo "Failed to allocate a free Postgres port after ${attempts} attempts." >&2
-            exit 1
-          fi
+            echo "$chosen"
+          }
 
-          echo "KOKENZ_POSTGRES_HOST_PORT=$port" >> "$GITHUB_ENV"
-          echo "Allocated Postgres host port: $port"
+          postgres_port=$(allocate_port "postgres")
+          azurite_blob_port=$(allocate_port "azurite-blob")
+          azurite_queue_port=$(allocate_port "azurite-queue")
+          azurite_table_port=$(allocate_port "azurite-table")
+
+          echo "KOKENZ_POSTGRES_HOST_PORT=$postgres_port" >> "$GITHUB_ENV"
+          echo "KOKENZ_AZURITE_BLOB_PORT=$azurite_blob_port" >> "$GITHUB_ENV"
+          echo "KOKENZ_AZURITE_QUEUE_PORT=$azurite_queue_port" >> "$GITHUB_ENV"
+          echo "KOKENZ_AZURITE_TABLE_PORT=$azurite_table_port" >> "$GITHUB_ENV"
+
+          echo "Allocated Postgres host port: $postgres_port"
+          echo "Allocated Azurite blob port: $azurite_blob_port"
+          echo "Allocated Azurite queue port: $azurite_queue_port"
+          echo "Allocated Azurite table port: $azurite_table_port"
 
       - name: Integration tests (Aspire)
         if: steps.docker.outputs.docker_socket == 'true'
