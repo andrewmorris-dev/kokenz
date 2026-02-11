@@ -136,6 +136,33 @@ jobs:
             echo "No /var/run/docker.sock; skipping integration tests (runner needs docker socket mounted into job containers)." >&2
           fi
 
+      - name: Allocate Postgres host port (Aspire)
+        if: steps.docker.outputs.docker_socket == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=40000
+          range=20000
+          attempts=30
+          seed="${GITEA_RUN_ID:-${GITHUB_RUN_ID:-$RANDOM}}"
+
+          port=""
+          for i in $(seq 1 "$attempts"); do
+            candidate=$(( base + ((seed + RANDOM + i) % range) ))
+            if ! docker ps --format '{{.Ports}}' | grep -Eq "(:|\\])${candidate}->"; then
+              port="$candidate"
+              break
+            fi
+          done
+
+          if [ -z "$port" ]; then
+            echo "Failed to allocate a free Postgres port after ${attempts} attempts." >&2
+            exit 1
+          fi
+
+          echo "KOKENZ_POSTGRES_HOST_PORT=$port" >> "$GITHUB_ENV"
+          echo "Allocated Postgres host port: $port"
+
       - name: Integration tests (Aspire)
         if: steps.docker.outputs.docker_socket == 'true'
         run: dotnet test Kokenz.Test/Kokenz.Test.csproj --configuration Debug --no-build --filter "Category=Integration" --verbosity normal --results-directory TestResults --logger "trx;LogFileName=integration.trx"

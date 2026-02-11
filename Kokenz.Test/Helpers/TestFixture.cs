@@ -82,7 +82,7 @@ public class TestFixture : IAsyncLifetime
 
         var postgresConnectionString = await _infraApp.GetConnectionStringAsync("kokenz-postgres", CancellationToken.None)
             ?? throw new InvalidOperationException("Connection string for 'kokenz-postgres' is not available.");
-        var postgresPortOverride = GetPublicEndpointPort(_infraApp, "kokenz-postgres", "tcp");
+        var postgresPortOverride = GetPostgresPortOverride(_infraApp, "kokenz-postgres", "tcp");
         postgresConnectionString = RewriteForContainer(postgresConnectionString, postgresPortOverride);
 
         await EnsurePostgresDatabaseAsync(postgresConnectionString, "kokenz", TimeSpan.FromSeconds(30), CancellationToken.None);
@@ -384,24 +384,50 @@ public class TestFixture : IAsyncLifetime
         }
     }
 
-    private static int? GetPublicEndpointPort(DistributedApplication app, string resourceName, string endpointName)
+    private static int? GetPostgresPortOverride(DistributedApplication app, string resourceName, string endpointName)
     {
         if (!IsRunningInContainer())
         {
             return null;
         }
 
+        var portOverride = Environment.GetEnvironmentVariable("KOKENZ_POSTGRES_HOST_PORT");
+        if (int.TryParse(portOverride, out var parsedPort) && parsedPort > 0)
+        {
+            Console.WriteLine($"[TestFixture] Using explicit Postgres host port override '{parsedPort}'.");
+            return parsedPort;
+        }
+
+        if (TryGetEndpointPort(app, resourceName, endpointName, KnownNetworkIdentifiers.PublicInternet, out var port))
+        {
+            return port;
+        }
+
+        if (TryGetEndpointPort(app, resourceName, endpointName, KnownNetworkIdentifiers.LocalhostNetwork, out port))
+        {
+            return port;
+        }
+
+        return null;
+    }
+
+    private static bool TryGetEndpointPort(
+        DistributedApplication app,
+        string resourceName,
+        string endpointName,
+        NetworkIdentifier network,
+        out int port)
+    {
         try
         {
-            var endpoint = app.GetEndpointForNetwork(
-                resourceName,
-                KnownNetworkIdentifiers.PublicInternet,
-                endpointName: endpointName);
-            return endpoint.Port;
+            var endpoint = app.GetEndpointForNetwork(resourceName, network, endpointName: endpointName);
+            port = endpoint.Port;
+            return true;
         }
         catch
         {
-            return null;
+            port = default;
+            return false;
         }
     }
 

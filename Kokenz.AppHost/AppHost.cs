@@ -58,6 +58,10 @@ var useExternalEndpoints = string.Equals(
     Environment.GetEnvironmentVariable("KOKENZ_ASPIRE_EXTERNAL_ENDPOINTS"),
     "true",
     StringComparison.OrdinalIgnoreCase);
+var externalPostgresPort = Environment.GetEnvironmentVariable("KOKENZ_POSTGRES_HOST_PORT");
+var externalPostgresPortValue = int.TryParse(externalPostgresPort, out var parsedPort) && parsedPort > 0
+    ? parsedPort
+    : (int?)null;
 
 if (useExternalEndpoints)
 {
@@ -68,6 +72,10 @@ if (useExternalEndpoints)
         {
             endpoint.TargetHost = "0.0.0.0";
             endpoint.IsExternal = true;
+            if (externalPostgresPortValue.HasValue)
+            {
+                endpoint.Port = externalPostgresPortValue.Value;
+            }
         }, createIfNotExists: true);
 }
 
