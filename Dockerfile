@@ -7,4 +7,5 @@ ENV ASPNETCORE_URLS=http://+:8080
 COPY publish/preview/web/ /app/web/
 COPY publish/preview/migrations/ /app/migrations/
 
-ENTRYPOINT ["dotnet", "/app/web/Kokenz.Web.dll"]
+# Use CMD so docker-compose can override it for the migrations container.
+CMD ["dotnet", "/app/web/Kokenz.Web.dll"]
