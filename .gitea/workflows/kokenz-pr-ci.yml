@@ -394,6 +394,16 @@ jobs:
 
           if ! docker compose -p "$project" -f docker-compose.preview.yml up -d --remove-orphans; then
             echo "Preview deploy failed; attempting to restore previous image." >&2
+            echo "=== compose ps (failure) ===" >&2
+            docker compose -p "$project" -f docker-compose.preview.yml ps || true
+            echo "=== compose logs: migrations ===" >&2
+            docker compose -p "$project" -f docker-compose.preview.yml logs --no-color --tail=200 migrations || true
+            echo "=== compose logs: postgres ===" >&2
+            docker compose -p "$project" -f docker-compose.preview.yml logs --no-color --tail=200 postgres || true
+            echo "=== compose logs: azurite ===" >&2
+            docker compose -p "$project" -f docker-compose.preview.yml logs --no-color --tail=200 azurite || true
+            echo "=== compose logs: web ===" >&2
+            docker compose -p "$project" -f docker-compose.preview.yml logs --no-color --tail=200 web || true
             if docker image inspect "kokenz-preview:pr-${pr_number}-previous" >/dev/null 2>&1; then
               docker tag "kokenz-preview:pr-${pr_number}-previous" "$image" || true
               docker compose -p "$project" -f docker-compose.preview.yml up -d --remove-orphans
