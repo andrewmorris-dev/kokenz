@@ -320,6 +320,11 @@ public class TestFixture : IAsyncLifetime
 
         if (IPAddress.TryParse(value, out var parsed) && parsed.AddressFamily == AddressFamily.InterNetwork)
         {
+            if (IsRunningInContainer() && IPAddress.IsLoopback(parsed))
+            {
+                return false;
+            }
+
             ipv4 = parsed.ToString();
             return true;
         }
@@ -327,13 +332,25 @@ public class TestFixture : IAsyncLifetime
         try
         {
             var addresses = Dns.GetHostAddresses(value);
+            string? loopbackCandidate = null;
             foreach (var address in addresses)
             {
                 if (address.AddressFamily == AddressFamily.InterNetwork)
                 {
-                    ipv4 = address.ToString();
-                    return true;
+                    if (!IPAddress.IsLoopback(address))
+                    {
+                        ipv4 = address.ToString();
+                        return true;
+                    }
+
+                    loopbackCandidate ??= address.ToString();
                 }
+            }
+
+            if (!IsRunningInContainer() && loopbackCandidate is not null)
+            {
+                ipv4 = loopbackCandidate;
+                return true;
             }
         }
         catch

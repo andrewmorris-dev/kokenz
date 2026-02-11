@@ -196,6 +196,21 @@ jobs:
           echo "Allocated Azurite queue port: $azurite_queue_port"
           echo "Allocated Azurite table port: $azurite_table_port"
 
+      - name: Resolve Docker host (Aspire)
+        if: steps.docker.outputs.docker_socket == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          host=""
+          if command -v ip >/dev/null 2>&1; then
+            host=$(ip route | awk '/default/ {print $3; exit}')
+          fi
+          if [ -z "$host" ]; then
+            host="host.docker.internal"
+          fi
+          echo "KOKENZ_TEST_DOCKER_HOST=$host" >> "$GITHUB_ENV"
+          echo "Using docker host: $host"
+
       - name: Integration tests (Aspire)
         if: steps.docker.outputs.docker_socket == 'true'
         run: dotnet test Kokenz.Test/Kokenz.Test.csproj --configuration Debug --no-build --filter "Category=Integration" --verbosity normal --results-directory TestResults --logger "trx;LogFileName=integration.trx"
@@ -203,7 +218,7 @@ jobs:
       - name: Upload test results
         if: always()
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: test-results
           path: TestResults
