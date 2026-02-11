@@ -36,10 +36,15 @@ if (!executionContext.IsPublishMode && enableMaui)
 }
 
 IResourceBuilder<PostgresServerResource> postgres;
-var postgresPassword = Environment.GetEnvironmentVariable("KOKENZ_POSTGRES_PASSWORD");
+var postgresPassword = Environment.GetEnvironmentVariable("POSTGRES_PASSWORD");
+if (string.IsNullOrWhiteSpace(postgresPassword))
+{
+    // Backward-compat for older CI runs.
+    postgresPassword = Environment.GetEnvironmentVariable("KOKENZ_POSTGRES_PASSWORD");
+}
 if (!string.IsNullOrWhiteSpace(postgresPassword))
 {
-    var passwordParam = builder.AddParameter("kokenz-postgres-password", postgresPassword, secret: true);
+    var passwordParam = builder.AddParameter("postgres-password", postgresPassword, secret: true);
     postgres = builder.AddPostgres("kokenz-postgres", password: passwordParam);
 }
 else

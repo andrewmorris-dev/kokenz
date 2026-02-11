@@ -134,7 +134,7 @@ $dockerArgs = @(
   "-s", "TELERIK_USERNAME",
   "-s", "TELERIK_PASSWORD",
   "-s", "TELERIK_LICENSE",
-  "-s", "KOKENZ_POSTGRES_PASSWORD"
+  "-s", "POSTGRES_PASSWORD"
 )
 
 if ($ActDebug) {

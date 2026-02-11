@@ -9,7 +9,7 @@ on:
 env:
   DOTNET_VERSION: 10.0.x
   KOKENZ_ASPIRE_EXTERNAL_ENDPOINTS: "true"
-  KOKENZ_POSTGRES_PASSWORD: ${{ secrets.KOKENZ_POSTGRES_PASSWORD }}
+  POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
   # Self-hosted runner optimization:
   # Persist NuGet packages across workflow runs by storing them on the runner's
   # mounted toolcache volume (act-toolcache -> /opt/hostedtoolcache).
@@ -52,11 +52,11 @@ jobs:
           TELERIK_USERNAME: ${{ secrets.TELERIK_USERNAME }}
           TELERIK_PASSWORD: ${{ secrets.TELERIK_PASSWORD }}
           TELERIK_LICENSE: ${{ secrets.TELERIK_LICENSE }}
-          KOKENZ_POSTGRES_PASSWORD: ${{ secrets.KOKENZ_POSTGRES_PASSWORD }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
         run: |
           set -euo pipefail
           missing=0
-          for name in TELERIK_USERNAME TELERIK_PASSWORD TELERIK_LICENSE KOKENZ_POSTGRES_PASSWORD; do
+          for name in TELERIK_USERNAME TELERIK_PASSWORD TELERIK_LICENSE POSTGRES_PASSWORD; do
             if [ -z "${!name:-}" ]; then
               echo "Missing required repo secret: $name" >&2
               missing=1
