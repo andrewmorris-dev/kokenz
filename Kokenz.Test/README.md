@@ -15,6 +15,9 @@
 - Per-fixture overrides are applied via `DistributedApplicationTestingBuilder` configuration so parallel runs stay isolated.
 - AppHost forwards test-only settings like `Billing:Stripe:UseTestStub` and `Billing:Seed:ProviderPriceIds:*` to `kokenz-web` when provided.
 
+## E2E external target
+- Set `KOKENZ_E2E_BASE_URL` to run Playwright tests against an existing preview site instead of starting Aspire.
+
 ## Startup troubleshooting (Aspire)
 If integration tests fail with a timeout during `StartAsync`, check these first:
 - Ensure `AppHost:EnableMaui=false` for tests. A DevTunnel resource can block startup even when containers are ready.
