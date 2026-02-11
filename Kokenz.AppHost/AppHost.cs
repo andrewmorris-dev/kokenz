@@ -1,4 +1,5 @@
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Azure;
 using Microsoft.Extensions.Configuration;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -103,20 +104,11 @@ if (!executionContext.IsPublishMode && builder.Configuration.GetValue("Storage:U
 
         if (useExternalEndpoints)
         {
-            if (azuriteBlobPortValue.HasValue)
-            {
-                emulator.WithBlobPort(azuriteBlobPortValue.Value);
-            }
+            emulator.WithEndpointProxySupport(false);
 
-            if (azuriteQueuePortValue.HasValue)
-            {
-                emulator.WithQueuePort(azuriteQueuePortValue.Value);
-            }
-
-            if (azuriteTablePortValue.HasValue)
-            {
-                emulator.WithTablePort(azuriteTablePortValue.Value);
-            }
+            ConfigureExternalEmulatorEndpoint(emulator, "blob", azuriteBlobPortValue);
+            ConfigureExternalEmulatorEndpoint(emulator, "queue", azuriteQueuePortValue);
+            ConfigureExternalEmulatorEndpoint(emulator, "table", azuriteTablePortValue);
         }
     });
 }
@@ -274,6 +266,23 @@ if (kokenzMigrations is not null)
 }
 
 await builder.Build().RunAsync();
+
+static void ConfigureExternalEmulatorEndpoint(
+    IResourceBuilder<AzureStorageEmulatorResource> emulator,
+    string endpointName,
+    int? hostPort)
+{
+    emulator.WithEndpoint(endpointName, endpoint =>
+    {
+        endpoint.TargetHost = "0.0.0.0";
+        endpoint.IsExternal = true;
+
+        if (hostPort.HasValue)
+        {
+            endpoint.Port = hostPort.Value;
+        }
+    }, createIfNotExists: true);
+}
 
 void ApplySeedProviderPriceIds(IResourceBuilder<ProjectResource> resource)
 {
