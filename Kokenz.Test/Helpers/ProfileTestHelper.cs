@@ -17,6 +17,7 @@ public static class ProfileTestHelper
     public const string DefaultEmail = "parent@kokenz.local";
     public const string DefaultParentName = "Parent";
     public const string DefaultPin = "1234";
+    public const string DefaultChildName = "Child";
 
     public static async Task EnsureTestUserAsync(TestFixture fixture, string email = DefaultEmail)
     {
@@ -79,6 +80,24 @@ public static class ProfileTestHelper
         return payload!.ProfileId;
     }
 
+    public static async Task<Guid> CreateChildProfileAsync(
+        TestFixture fixture,
+        HttpClient client,
+        string name = DefaultChildName)
+    {
+        await EnsureTestUserAsync(fixture);
+
+        var response = await client.PostAsJsonAsync(
+            "/api/auth/profiles/children",
+            new CreateChildProfile.Request(name));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var payload = await response.Content.ReadFromJsonAsync<CreateChildProfile.Response>();
+        payload.ShouldNotBeNull();
+        return payload!.ProfileId;
+    }
+
     public static async Task SetParentPinHashAsync(
         TestFixture fixture,
         Guid profileId,
@@ -119,6 +138,29 @@ public static class ProfileTestHelper
 
         payload!.ProfileId.ShouldBe(profileId);
         payload.ProfileType.ShouldBe("parent");
+        payload.DeviceSessionToken.ShouldNotBeNullOrWhiteSpace();
+
+        client.DefaultRequestHeaders.Remove(DeviceSessionToken.Header.Name);
+        client.DefaultRequestHeaders.Add(DeviceSessionToken.Header.Name, payload.DeviceSessionToken);
+
+        return payload.DeviceSessionToken;
+    }
+
+    public static async Task<string> SelectChildProfileAndAttachDeviceSessionAsync(
+        HttpClient client,
+        Guid profileId)
+    {
+        var response = await client.PostAsJsonAsync(
+            "/api/auth/profiles/select",
+            new SelectProfile.Request(profileId, null));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var payload = await response.Content.ReadFromJsonAsync<SelectProfile.Response>();
+        payload.ShouldNotBeNull();
+
+        payload!.ProfileId.ShouldBe(profileId);
+        payload.ProfileType.ShouldBe("child");
         payload.DeviceSessionToken.ShouldNotBeNullOrWhiteSpace();
 
         client.DefaultRequestHeaders.Remove(DeviceSessionToken.Header.Name);

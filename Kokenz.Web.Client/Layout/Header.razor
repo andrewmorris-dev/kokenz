@@ -147,6 +147,13 @@
         </button>
         <div class="@NavClass" id="navbarNav">
             <ul class="navbar-nav">
+                <AuthorizeView>
+                    <Authorized>
+                        <li class="nav-item"><NavLink class="nav-link" href="/chores" @onclick="CloseMenu">Chores</NavLink></li>
+                        <li class="nav-item"><NavLink class="nav-link" href="/goals" @onclick="CloseMenu">Goals</NavLink></li>
+                        <li class="nav-item"><NavLink class="nav-link" href="/wallet" @onclick="CloseMenu">Wallet</NavLink></li>
+                    </Authorized>
+                </AuthorizeView>
                 <li class="nav-item"><NavLink class="nav-link" href="/" Match="NavLinkMatch.All" @onclick="CloseMenu">Home</NavLink></li>
                 <li class="nav-item"><NavLink class="nav-link" href="/about" @onclick="CloseMenu">About</NavLink></li>
                 <li class="nav-item"><NavLink class="nav-link" href="/features" @onclick="CloseMenu">Features</NavLink></li>

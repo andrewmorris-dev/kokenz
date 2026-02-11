@@ -31,7 +31,7 @@ internal class GetGoals : Kokenz.Web.Shared.Planning.Goals.GetGoals
                 })
                 .WithModuleName<GetGoals>()
                 .WithTags(nameof(Goals))
-                .RequireAuthorization(IdentityPolicyNames.ParentProfile, IdentityPolicyNames.ActiveAccount);
+                .RequireAuthorization(IdentityPolicyNames.Profile, IdentityPolicyNames.ActiveAccount);
         }
     }
 

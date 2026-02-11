@@ -1,4 +1,6 @@
 using Kokenz.Shared.Results;
+using Kokenz.Web.Modules.Auth.Domain.Model;
+using Kokenz.Web.Modules.Auth.Policies;
 using Kokenz.Web.Platform.Core.Identity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Policy;
@@ -37,14 +39,17 @@ internal sealed class GatewayAuthorizationMiddlewareResultHandler : IAuthorizati
             ? StatusCodes.Status401Unauthorized
             : StatusCodes.Status403Forbidden;
 
-        var problem = CreateGatewayProblem(context, statusCode);
+        var problem = CreateGatewayProblem(context, statusCode, authorizeResult);
         var payload = Result<object?>.Failure(problem);
 
         context.Response.StatusCode = statusCode;
         await context.Response.WriteAsJsonAsync(payload);
     }
 
-    private static ResultProblem CreateGatewayProblem(HttpContext context, int statusCode)
+    private static ResultProblem CreateGatewayProblem(
+        HttpContext context,
+        int statusCode,
+        PolicyAuthorizationResult authorizeResult)
     {
         if (statusCode == StatusCodes.Status401Unauthorized)
         {
@@ -54,6 +59,57 @@ internal sealed class GatewayAuthorizationMiddlewareResultHandler : IAuthorizati
                 StatusCodes.Status401Unauthorized,
                 Code: "unauthorized",
                 TraceId: context.TraceIdentifier);
+        }
+
+        if (authorizeResult.AuthorizationFailure is { } failure)
+        {
+            var profileRequirement = failure.FailedRequirements
+                .OfType<ProfileRequirement>()
+                .FirstOrDefault();
+
+            if (profileRequirement is not null)
+            {
+                if (profileRequirement.RequiredType is ProfileType.Parent)
+                {
+                    return new ResultProblem(
+                        "Parent profile required.",
+                        "Select a parent profile and enter your PIN to continue.",
+                        StatusCodes.Status403Forbidden,
+                        Code: "parent_profile_required",
+                        TraceId: context.TraceIdentifier);
+                }
+
+                if (profileRequirement.RequiredType is ProfileType.Child)
+                {
+                    return new ResultProblem(
+                        "Child profile required.",
+                        "Select a child profile to continue.",
+                        StatusCodes.Status403Forbidden,
+                        Code: "child_profile_required",
+                        TraceId: context.TraceIdentifier);
+                }
+
+                return new ResultProblem(
+                    "Profile required.",
+                    "Select a profile to continue.",
+                    StatusCodes.Status403Forbidden,
+                    Code: "profile_required",
+                    TraceId: context.TraceIdentifier);
+            }
+
+            var failedActiveAccount = failure.FailedRequirements
+                .OfType<ActiveAccountRequirement>()
+                .Any();
+
+            if (failedActiveAccount)
+            {
+                return new ResultProblem(
+                    "Active account required.",
+                    "This action requires an active account.",
+                    StatusCodes.Status403Forbidden,
+                    Code: "active_account_required",
+                    TraceId: context.TraceIdentifier);
+            }
         }
 
         var authorizeData = context.GetEndpoint()?.Metadata.GetOrderedMetadata<IAuthorizeData>();
@@ -82,6 +138,20 @@ internal sealed class GatewayAuthorizationMiddlewareResultHandler : IAuthorizati
                 "Select a child profile to continue.",
                 StatusCodes.Status403Forbidden,
                 Code: "child_profile_required",
+                TraceId: context.TraceIdentifier);
+        }
+
+        var requiresProfile = authorizeData?.Any(data =>
+                string.Equals(data.Policy, IdentityPolicyNames.Profile, StringComparison.Ordinal))
+            ?? false;
+
+        if (requiresProfile)
+        {
+            return new ResultProblem(
+                "Profile required.",
+                "Select a profile to continue.",
+                StatusCodes.Status403Forbidden,
+                Code: "profile_required",
                 TraceId: context.TraceIdentifier);
         }
 

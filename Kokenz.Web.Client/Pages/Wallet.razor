@@ -1,0 +1,280 @@
+@page "/wallet"
+@using Microsoft.AspNetCore.Authorization
+@using Kokenz.Shared.App.Goals
+@using Kokenz.Shared.App.Profiles
+@using Kokenz.Shared.App.Wallet
+@attribute [Authorize]
+@inherits Kokenz.Shared.Pages.WalletPageComponent
+
+<SeoHead Title="Wallet | Kokenz"
+         Description="View balances, redemptions, and token ledger entries." />
+
+<section class="pt-0">
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-lg-10">
+                <div class="mt-5 mb-4">
+                    <h1 class="text-dark-gray fw-700 mb-10px">Wallet</h1>
+                    <p class="text-medium-gray mb-0">Balances, redemptions, and token ledger.</p>
+                </div>
+
+                @if (_isLoading)
+                {
+                    <div class="text-center py-5 text-medium-gray">Loading wallet...</div>
+                }
+                else if (_activeProfile is null)
+                {
+                    <div class="bg-white border-radius-6px box-shadow-quadruple-large p-40px text-center">
+                        <h3 class="text-dark-gray fw-700 mb-10px">Select a profile</h3>
+                        <p class="mb-25px">Choose who is using Kokenz to see the wallet.</p>
+                        <a class="btn btn-medium btn-rounded btn-base-color btn-box-shadow" href="/profiles">Go to profiles</a>
+                    </div>
+                }
+                else if (_activeProfile.Type == ProfileType.Child)
+                {
+                    <div class="bg-white border-radius-6px box-shadow-quadruple-large p-40px text-center mb-4">
+                        <div class="text-medium-gray fs-14">Current balance</div>
+                        <div class="text-dark-gray fw-700" style="font-size: 44px; line-height: 1.1;">@_myBalance</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <h4 class="text-dark-gray fw-700 mb-10px">My redemptions</h4>
+                        <p class="text-medium-gray mb-0">Your recent redemption activity.</p>
+                    </div>
+
+                    @if (_myRedemptions.Count == 0)
+                    {
+                        <div class="bg-white border-radius-6px box-shadow-quadruple-large p-40px text-center text-medium-gray">
+                            No redemptions yet.
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="row row-cols-1 g-4">
+                            @foreach (var redemption in _myRedemptions)
+                            {
+                                <div class="col">
+                                    <div class="bg-white border-radius-6px box-shadow-quadruple-large p-30px">
+                                        <div class="d-flex align-items-start justify-content-between gap-3">
+                                            <div>
+                                                <div class="text-dark-gray fw-700 fs-18 mb-5px">@redemption.GoalName</div>
+                                                <div class="text-medium-gray fs-14">
+                                                    Status: <span class="fw-700">@redemption.Status</span>
+                                                </div>
+                                            </div>
+                                            <div class="text-end">
+                                                <div class="text-medium-gray fs-13">Charged</div>
+                                                <div class="text-dark-gray fw-700 fs-20">@((redemption.TokensCharged ?? 0).ToString())</div>
+                                            </div>
+                                        </div>
+
+                                        <div class="mt-10px text-medium-gray fs-13">
+                                            Requested: @redemption.RequestedOnUtc.ToLocalTime().ToString("ddd MMM d, h:mm tt")
+                                        </div>
+                                        @if (redemption.DecidedOnUtc is not null)
+                                        {
+                                            <div class="text-medium-gray fs-13">
+                                                Decided: @redemption.DecidedOnUtc.Value.ToLocalTime().ToString("ddd MMM d, h:mm tt")
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                }
+                else
+                {
+                    <div class="bg-white border-radius-6px box-shadow-quadruple-large p-40px mb-4">
+                        <h4 class="text-dark-gray fw-700 mb-10px">Parent wallet tools</h4>
+                        <p class="text-medium-gray mb-20px">Adjust tokens and approve redemptions.</p>
+
+                        <div class="row g-3 align-items-end">
+                            <div class="col-md-6">
+                                <label class="form-label">Child</label>
+                                <select class="form-select" @bind="_selectedChildProfileId" @bind:after="RefreshParentViewAsync">
+                                    <option value="">Select child</option>
+                                    @foreach (var child in _childProfiles)
+                                    {
+                                        <option value="@child.Id">@child.Name</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-md-6 text-md-end">
+                                @if (_selectedChildProfileId is null)
+                                {
+                                    <div class="text-medium-gray">Select a child to view their wallet.</div>
+                                }
+                                else
+                                {
+                                    <div class="text-medium-gray fs-14">Balance</div>
+                                    <div class="text-dark-gray fw-700 fs-28">@_childBalance</div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+
+                    @if (_selectedChildProfileId is not null)
+                    {
+                        <div class="bg-white border-radius-6px box-shadow-quadruple-large p-40px mb-4">
+                            <h4 class="text-dark-gray fw-700 mb-20px">Adjust tokens</h4>
+
+                            <div class="row g-3">
+                                <div class="col-md-3">
+                                    <label class="form-label">Amount</label>
+                                    <input class="form-control" type="number" step="1" @bind="_adjustAmount" />
+                                </div>
+                                <div class="col-md-9">
+                                    <label class="form-label">Reason</label>
+                                    <input class="form-control" @bind="_adjustReason" maxlength="512" />
+                                </div>
+                            </div>
+
+                            <div class="mt-3">
+                                <button type="button"
+                                        class="btn btn-medium btn-rounded btn-base-color btn-box-shadow"
+                                        disabled="@_isAdjusting"
+                                        @onclick="AdjustAsync">
+                                    @(_isAdjusting ? "Saving..." : "Apply adjustment")
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="bg-white border-radius-6px box-shadow-quadruple-large p-40px mb-4">
+                            <h4 class="text-dark-gray fw-700 mb-20px">Pending redemptions</h4>
+
+                            @if (_pendingRedemptions.Count == 0)
+                            {
+                                <div class="text-center text-medium-gray py-4">No pending redemptions.</div>
+                            }
+                            else
+                            {
+                                <div class="row row-cols-1 g-4">
+                                    @foreach (var redemption in _pendingRedemptions)
+                                    {
+                                        var suggested = Math.Min(redemption.GoalTokenCost, _childBalance);
+
+                                        <div class="col">
+                                            <div class="border-radius-6px border p-25px">
+                                                <div class="d-flex align-items-start justify-content-between gap-3">
+                                                    <div>
+                                                        <div class="text-dark-gray fw-700 fs-18 mb-5px">@redemption.GoalName</div>
+                                                        <div class="text-medium-gray fs-13">Cost: @redemption.GoalTokenCost | Suggested charge: @suggested</div>
+                                                    </div>
+                                                    <div class="text-end">
+                                                        <span class="badge bg-warning text-dark">Pending</span>
+                                                    </div>
+                                                </div>
+
+                                                <div class="row g-3 mt-10px">
+                                                    <div class="col-md-3">
+                                                        <label class="form-label">Charge (optional)</label>
+                                                        <input class="form-control" type="number" min="0" step="1" @bind="redemption.TokensToChargeDraft" />
+                                                    </div>
+                                                    <div class="col-md-9">
+                                                        <label class="form-label">Override reason (required if overriding suggested)</label>
+                                                        <input class="form-control" @bind="redemption.OverrideReasonDraft" maxlength="512" />
+                                                    </div>
+                                                </div>
+
+                                                <div class="mt-3 d-flex flex-wrap gap-2">
+                                                    <button type="button"
+                                                            class="btn btn-small btn-rounded btn-base-color btn-box-shadow"
+                                                            disabled="@_busyRedemptionIds.Contains(redemption.RedemptionId)"
+                                                            @onclick="() => ApproveAsync(redemption, suggested)">
+                                                        Approve
+                                                    </button>
+                                                    <button type="button"
+                                                            class="btn btn-small btn-rounded btn-dark-gray btn-box-shadow"
+                                                            disabled="@_busyRedemptionIds.Contains(redemption.RedemptionId)"
+                                                            @onclick="() => RejectAsync(redemption)">
+                                                        Reject
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </div>
+
+                        <div class="bg-white border-radius-6px box-shadow-quadruple-large p-40px mb-4">
+                            <h4 class="text-dark-gray fw-700 mb-10px">Grant redemption</h4>
+                            <p class="text-medium-gray mb-20px">
+                                Approve a redemption on behalf of a child even when they are blocked due to insufficient balance.
+                            </p>
+
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label class="form-label">Goal</label>
+                                    <select class="form-select" @bind="_grantGoalId">
+                                        <option value="">Select goal</option>
+                                        @foreach (var goal in _goals)
+                                        {
+                                            <option value="@goal.GoalId">@goal.Name (@goal.TokenCost)</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label">Charge (optional)</label>
+                                    <input class="form-control" type="number" min="0" step="1" @bind="_grantTokensToCharge" />
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label">Override reason</label>
+                                    <input class="form-control" @bind="_grantOverrideReason" maxlength="512" />
+                                </div>
+                            </div>
+
+                            <div class="mt-3">
+                                <button type="button"
+                                        class="btn btn-medium btn-rounded btn-base-color btn-box-shadow"
+                                        disabled="@_isGranting"
+                                        @onclick="GrantAsync">
+                                    @(_isGranting ? "Granting..." : "Grant redemption")
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="bg-white border-radius-6px box-shadow-quadruple-large p-40px">
+                            <h4 class="text-dark-gray fw-700 mb-20px">Ledger</h4>
+
+                            @if (_childLedgerEntries.Count == 0)
+                            {
+                                <div class="text-center text-medium-gray py-4">No entries.</div>
+                            }
+                            else
+                            {
+                                <div class="table-responsive">
+                                    <table class="table table-striped align-middle mb-0">
+                                        <thead>
+                                        <tr>
+                                            <th>Date</th>
+                                            <th>Type</th>
+                                            <th class="text-end">Amount</th>
+                                            <th class="text-end">Balance</th>
+                                            <th>Reason</th>
+                                        </tr>
+                                        </thead>
+                                        <tbody>
+                                        @foreach (var entry in _childLedgerEntries)
+                                        {
+                                            <tr>
+                                                <td class="fs-14">@entry.OccurredOnUtc.ToLocalTime().ToString("MMM d")</td>
+                                                <td class="fs-14">@entry.EntryType</td>
+                                                <td class="fs-14 text-end">@entry.Amount</td>
+                                                <td class="fs-14 text-end">@entry.BalanceAfter</td>
+                                                <td class="fs-14">@entry.Reason</td>
+                                            </tr>
+                                        }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            }
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+</section>
+

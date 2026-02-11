@@ -33,7 +33,7 @@ internal sealed class GetGoals
                 })
                 .WithModuleName<GetGoals>()
                 .WithTags("Gateway")
-                .RequireAuthorization(IdentityPolicyNames.ParentProfile, IdentityPolicyNames.ActiveAccount);
+                .RequireAuthorization(IdentityPolicyNames.Profile, IdentityPolicyNames.ActiveAccount);
         }
     }
 }

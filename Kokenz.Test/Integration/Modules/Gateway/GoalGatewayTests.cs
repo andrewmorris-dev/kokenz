@@ -224,6 +224,58 @@ public sealed class GoalGatewayTests
         }
     }
 
+    [Fact]
+    [Trait(TraitName.Category, TraitCategory.Integration)]
+    public async Task GetGoalsIsAllowedForChildProfile()
+    {
+        var client = _fixture.CreateClient();
+        await ProfileTestHelper.EnsureTestUserAsync(_fixture);
+        var parentProfileId = await ProfileTestHelper.CreateParentProfileAsync(_fixture, client, $"Parent {Guid.NewGuid():N}");
+        await ProfileTestHelper.SetParentPinHashAsync(_fixture, parentProfileId, "1234");
+        await ProfileTestHelper.SelectParentProfileAndAttachDeviceSessionAsync(client, parentProfileId, "1234");
+
+        var childProfileId = await ProfileTestHelper.CreateChildProfileAsync(_fixture, client, $"Kid {Guid.NewGuid():N}");
+
+        var goalName = $"Trip {Guid.NewGuid():N}";
+
+        using var createForm = new MultipartFormDataContent();
+        createForm.Add(new StringContent(goalName), "name");
+
+        Guid goalId = Guid.Empty;
+
+        try
+        {
+            var createResponse = await client.PostAsync("/api/gateway/goals", createForm);
+            createResponse.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+            var createResult = await createResponse.Content.ReadFromJsonAsync<Result<GoalCreateResponse>>();
+            createResult.ShouldNotBeNull();
+            createResult!.IsSuccess.ShouldBeTrue();
+            createResult.Value.ShouldNotBeNull();
+
+            goalId = createResult.Value!.GoalId;
+            goalId.ShouldNotBe(Guid.Empty);
+
+            await ProfileTestHelper.SelectChildProfileAndAttachDeviceSessionAsync(client, childProfileId);
+
+            var listResponse = await client.GetAsync("/api/gateway/goals");
+            listResponse.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+            var listResult = await listResponse.Content.ReadFromJsonAsync<Result<GoalsPageModel>>();
+            listResult.ShouldNotBeNull();
+            listResult!.IsSuccess.ShouldBeTrue();
+            listResult.Value.ShouldNotBeNull();
+
+            listResult.Value!.Goals.Any(goal => goal.GoalId == goalId && goal.Name == goalName).ShouldBeTrue();
+        }
+        finally
+        {
+            await CleanupAsync(goalId, null);
+            await CleanupProfileAsync(childProfileId);
+            await CleanupProfileAsync(parentProfileId);
+        }
+    }
+
     private async Task CleanupProfileAsync(Guid? profileId)
     {
         if (!profileId.HasValue || profileId.Value == Guid.Empty)

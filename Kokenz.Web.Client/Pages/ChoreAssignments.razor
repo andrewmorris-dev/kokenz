@@ -1,0 +1,184 @@
+@page "/chores/assignments"
+@using Microsoft.AspNetCore.Authorization
+@using Kokenz.Shared.App.Chores
+@using Kokenz.Shared.App.Profiles
+@attribute [Authorize]
+@inherits Kokenz.Shared.Pages.ChoreAssignmentsPageComponent
+
+<SeoHead Title="Chore assignments | Kokenz"
+         Description="Create and manage recurring chores for each child." />
+
+<section class="pt-0">
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-lg-10">
+                <div class="mt-5 mb-4">
+                    <h1 class="text-dark-gray fw-700 mb-10px">Chore assignments</h1>
+                    <p class="text-medium-gray mb-0">Create recurring chores for a child.</p>
+                </div>
+
+                @if (_isLoading)
+                {
+                    <div class="text-center py-5 text-medium-gray">Loading assignments...</div>
+                }
+                else if (_activeProfile is null || _activeProfile.Type != ProfileType.Parent)
+                {
+                    <div class="bg-white border-radius-6px box-shadow-quadruple-large p-40px text-center">
+                        <h3 class="text-dark-gray fw-700 mb-10px">Parent profile required</h3>
+                        <p class="mb-25px">Switch to a parent profile to manage chore schedules.</p>
+                        <a class="btn btn-medium btn-rounded btn-base-color btn-box-shadow" href="/profiles">Go to profiles</a>
+                    </div>
+                }
+                else
+                {
+                    <div class="bg-white border-radius-6px box-shadow-quadruple-large p-40px mb-4">
+                        <h4 class="text-dark-gray fw-700 mb-20px">Create assignment</h4>
+
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label">Child</label>
+                                <select class="form-select" @bind="_createChildProfileId">
+                                    <option value="">Select child</option>
+                                    @foreach (var child in _childProfiles)
+                                    {
+                                        <option value="@child.Id">@child.Name</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Chore name</label>
+                                <input class="form-control" @bind="_createName" maxlength="100" />
+                            </div>
+
+                            <div class="col-md-3">
+                                <label class="form-label">Tokens</label>
+                                <input class="form-control" type="number" min="0" step="1" @bind="_createTokenAmount" />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label d-block">Requires approval</label>
+                                <div class="form-check mt-2">
+                                    <input class="form-check-input" type="checkbox" id="requiresApprovalWeb" @bind="_createRequiresApproval" />
+                                    <label class="form-check-label" for="requiresApprovalWeb">Parent approves</label>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Recurrence</label>
+                                <select class="form-select" @bind="_createRecurrenceUnit">
+                                    <option value="daily">Daily</option>
+                                    <option value="weekly">Weekly</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Every</label>
+                                <input class="form-control" type="number" min="1" step="1" @bind="_createRecurrenceInterval" />
+                            </div>
+                        </div>
+
+                        @if (string.Equals(_createRecurrenceUnit, "weekly", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <div class="mt-3">
+                                <label class="form-label">Weekdays</label>
+                                <div class="d-flex flex-wrap gap-2">
+                                    @foreach (var day in WeekdayOptions)
+                                    {
+                                        <button type="button"
+                                                class="btn btn-small btn-rounded @(IsWeekdaySelected(day) ? "btn-base-color" : "btn-dark-gray") btn-box-shadow"
+                                                @onclick="() => ToggleWeekday(day)">
+                                            @day[..3].ToUpperInvariant()
+                                        </button>
+                                    }
+                                </div>
+                                <div class="text-medium-gray fs-13 mt-2">
+                                    Leave blank to default to the weekday of the first due date.
+                                </div>
+                            </div>
+                        }
+
+                        <div class="row g-3 mt-1">
+                            <div class="col-md-6">
+                                <label class="form-label">First due (local time)</label>
+                                <input class="form-control" type="datetime-local" @bind="_createFirstDueLocal" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Ends on (optional, local time)</label>
+                                <input class="form-control" type="datetime-local" @bind="_createEndsOnLocal" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Opens before due (minutes)</label>
+                                <input class="form-control" type="number" min="0" step="1" @bind="_createOpensBeforeDueMinutes" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Closes after due (minutes)</label>
+                                <input class="form-control" type="number" min="0" step="1" @bind="_createClosesAfterDueMinutes" />
+                            </div>
+                        </div>
+
+                        <div class="mt-3">
+                            <button type="button"
+                                    class="btn btn-medium btn-rounded btn-base-color btn-box-shadow"
+                                    disabled="@_isSubmitting"
+                                    @onclick="CreateAsync">
+                                @(_isSubmitting ? "Creating..." : "Create assignment")
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="bg-white border-radius-6px box-shadow-quadruple-large p-40px">
+                        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+                            <h4 class="text-dark-gray fw-700 mb-0">Existing assignments</h4>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="text-medium-gray fs-14">Filter:</span>
+                                <select class="form-select form-select-sm" style="min-width: 220px" @bind="_filterChildProfileId" @bind:after="RefreshAssignmentsAsync">
+                                    <option value="">All children</option>
+                                    @foreach (var child in _childProfiles)
+                                    {
+                                        <option value="@child.Id">@child.Name</option>
+                                    }
+                                </select>
+                            </div>
+                        </div>
+
+                        @if (_assignments.Count == 0)
+                        {
+                            <div class="text-center text-medium-gray py-4">No assignments.</div>
+                        }
+                        else
+                        {
+                            <div class="row row-cols-1 g-4">
+                                @foreach (var assignment in _assignments)
+                                {
+                                    <div class="col">
+                                        <div class="border-radius-6px border p-25px">
+                                            <div class="d-flex align-items-start justify-content-between gap-3">
+                                                <div>
+                                                    <div class="text-dark-gray fw-700 fs-18 mb-5px">@assignment.Name</div>
+                                                    <div class="text-medium-gray fs-14">@ResolveChildName(assignment.ChildProfileId)</div>
+                                                </div>
+                                                <div class="text-end">
+                                                    <div class="text-medium-gray fs-13">Tokens</div>
+                                                    <div class="text-dark-gray fw-700 fs-20">@assignment.TokenAmount</div>
+                                                </div>
+                                            </div>
+
+                                            <div class="mt-10px text-medium-gray fs-14">@DescribeRecurrence(assignment)</div>
+                                            <div class="text-medium-gray fs-13 mt-1">
+                                                First due: @assignment.FirstDueAtUtc.ToLocalTime().ToString("ddd MMM d, h:mm tt")
+                                            </div>
+                                            @if (assignment.EndsOnUtc is not null)
+                                            {
+                                                <div class="text-medium-gray fs-13">
+                                                    Ends: @assignment.EndsOnUtc.Value.ToLocalTime().ToString("ddd MMM d, h:mm tt")
+                                                </div>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</section>
+
