@@ -526,7 +526,7 @@ jobs:
           fetch-tags: true
 
       - name: Ensure preview HTTPS mapping
-        shell: pwsh
+        shell: powershell
         env:
           PREVIEW_PORT: ${{ needs.preview.outputs.preview_port }}
         run: |
