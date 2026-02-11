@@ -133,7 +133,8 @@ $dockerArgs = @(
   # Make env values available as `secrets.*` in the workflow.
   "-s", "TELERIK_USERNAME",
   "-s", "TELERIK_PASSWORD",
-  "-s", "TELERIK_LICENSE"
+  "-s", "TELERIK_LICENSE",
+  "-s", "KOKENZ_POSTGRES_PASSWORD"
 )
 
 if ($ActDebug) {

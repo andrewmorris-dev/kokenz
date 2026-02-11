@@ -35,8 +35,19 @@ if (!executionContext.IsPublishMode && enableMaui)
     EnsureDevTunnelCliAvailable(builder.Configuration);
 }
 
-var postgres = builder.AddPostgres("kokenz-postgres")
-    .WithImageTag("18");
+IResourceBuilder<PostgresServerResource> postgres;
+var postgresPassword = Environment.GetEnvironmentVariable("KOKENZ_POSTGRES_PASSWORD");
+if (!string.IsNullOrWhiteSpace(postgresPassword))
+{
+    var passwordParam = builder.AddParameter("kokenz-postgres-password", postgresPassword, secret: true);
+    postgres = builder.AddPostgres("kokenz-postgres", password: passwordParam);
+}
+else
+{
+    postgres = builder.AddPostgres("kokenz-postgres");
+}
+
+postgres.WithImageTag("18");
 
 var useExternalEndpoints = string.Equals(
     Environment.GetEnvironmentVariable("KOKENZ_ASPIRE_EXTERNAL_ENDPOINTS"),
