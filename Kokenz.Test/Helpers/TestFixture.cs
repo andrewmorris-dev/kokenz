@@ -82,7 +82,8 @@ public class TestFixture : IAsyncLifetime
 
         var postgresConnectionString = await _infraApp.GetConnectionStringAsync("kokenz-postgres", CancellationToken.None)
             ?? throw new InvalidOperationException("Connection string for 'kokenz-postgres' is not available.");
-        postgresConnectionString = RewriteForContainer(postgresConnectionString);
+        var postgresPortOverride = GetPublicEndpointPort(_infraApp, "kokenz-postgres", "tcp");
+        postgresConnectionString = RewriteForContainer(postgresConnectionString, postgresPortOverride);
 
         await EnsurePostgresDatabaseAsync(postgresConnectionString, "kokenz", TimeSpan.FromSeconds(30), CancellationToken.None);
 
@@ -249,7 +250,7 @@ public class TestFixture : IAsyncLifetime
         return $"{builder.Host}:{builder.Port}/{builder.Database} as {builder.Username}";
     }
 
-    private static string RewriteForContainer(string connectionString)
+    private static string RewriteForContainer(string connectionString, int? portOverride = null)
     {
         if (!IsRunningInContainer())
         {
@@ -263,7 +264,7 @@ public class TestFixture : IAsyncLifetime
         // only valid from the host's network perspective (for example: an IPv6 literal
         // that isn't routable from our IPv4-only job containers). Rewrite those hosts
         // to a stable host gateway alias so the job container can connect.
-        if (TryRewritePostgresConnectionStringForContainer(connectionString, dockerHost, out var rewritten))
+        if (TryRewritePostgresConnectionStringForContainer(connectionString, dockerHost, portOverride, out var rewritten))
         {
             return rewritten;
         }
@@ -340,6 +341,7 @@ public class TestFixture : IAsyncLifetime
     private static bool TryRewritePostgresConnectionStringForContainer(
         string connectionString,
         string dockerHost,
+        int? portOverride,
         out string rewritten)
     {
         // We only want to rewrite Postgres connection strings. If parsing fails,
@@ -348,18 +350,30 @@ public class TestFixture : IAsyncLifetime
         {
             var postgres = new NpgsqlConnectionStringBuilder(connectionString);
             var originalHost = postgres.Host;
+            var originalPort = postgres.Port;
 
-            if (!ShouldRewriteHostForContainer(originalHost))
+            var shouldRewriteHost = ShouldRewriteHostForContainer(originalHost);
+            var shouldRewritePort = portOverride.HasValue && postgres.Port != portOverride.Value;
+
+            if (!shouldRewriteHost && !shouldRewritePort)
             {
                 rewritten = string.Empty;
                 return false;
             }
 
-            postgres.Host = dockerHost;
+            if (shouldRewriteHost)
+            {
+                postgres.Host = dockerHost;
+            }
+
+            if (shouldRewritePort)
+            {
+                postgres.Port = portOverride!.Value;
+            }
             rewritten = postgres.ToString();
 
             // Never print the full connection string (it contains passwords).
-            Console.WriteLine($"[TestFixture] Running in container: rewriting Postgres host '{originalHost}' -> '{dockerHost}'.");
+            Console.WriteLine($"[TestFixture] Running in container: rewriting Postgres host '{originalHost}:{originalPort}' -> '{postgres.Host}:{postgres.Port}'.");
 
             return true;
         }
@@ -367,6 +381,27 @@ public class TestFixture : IAsyncLifetime
         {
             rewritten = string.Empty;
             return false;
+        }
+    }
+
+    private static int? GetPublicEndpointPort(DistributedApplication app, string resourceName, string endpointName)
+    {
+        if (!IsRunningInContainer())
+        {
+            return null;
+        }
+
+        try
+        {
+            var endpoint = app.GetEndpointForNetwork(
+                resourceName,
+                KnownNetworkIdentifiers.PublicInternet,
+                endpointName: endpointName);
+            return endpoint.Port;
+        }
+        catch
+        {
+            return null;
         }
     }
 
