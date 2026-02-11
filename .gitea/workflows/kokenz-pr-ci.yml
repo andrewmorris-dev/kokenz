@@ -31,6 +31,46 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Load runner env (kokenz-actions.env)
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # Allow an explicit path override if the runner exposes it.
+          if [ -n "${KOKENZ_CI_ENV_FILE:-}" ] && [ -f "$KOKENZ_CI_ENV_FILE" ]; then
+            env_file="$KOKENZ_CI_ENV_FILE"
+          else
+            env_file=""
+            for base in /workspace /opt /etc /mnt /run; do
+              if [ -d "$base" ]; then
+                candidate=$(find "$base" -maxdepth 4 -name 'kokenz-actions.env' -print -quit 2>/dev/null || true)
+                if [ -n "$candidate" ]; then
+                  env_file="$candidate"
+                  break
+                fi
+              fi
+            done
+          fi
+
+          if [ -z "$env_file" ]; then
+            echo "No kokenz-actions.env found in the job container; continuing with existing env/secrets."
+            exit 0
+          fi
+
+          while IFS= read -r line || [ -n "$line" ]; do
+            # Strip CR for Windows-authored files.
+            line="${line%$'\r'}"
+            case "$line" in
+              ''|\#*) continue ;;
+            esac
+            if [[ "$line" == export* ]]; then
+              line="${line#export }"
+            fi
+            echo "$line" >> "$GITHUB_ENV"
+          done < "$env_file"
+
+          echo "Loaded CI env from $env_file"
+
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
@@ -46,32 +86,24 @@ jobs:
           echo "Using NUGET_PLUGINS_CACHE_PATH=${NUGET_PLUGINS_CACHE_PATH}"
           dotnet nuget locals all --list
 
-      - name: Validate required secrets
+      - name: Validate required env
         shell: bash
-        env:
-          TELERIK_USERNAME: ${{ secrets.TELERIK_USERNAME }}
-          TELERIK_PASSWORD: ${{ secrets.TELERIK_PASSWORD }}
-          TELERIK_LICENSE: ${{ secrets.TELERIK_LICENSE }}
-          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
         run: |
           set -euo pipefail
           missing=0
           for name in TELERIK_USERNAME TELERIK_PASSWORD TELERIK_LICENSE POSTGRES_PASSWORD; do
             if [ -z "${!name:-}" ]; then
-              echo "Missing required repo secret: $name" >&2
+              echo "Missing required env value: $name" >&2
               missing=1
             fi
           done
           if [ "$missing" -ne 0 ]; then
-            echo "Configure repo secrets under: Settings -> Actions -> Secrets" >&2
+            echo "Provide values via repo secrets or the runner's kokenz-actions.env file." >&2
             exit 1
           fi
 
       - name: Configure Telerik NuGet feed
         shell: bash
-        env:
-          TELERIK_USERNAME: ${{ secrets.TELERIK_USERNAME }}
-          TELERIK_PASSWORD: ${{ secrets.TELERIK_PASSWORD }}
         run: |
           set -euo pipefail
           dotnet nuget remove source telerik >/dev/null 2>&1 || true
@@ -107,8 +139,6 @@ jobs:
 
       - name: Configure Telerik license (TELERIK_LICENSE_PATH)
         shell: bash
-        env:
-          TELERIK_LICENSE: ${{ secrets.TELERIK_LICENSE }}
         run: |
           set -euo pipefail
           license_path="${RUNNER_TEMP}/telerik-license.txt"
