@@ -24,6 +24,14 @@ public sealed class PlaywrightAppFixture : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
+        var externalBaseUrl = Environment.GetEnvironmentVariable("KOKENZ_E2E_BASE_URL");
+        if (!string.IsNullOrWhiteSpace(externalBaseUrl))
+        {
+            BaseUri = new Uri(externalBaseUrl.Trim().TrimEnd('/'), UriKind.Absolute);
+            await WaitForHttpReadyAsync(BaseUri, TimeSpan.FromMinutes(2), TimeSpan.FromSeconds(1));
+            return;
+        }
+
         _environmentScope = EnvironmentOverrideScope.Acquire(new Dictionary<string, string?>
         {
             ["AppHost__EnableMaui"] = "false",

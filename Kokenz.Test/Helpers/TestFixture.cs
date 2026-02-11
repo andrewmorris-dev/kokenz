@@ -11,6 +11,9 @@ using Microsoft.AspNetCore.Authentication;
 using Npgsql;
 using Kokenz.Web.Modules.Gateway.Data;
 using Microsoft.EntityFrameworkCore;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
 
 namespace Kokenz.Test.Helpers;
 
@@ -80,7 +83,8 @@ public class TestFixture : IAsyncLifetime
 
         var postgresConnectionString = await _infraApp.GetConnectionStringAsync("kokenz-postgres", CancellationToken.None)
             ?? throw new InvalidOperationException("Connection string for 'kokenz-postgres' is not available.");
-        postgresConnectionString = RewriteForContainer(postgresConnectionString);
+        var postgresPortOverride = GetPostgresPortOverride(_infraApp, "kokenz-postgres", "tcp");
+        postgresConnectionString = RewriteForContainer(postgresConnectionString, postgresPortOverride);
 
         await EnsurePostgresDatabaseAsync(postgresConnectionString, "kokenz", TimeSpan.FromSeconds(30), CancellationToken.None);
 
@@ -247,41 +251,335 @@ public class TestFixture : IAsyncLifetime
         return $"{builder.Host}:{builder.Port}/{builder.Database} as {builder.Username}";
     }
 
-    private static string RewriteForContainer(string connectionString)
+    private static string RewriteForContainer(string connectionString, int? portOverride = null)
     {
         if (!IsRunningInContainer())
         {
             return connectionString;
         }
 
+        var dockerHost = GetDockerHostForContainer();
+
+        // Aspire resources are started on the host Docker daemon, while these tests run
+        // inside a job container. Connection strings returned by Aspire are sometimes
+        // only valid from the host's network perspective (for example: an IPv6 literal
+        // that isn't routable from our IPv4-only job containers). Rewrite those hosts
+        // to a stable host gateway alias so the job container can connect.
+        if (TryRewriteAzureStorageConnectionStringForContainer(connectionString, dockerHost, out var storageRewritten))
+        {
+            return storageRewritten;
+        }
+
+        if (TryRewritePostgresConnectionStringForContainer(connectionString, dockerHost, portOverride, out var rewritten))
+        {
+            return rewritten;
+        }
+
+        // Fall back to simple string replacement for non-Postgres connection strings.
+        return RewriteCommonLocalhosts(connectionString, dockerHost);
+    }
+
+    private static string GetDockerHostForContainer()
+    {
         var dockerHost = Environment.GetEnvironmentVariable("KOKENZ_TEST_DOCKER_HOST");
         if (string.IsNullOrWhiteSpace(dockerHost))
         {
+            // CI runs tests inside a job container but starts Aspire resources on the host's
+            // Docker daemon. Gitea runner config adds `host.docker.internal:host-gateway`,
+            // which provides a stable container-to-host route.
             dockerHost = "host.docker.internal";
         }
 
         dockerHost = dockerHost.Trim();
 
-        // Prefer structured parsing for Postgres.
+        // Prefer an IPv4 literal when possible.
+        //
+        // On Docker Desktop (Windows/WSL), "host.docker.internal" may resolve to both
+        // IPv4 and IPv6 addresses, but our CI job containers run on an IPv4-only
+        // Docker network. If the resolver returns the IPv6 address first, Npgsql will
+        // try it and fail with "Network is unreachable". Selecting the IPv4 address
+        // avoids that class of failure without requiring global runner networking
+        // changes.
+        if (TryResolveIpv4(dockerHost, out var ipv4))
+        {
+            return ipv4;
+        }
+
+        return dockerHost;
+    }
+
+    private static bool TryResolveIpv4(string hostOrAddress, out string ipv4)
+    {
+        ipv4 = string.Empty;
+
+        var value = hostOrAddress.Trim();
+        if (value.Length >= 2 && value[0] == '[' && value[^1] == ']')
+        {
+            value = value[1..^1];
+        }
+
+        if (IPAddress.TryParse(value, out var parsed) && parsed.AddressFamily == AddressFamily.InterNetwork)
+        {
+            if (IsRunningInContainer() && IPAddress.IsLoopback(parsed))
+            {
+                return false;
+            }
+
+            ipv4 = parsed.ToString();
+            return true;
+        }
+
         try
         {
-            var postgres = new NpgsqlConnectionStringBuilder(connectionString);
-            if (IsLocalhost(postgres.Host))
+            var addresses = Dns.GetHostAddresses(value);
+            string? loopbackCandidate = null;
+            foreach (var address in addresses)
             {
-                postgres.Host = dockerHost;
-                return postgres.ToString();
+                if (address.AddressFamily == AddressFamily.InterNetwork)
+                {
+                    if (!IPAddress.IsLoopback(address))
+                    {
+                        ipv4 = address.ToString();
+                        return true;
+                    }
+
+                    loopbackCandidate ??= address.ToString();
+                }
+            }
+
+            if (!IsRunningInContainer() && loopbackCandidate is not null)
+            {
+                ipv4 = loopbackCandidate;
+                return true;
             }
         }
         catch
         {
-            // Not a Postgres connection string; fall through to string replacement.
+            // Ignore resolution failures and keep the original host.
         }
 
-        return connectionString
+        return false;
+    }
+
+    private static bool TryRewritePostgresConnectionStringForContainer(
+        string connectionString,
+        string dockerHost,
+        int? portOverride,
+        out string rewritten)
+    {
+        // We only want to rewrite Postgres connection strings. If parsing fails,
+        // treat it as non-Postgres and return false.
+        try
+        {
+            var postgres = new NpgsqlConnectionStringBuilder(connectionString);
+            var originalHost = postgres.Host;
+            var originalPort = postgres.Port;
+
+            var shouldRewriteHost = ShouldRewriteHostForContainer(originalHost);
+            var shouldRewritePort = portOverride.HasValue && postgres.Port != portOverride.Value;
+
+            if (!shouldRewriteHost && !shouldRewritePort)
+            {
+                rewritten = string.Empty;
+                return false;
+            }
+
+            if (shouldRewriteHost)
+            {
+                postgres.Host = dockerHost;
+            }
+
+            if (shouldRewritePort)
+            {
+                postgres.Port = portOverride!.Value;
+            }
+            rewritten = postgres.ToString();
+
+            // Never print the full connection string (it contains passwords).
+            Console.WriteLine($"[TestFixture] Running in container: rewriting Postgres host '{originalHost}:{originalPort}' -> '{postgres.Host}:{postgres.Port}'.");
+
+            return true;
+        }
+        catch
+        {
+            rewritten = string.Empty;
+            return false;
+        }
+    }
+
+    private static bool TryRewriteAzureStorageConnectionStringForContainer(
+        string connectionString,
+        string dockerHost,
+        out string rewritten)
+    {
+        if (!connectionString.Contains("BlobEndpoint=", StringComparison.OrdinalIgnoreCase)
+            && !connectionString.Contains("QueueEndpoint=", StringComparison.OrdinalIgnoreCase)
+            && !connectionString.Contains("TableEndpoint=", StringComparison.OrdinalIgnoreCase))
+        {
+            rewritten = string.Empty;
+            return false;
+        }
+
+        var blobPort = GetPortOverride("KOKENZ_AZURITE_BLOB_PORT");
+        var queuePort = GetPortOverride("KOKENZ_AZURITE_QUEUE_PORT");
+        var tablePort = GetPortOverride("KOKENZ_AZURITE_TABLE_PORT");
+
+        var segments = connectionString.Split(';', StringSplitOptions.RemoveEmptyEntries);
+        var builder = new StringBuilder();
+        var mutated = false;
+
+        foreach (var segment in segments)
+        {
+            var separatorIndex = segment.IndexOf('=');
+            if (separatorIndex <= 0 || separatorIndex == segment.Length - 1)
+            {
+                builder.Append(segment).Append(';');
+                continue;
+            }
+
+            var key = segment[..separatorIndex];
+            var value = segment[(separatorIndex + 1)..];
+
+            if (key.Equals("BlobEndpoint", StringComparison.OrdinalIgnoreCase))
+            {
+                value = RewriteEndpoint(value, dockerHost, blobPort, ref mutated);
+            }
+            else if (key.Equals("QueueEndpoint", StringComparison.OrdinalIgnoreCase))
+            {
+                value = RewriteEndpoint(value, dockerHost, queuePort, ref mutated);
+            }
+            else if (key.Equals("TableEndpoint", StringComparison.OrdinalIgnoreCase))
+            {
+                value = RewriteEndpoint(value, dockerHost, tablePort, ref mutated);
+            }
+
+            builder.Append(key).Append('=').Append(value).Append(';');
+        }
+
+        if (!mutated)
+        {
+            rewritten = string.Empty;
+            return false;
+        }
+
+        rewritten = builder.ToString().TrimEnd(';');
+        return true;
+    }
+
+    private static string RewriteEndpoint(string endpointValue, string dockerHost, int? portOverride, ref bool mutated)
+    {
+        if (!Uri.TryCreate(endpointValue, UriKind.Absolute, out var endpoint))
+        {
+            return endpointValue;
+        }
+
+        var uriBuilder = new UriBuilder(endpoint)
+        {
+            Host = dockerHost
+        };
+
+        if (portOverride.HasValue && portOverride.Value > 0)
+        {
+            uriBuilder.Port = portOverride.Value;
+        }
+
+        var rewritten = uriBuilder.Uri.ToString().TrimEnd('/');
+        if (!string.Equals(rewritten, endpointValue, StringComparison.OrdinalIgnoreCase))
+        {
+            mutated = true;
+        }
+
+        return rewritten;
+    }
+
+    private static int? GetPortOverride(string envVar)
+    {
+        var value = Environment.GetEnvironmentVariable(envVar);
+        return int.TryParse(value, out var port) && port > 0 ? port : (int?)null;
+    }
+
+    private static int? GetPostgresPortOverride(DistributedApplication app, string resourceName, string endpointName)
+    {
+        if (!IsRunningInContainer())
+        {
+            return null;
+        }
+
+        var portOverride = Environment.GetEnvironmentVariable("KOKENZ_POSTGRES_HOST_PORT");
+        if (int.TryParse(portOverride, out var parsedPort) && parsedPort > 0)
+        {
+            Console.WriteLine($"[TestFixture] Using explicit Postgres host port override '{parsedPort}'.");
+            return parsedPort;
+        }
+
+        if (TryGetEndpointPort(app, resourceName, endpointName, KnownNetworkIdentifiers.PublicInternet, out var port))
+        {
+            return port;
+        }
+
+        if (TryGetEndpointPort(app, resourceName, endpointName, KnownNetworkIdentifiers.LocalhostNetwork, out port))
+        {
+            return port;
+        }
+
+        return null;
+    }
+
+    private static bool TryGetEndpointPort(
+        DistributedApplication app,
+        string resourceName,
+        string endpointName,
+        NetworkIdentifier network,
+        out int port)
+    {
+        try
+        {
+            var endpoint = app.GetEndpointForNetwork(resourceName, network, endpointName: endpointName);
+            port = endpoint.Port;
+            return true;
+        }
+        catch
+        {
+            port = default;
+            return false;
+        }
+    }
+
+    private static bool ShouldRewriteHostForContainer(string? host)
+    {
+        if (IsLocalhost(host))
+        {
+            return true;
+        }
+
+        // In CI, Aspire may return an IPv6 literal host for resources. Our job containers
+        // run on an IPv4-only Docker network (no IPv6 routing), so connecting to IPv6
+        // fails with "Network is unreachable".
+        return IsIpv6Literal(host);
+    }
+
+    private static bool IsIpv6Literal(string? host)
+    {
+        if (string.IsNullOrWhiteSpace(host))
+        {
+            return false;
+        }
+
+        var value = host.Trim();
+        if (value.Length >= 2 && value[0] == '[' && value[^1] == ']')
+        {
+            value = value[1..^1];
+        }
+
+        return IPAddress.TryParse(value, out var ip)
+               && ip.AddressFamily == AddressFamily.InterNetworkV6;
+    }
+
+    private static string RewriteCommonLocalhosts(string connectionString, string dockerHost) =>
+        connectionString
             .Replace("0.0.0.0", dockerHost, StringComparison.OrdinalIgnoreCase)
             .Replace("127.0.0.1", dockerHost, StringComparison.OrdinalIgnoreCase)
             .Replace("localhost", dockerHost, StringComparison.OrdinalIgnoreCase);
-    }
 
     private static bool IsRunningInContainer()
     {

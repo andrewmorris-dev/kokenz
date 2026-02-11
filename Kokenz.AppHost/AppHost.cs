@@ -1,4 +1,5 @@
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Azure;
 using Microsoft.Extensions.Configuration;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -35,8 +36,61 @@ if (!executionContext.IsPublishMode && enableMaui)
     EnsureDevTunnelCliAvailable(builder.Configuration);
 }
 
-var postgres = builder.AddPostgres("kokenz-postgres")
-    .WithImageTag("18");
+IResourceBuilder<PostgresServerResource> postgres;
+var postgresPassword = Environment.GetEnvironmentVariable("POSTGRES_PASSWORD");
+if (string.IsNullOrWhiteSpace(postgresPassword))
+{
+    // Backward-compat for older CI runs.
+    postgresPassword = Environment.GetEnvironmentVariable("KOKENZ_POSTGRES_PASSWORD");
+}
+if (!string.IsNullOrWhiteSpace(postgresPassword))
+{
+    var passwordParam = builder.AddParameter("postgres-password", postgresPassword, secret: true);
+    postgres = builder.AddPostgres("kokenz-postgres", password: passwordParam);
+}
+else
+{
+    postgres = builder.AddPostgres("kokenz-postgres");
+}
+
+postgres.WithImageTag("18");
+
+var useExternalEndpoints = string.Equals(
+    Environment.GetEnvironmentVariable("KOKENZ_ASPIRE_EXTERNAL_ENDPOINTS"),
+    "true",
+    StringComparison.OrdinalIgnoreCase);
+var externalPostgresPort = Environment.GetEnvironmentVariable("KOKENZ_POSTGRES_HOST_PORT");
+var externalPostgresPortValue = int.TryParse(externalPostgresPort, out var parsedPort) && parsedPort > 0
+    ? parsedPort
+    : (int?)null;
+var azuriteBlobPort = Environment.GetEnvironmentVariable("KOKENZ_AZURITE_BLOB_PORT");
+var azuriteQueuePort = Environment.GetEnvironmentVariable("KOKENZ_AZURITE_QUEUE_PORT");
+var azuriteTablePort = Environment.GetEnvironmentVariable("KOKENZ_AZURITE_TABLE_PORT");
+var azuriteBlobPortValue = int.TryParse(azuriteBlobPort, out var parsedBlobPort) && parsedBlobPort > 0
+    ? parsedBlobPort
+    : (int?)null;
+var azuriteQueuePortValue = int.TryParse(azuriteQueuePort, out var parsedQueuePort) && parsedQueuePort > 0
+    ? parsedQueuePort
+    : (int?)null;
+var azuriteTablePortValue = int.TryParse(azuriteTablePort, out var parsedTablePort) && parsedTablePort > 0
+    ? parsedTablePort
+    : (int?)null;
+
+if (useExternalEndpoints)
+{
+    // CI runs tests inside a job container while Aspire resources run on the host Docker daemon.
+    // Expose Postgres on 0.0.0.0 so the job container can connect via host.docker.internal.
+    postgres.WithEndpointProxySupport(false)
+        .WithEndpoint("tcp", endpoint =>
+        {
+            endpoint.TargetHost = "0.0.0.0";
+            endpoint.IsExternal = true;
+            if (externalPostgresPortValue.HasValue)
+            {
+                endpoint.Port = externalPostgresPortValue.Value;
+            }
+        }, createIfNotExists: true);
+}
 
 var kokenzDatabase = postgres.AddDatabase("kokenz");
 
@@ -44,7 +98,19 @@ var storage = builder.AddAzureStorage("storage");
 
 if (!executionContext.IsPublishMode && builder.Configuration.GetValue("Storage:UseEmulator", true))
 {
-    storage.RunAsEmulator(emulator => emulator.WithDataVolume());
+    storage.RunAsEmulator(emulator =>
+    {
+        emulator.WithDataVolume();
+
+        if (useExternalEndpoints)
+        {
+            emulator.WithEndpointProxySupport(false);
+
+            ConfigureExternalEmulatorEndpoint(emulator, "blob", azuriteBlobPortValue);
+            ConfigureExternalEmulatorEndpoint(emulator, "queue", azuriteQueuePortValue);
+            ConfigureExternalEmulatorEndpoint(emulator, "table", azuriteTablePortValue);
+        }
+    });
 }
 
 var kokenzContainer = storage.AddBlobContainer("kokenz-storage", "kokenz");
@@ -200,6 +266,23 @@ if (kokenzMigrations is not null)
 }
 
 await builder.Build().RunAsync();
+
+static void ConfigureExternalEmulatorEndpoint(
+    IResourceBuilder<AzureStorageEmulatorResource> emulator,
+    string endpointName,
+    int? hostPort)
+{
+    emulator.WithEndpoint(endpointName, endpoint =>
+    {
+        endpoint.TargetHost = "0.0.0.0";
+        endpoint.IsExternal = true;
+
+        if (hostPort.HasValue)
+        {
+            endpoint.Port = hostPort.Value;
+        }
+    }, createIfNotExists: true);
+}
 
 void ApplySeedProviderPriceIds(IResourceBuilder<ProjectResource> resource)
 {

@@ -3,6 +3,7 @@ name: PR CI
 on:
   pull_request:
     branches: [ main ]
+    types: [ opened, synchronize, reopened, closed ]
   push:
     branches: [ main ]   # TEMP: remove once validated
 
@@ -13,66 +14,89 @@ env:
   # mounted toolcache volume (act-toolcache -> /opt/hostedtoolcache).
   # This avoids zipping/unzipping multi-GB caches and makes subsequent restores fast.
   NUGET_PACKAGES: /opt/hostedtoolcache/nuget/packages
+  # NuGet also has HTTP metadata caches and plugins cache; persisting them helps
+  # avoid repeated index/registration downloads across runs.
+  NUGET_HTTP_CACHE_PATH: /opt/hostedtoolcache/nuget/http-cache
+  NUGET_PLUGINS_CACHE_PATH: /opt/hostedtoolcache/nuget/plugins-cache
+  # CI optimization: don't download/keep XML docs for packages.
+  NUGET_XMLDOC_MODE: skip
 
 jobs:
   test:
+    name: Test (${{ matrix.kind }})
     runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.action != 'closed'
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [unit, integration]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 1
+          fetch-tags: true
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
-      - name: Init NuGet cache folder
+      - name: Validate required env
         shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p "${NUGET_PACKAGES}"
-          echo "Using NUGET_PACKAGES=${NUGET_PACKAGES}"
-
-      - name: Validate required secrets
-        shell: bash
-        env:
-          TELERIK_USERNAME: ${{ secrets.TELERIK_USERNAME }}
-          TELERIK_PASSWORD: ${{ secrets.TELERIK_PASSWORD }}
-          TELERIK_LICENSE: ${{ secrets.TELERIK_LICENSE }}
         run: |
           set -euo pipefail
           missing=0
           for name in TELERIK_USERNAME TELERIK_PASSWORD TELERIK_LICENSE; do
             if [ -z "${!name:-}" ]; then
-              echo "Missing required repo secret: $name" >&2
+              echo "Missing required env value: $name" >&2
               missing=1
             fi
           done
           if [ "$missing" -ne 0 ]; then
-            echo "Configure repo secrets under: Settings -> Actions -> Secrets" >&2
+            echo "Provide values via repo secrets or the runner's kokenz-actions.env file." >&2
             exit 1
           fi
 
-      - name: Configure Telerik NuGet feed
+      - name: Prepare NuGet
         shell: bash
-        env:
-          TELERIK_USERNAME: ${{ secrets.TELERIK_USERNAME }}
-          TELERIK_PASSWORD: ${{ secrets.TELERIK_PASSWORD }}
         run: |
           set -euo pipefail
+
+          mkdir -p "${NUGET_PACKAGES}" "${NUGET_HTTP_CACHE_PATH}" "${NUGET_PLUGINS_CACHE_PATH}"
+          echo "Using NUGET_PACKAGES=${NUGET_PACKAGES}"
+          echo "Using NUGET_HTTP_CACHE_PATH=${NUGET_HTTP_CACHE_PATH}"
+          echo "Using NUGET_PLUGINS_CACHE_PATH=${NUGET_PLUGINS_CACHE_PATH}"
+          dotnet nuget locals all --list
+
           dotnet nuget remove source telerik >/dev/null 2>&1 || true
           dotnet nuget add source "https://nuget.telerik.com/v3/index.json" \
             --name "telerik" \
             --username "$TELERIK_USERNAME" \
             --password "$TELERIK_PASSWORD" \
             --store-password-in-clear-text
+          dotnet nuget list source
+
+          # Create a repo-level NuGet.config so NuGet merges it with the user config
+          # where the Telerik credentials are stored.
+          cat > NuGet.config <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSourceMapping>
+              <packageSource key="telerik">
+                <package pattern="Telerik.*" />
+              </packageSource>
+              <packageSource key="nuget.org">
+                <package pattern="*" />
+              </packageSource>
+            </packageSourceMapping>
+          </configuration>
+          EOF
+
+          echo "NuGet source mapping enabled."
 
       - name: Configure Telerik license (TELERIK_LICENSE_PATH)
         shell: bash
-        env:
-          TELERIK_LICENSE: ${{ secrets.TELERIK_LICENSE }}
         run: |
           set -euo pipefail
           license_path="${RUNNER_TEMP}/telerik-license.txt"
@@ -86,9 +110,11 @@ jobs:
         run: dotnet build Kokenz.Test/Kokenz.Test.csproj --configuration Debug --no-restore
 
       - name: Unit tests
-        run: dotnet test Kokenz.Test/Kokenz.Test.csproj --configuration Debug --no-build --filter "Category=Unit" --verbosity normal --results-directory TestResults --logger "trx;LogFileName=unit.trx"
+        if: matrix.kind == 'unit'
+        run: dotnet test Kokenz.Test/Kokenz.Test.csproj --configuration Debug --no-build --filter "Category=Unit" --verbosity normal --results-directory TestResults --logger "trx;LogFileName=unit.trx" --collect:"XPlat Code Coverage" -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
 
       - name: Detect Docker socket (Aspire integration tests)
+        if: matrix.kind == 'integration'
         id: docker
         shell: bash
         run: |
@@ -100,14 +126,613 @@ jobs:
             echo "No /var/run/docker.sock; skipping integration tests (runner needs docker socket mounted into job containers)." >&2
           fi
 
+      - name: Allocate host ports (Aspire)
+        if: matrix.kind == 'integration' && steps.docker.outputs.docker_socket == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=40000
+          range=20000
+          attempts=40
+          seed="${GITEA_RUN_ID:-${GITHUB_RUN_ID:-$RANDOM}}"
+          used_ports=()
+
+          port_taken() {
+            local candidate="$1"
+            for used in "${used_ports[@]}"; do
+              if [ "$used" -eq "$candidate" ]; then
+                return 0
+              fi
+            done
+            return 1
+          }
+
+          allocate_port() {
+            local label="$1"
+            local chosen=""
+            for i in $(seq 1 "$attempts"); do
+              candidate=$(( base + ((seed + RANDOM + i) % range) ))
+              if docker ps --format '{{.Ports}}' | grep -Eq "(:|\\])${candidate}->"; then
+                continue
+              fi
+              if port_taken "$candidate"; then
+                continue
+              fi
+              used_ports+=("$candidate")
+              chosen="$candidate"
+              break
+            done
+
+            if [ -z "$chosen" ]; then
+              echo "Failed to allocate a free port for ${label} after ${attempts} attempts." >&2
+              exit 1
+            fi
+
+            echo "$chosen"
+          }
+
+          postgres_port=$(allocate_port "postgres")
+          azurite_blob_port=$(allocate_port "azurite-blob")
+          azurite_queue_port=$(allocate_port "azurite-queue")
+          azurite_table_port=$(allocate_port "azurite-table")
+
+          echo "KOKENZ_POSTGRES_HOST_PORT=$postgres_port" >> "$GITHUB_ENV"
+          echo "KOKENZ_AZURITE_BLOB_PORT=$azurite_blob_port" >> "$GITHUB_ENV"
+          echo "KOKENZ_AZURITE_QUEUE_PORT=$azurite_queue_port" >> "$GITHUB_ENV"
+          echo "KOKENZ_AZURITE_TABLE_PORT=$azurite_table_port" >> "$GITHUB_ENV"
+
+          echo "Allocated Postgres host port: $postgres_port"
+          echo "Allocated Azurite blob port: $azurite_blob_port"
+          echo "Allocated Azurite queue port: $azurite_queue_port"
+          echo "Allocated Azurite table port: $azurite_table_port"
+
       - name: Integration tests (Aspire)
-        if: steps.docker.outputs.docker_socket == 'true'
-        run: dotnet test Kokenz.Test/Kokenz.Test.csproj --configuration Debug --no-build --filter "Category=Integration" --verbosity normal --results-directory TestResults --logger "trx;LogFileName=integration.trx"
+        if: matrix.kind == 'integration' && steps.docker.outputs.docker_socket == 'true'
+        env:
+          KOKENZ_ASPIRE_EXTERNAL_ENDPOINTS: "true"
+        run: dotnet test Kokenz.Test/Kokenz.Test.csproj --configuration Debug --no-build --filter "Category=Integration" --verbosity normal --results-directory TestResults --logger "trx;LogFileName=integration.trx" --collect:"XPlat Code Coverage" -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
+
+      - name: Integration tests skipped (no docker socket)
+        if: matrix.kind == 'integration' && steps.docker.outputs.docker_socket != 'true'
+        shell: bash
+        run: |
+          echo "Skipping integration tests because /var/run/docker.sock is not available."
 
       - name: Upload test results
+        if: failure()
+        continue-on-error: true
+        uses: christopherhx/gitea-upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.kind }}
+          path: TestResults
+
+      - name: Upload coverage artifacts
         if: always()
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: christopherhx/gitea-upload-artifact@v4
         with:
-          name: test-results
+          name: coverage-${{ matrix.kind }}
+          path: |
+            TestResults/**/*.trx
+            TestResults/**/coverage.opencover.xml
+
+  preview:
+    name: Preview Deploy (PR)
+    runs-on: ubuntu-latest
+    needs: test
+    if: github.event_name == 'pull_request' && github.event.action != 'closed'
+    concurrency:
+      group: pr-preview-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    outputs:
+      preview_url: ${{ steps.preview.outputs.preview_url }}
+      preview_internal_url: ${{ steps.preview.outputs.preview_internal_url }}
+      preview_port: ${{ steps.preview.outputs.preview_port }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          fetch-tags: true
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Validate required env
+        shell: bash
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in TELERIK_USERNAME TELERIK_PASSWORD TELERIK_LICENSE; do
+            if [ -z "${!name:-}" ]; then
+              echo "Missing required env value: $name" >&2
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "Provide values via repo secrets or the runner's kokenz-actions.env file." >&2
+            exit 1
+          fi
+
+      - name: Prepare NuGet
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p "${NUGET_PACKAGES}" "${NUGET_HTTP_CACHE_PATH}" "${NUGET_PLUGINS_CACHE_PATH}"
+          echo "Using NUGET_PACKAGES=${NUGET_PACKAGES}"
+          echo "Using NUGET_HTTP_CACHE_PATH=${NUGET_HTTP_CACHE_PATH}"
+          echo "Using NUGET_PLUGINS_CACHE_PATH=${NUGET_PLUGINS_CACHE_PATH}"
+          dotnet nuget locals all --list
+
+          dotnet nuget remove source telerik >/dev/null 2>&1 || true
+          dotnet nuget add source "https://nuget.telerik.com/v3/index.json" \
+            --name "telerik" \
+            --username "$TELERIK_USERNAME" \
+            --password "$TELERIK_PASSWORD" \
+            --store-password-in-clear-text
+          dotnet nuget list source
+
+          cat > NuGet.config <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSourceMapping>
+              <packageSource key="telerik">
+                <package pattern="Telerik.*" />
+              </packageSource>
+              <packageSource key="nuget.org">
+                <package pattern="*" />
+              </packageSource>
+            </packageSourceMapping>
+          </configuration>
+          EOF
+
+      - name: Configure Telerik license (TELERIK_LICENSE_PATH)
+        shell: bash
+        run: |
+          set -euo pipefail
+          license_path="${RUNNER_TEMP}/telerik-license.txt"
+          printf "%s" "$TELERIK_LICENSE" > "$license_path"
+          echo "TELERIK_LICENSE_PATH=$license_path" >> "$GITHUB_ENV"
+
+      - name: Restore (preview)
+        run: |
+          dotnet restore Kokenz.Web/Kokenz.Web.csproj
+          dotnet restore Kokenz.Migrations/Kokenz.Migrations.csproj
+
+      - name: Publish (preview)
+        run: |
+          dotnet publish Kokenz.Web/Kokenz.Web.csproj --configuration Release --no-restore --output publish/preview/web
+          dotnet publish Kokenz.Migrations/Kokenz.Migrations.csproj --configuration Release --no-restore --output publish/preview/migrations
+
+      - name: Build and deploy preview
+        id: preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -S /var/run/docker.sock ]; then
+            echo "Docker socket is not available inside the job container. Preview deploy requires /var/run/docker.sock mounted." >&2
+            exit 1
+          fi
+
+          pr_number="${{ github.event.pull_request.number }}"
+          project="kokenz-pr-${pr_number}"
+          state_volume="kokenz-pr-${pr_number}-state"
+
+          bind_ip="${PREVIEW_BIND_IP:-0.0.0.0}"
+          external_host="${PREVIEW_BASE_HOST:-$bind_ip}"
+          internal_host="${PREVIEW_INTERNAL_HOST:-host.docker.internal}"
+          if [ "$external_host" = "0.0.0.0" ]; then
+            echo "PREVIEW_BASE_HOST/PREVIEW_BIND_IP not set; preview URL will not be externally reachable." >&2
+          fi
+
+          if ! docker volume inspect "$state_volume" >/dev/null 2>&1; then
+            docker volume create \
+              --label "kokenz.managed=true" \
+              --label "kokenz.env=preview" \
+              --label "kokenz.repo=kokenz" \
+              --label "kokenz.pr=${pr_number}" \
+              "$state_volume" >/dev/null
+          fi
+
+          read_port="$(docker run --rm -v "$state_volume:/state" alpine:3.20 sh -c 'cat /state/port.txt 2>/dev/null || true')"
+          if printf "%s" "$read_port" | grep -Eq '^[0-9]+$'; then
+            port="$read_port"
+          else
+            port=""
+          fi
+
+          allocate_port() {
+            local tmp="kokenz-pr-${pr_number}-port-alloc"
+            docker rm -f "$tmp" >/dev/null 2>&1 || true
+            docker run -d --name "$tmp" -p "${bind_ip}::8080" alpine:3.20 sleep 30 >/dev/null
+            local mapping
+            mapping=$(docker port "$tmp" 8080/tcp | head -n 1)
+            docker rm -f "$tmp" >/dev/null
+            printf "%s" "${mapping##*:}"
+          }
+
+          if [ -z "$port" ]; then
+            port="$(allocate_port)"
+            docker run --rm -v "$state_volume:/state" alpine:3.20 sh -c "echo \"$port\" > /state/port.txt"
+          fi
+
+          short_sha="${GITHUB_SHA:-${GITEA_SHA:-}}"
+          short_sha="${short_sha:0:7}"
+          image="kokenz-preview:pr-${pr_number}"
+
+          export KOKENZ_PREVIEW_IMAGE="$image"
+          export KOKENZ_PR_NUMBER="$pr_number"
+          export KOKENZ_PREVIEW_PORT="$port"
+          export PREVIEW_BIND_IP="$bind_ip"
+          export POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-postgres}"
+
+          echo "Building preview image ${image}..."
+          if [ -n "$short_sha" ]; then
+            docker build -t "$image" -t "kokenz-preview:pr-${pr_number}-${short_sha}" -f Dockerfile .
+          else
+            docker build -t "$image" -f Dockerfile .
+          fi
+
+          prev_container="$(docker ps -a --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=web" -q | head -n 1)"
+          if [ -n "$prev_container" ]; then
+            prev_image="$(docker inspect -f '{{.Image}}' "$prev_container")"
+            if [ -n "$prev_image" ]; then
+              docker tag "$prev_image" "kokenz-preview:pr-${pr_number}-previous" >/dev/null 2>&1 || true
+            fi
+          fi
+
+          docker compose -p "$project" -f docker-compose.preview.yml down --volumes --remove-orphans || true
+
+          if docker ps --format '{{.Ports}}' | grep -Eq "(:|\\])${port}->"; then
+            port="$(allocate_port)"
+            docker run --rm -v "$state_volume:/state" alpine:3.20 sh -c "echo \"$port\" > /state/port.txt"
+            export KOKENZ_PREVIEW_PORT="$port"
+          fi
+
+          if ! docker compose -p "$project" -f docker-compose.preview.yml up -d --remove-orphans; then
+            echo "Preview deploy failed; attempting to restore previous image." >&2
+            if docker image inspect "kokenz-preview:pr-${pr_number}-previous" >/dev/null 2>&1; then
+              docker tag "kokenz-preview:pr-${pr_number}-previous" "$image" || true
+              docker compose -p "$project" -f docker-compose.preview.yml up -d --remove-orphans
+            else
+              exit 1
+            fi
+          fi
+
+          preview_url="http://${external_host}:${port}/"
+          preview_internal_url="http://${internal_host}:${port}/"
+          echo "preview_url=$preview_url" >> "$GITHUB_OUTPUT"
+          echo "preview_internal_url=$preview_internal_url" >> "$GITHUB_OUTPUT"
+          echo "preview_port=$port" >> "$GITHUB_OUTPUT"
+
+      - name: Comment preview URL
+        if: always()
+        continue-on-error: true
+        shell: bash
+        env:
+          ACTIONS_PAT: ${{ secrets.ACTIONS_PAT }}
+          PREVIEW_URL: ${{ steps.preview.outputs.preview_url }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ACTIONS_PAT:-}" ]; then
+            echo "ACTIONS_PAT not set; skipping PR comment."
+            exit 0
+          fi
+          if [ -z "${PREVIEW_URL:-}" ]; then
+            echo "Preview URL not available; skipping PR comment."
+            exit 0
+          fi
+
+          repo="${GITHUB_REPOSITORY:-${GITEA_REPOSITORY:-}}"
+          if [ -z "$repo" ]; then
+            echo "Missing repository context; skipping PR comment."
+            exit 0
+          fi
+          owner="${repo%/*}"
+          name="${repo#*/}"
+          pr_number="${{ github.event.pull_request.number }}"
+
+          api_base="${GITEA_API_URL:-${GITHUB_API_URL:-}}"
+          if [ -z "$api_base" ]; then
+            server="${GITEA_SERVER_URL:-${GITHUB_SERVER_URL:-}}"
+            if [ -z "$server" ]; then
+              echo "Missing Gitea server URL; skipping PR comment."
+              exit 0
+            fi
+            api_base="${server%/}/api/v1"
+          fi
+
+          export API_BASE="$api_base"
+          export OWNER="$owner"
+          export REPO="$name"
+          export PR_NUMBER="$pr_number"
+
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+          import urllib.request
+
+          token = os.environ.get("ACTIONS_PAT", "")
+          preview_url = os.environ.get("PREVIEW_URL", "").strip()
+          if not token or not preview_url:
+              print("Missing token or preview URL; skipping.")
+              sys.exit(0)
+
+          marker = "<!-- kokenz-preview -->"
+          body = f"{marker}\nPR Preview: {preview_url}\n"
+
+          api_base = os.environ["API_BASE"].rstrip("/")
+          owner = os.environ["OWNER"]
+          repo = os.environ["REPO"]
+          pr_number = os.environ["PR_NUMBER"]
+
+          comments_url = f"{api_base}/repos/{owner}/{repo}/issues/{pr_number}/comments"
+
+          def request_json(url, method="GET", payload=None):
+              data = None
+              headers = {"Authorization": f"token {token}"}
+              if payload is not None:
+                  data = json.dumps(payload).encode("utf-8")
+                  headers["Content-Type"] = "application/json"
+              req = urllib.request.Request(url, data=data, headers=headers, method=method)
+              with urllib.request.urlopen(req) as resp:
+                  raw = resp.read().decode("utf-8")
+                  return json.loads(raw) if raw else None
+
+          try:
+              comments = request_json(comments_url)
+          except Exception as exc:
+              print(f"Failed to fetch comments: {exc}")
+              sys.exit(0)
+
+          existing_id = None
+          if isinstance(comments, list):
+              for item in comments:
+                  if marker in (item.get("body") or ""):
+                      existing_id = item.get("id")
+                      break
+
+          if existing_id:
+              update_url = f"{api_base}/repos/{owner}/{repo}/issues/comments/{existing_id}"
+              request_json(update_url, method="PATCH", payload={"body": body})
+          else:
+              request_json(comments_url, method="POST", payload={"body": body})
+          PY
+
+  e2e:
+    name: E2E Tests (PR Preview)
+    runs-on: ubuntu-latest
+    needs: preview
+    if: github.event_name == 'pull_request' && github.event.action != 'closed'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          fetch-tags: true
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Validate required env
+        shell: bash
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in TELERIK_USERNAME TELERIK_PASSWORD TELERIK_LICENSE; do
+            if [ -z "${!name:-}" ]; then
+              echo "Missing required env value: $name" >&2
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "Provide values via repo secrets or the runner's kokenz-actions.env file." >&2
+            exit 1
+          fi
+
+      - name: Prepare NuGet
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p "${NUGET_PACKAGES}" "${NUGET_HTTP_CACHE_PATH}" "${NUGET_PLUGINS_CACHE_PATH}"
+          dotnet nuget locals all --list
+
+          dotnet nuget remove source telerik >/dev/null 2>&1 || true
+          dotnet nuget add source "https://nuget.telerik.com/v3/index.json" \
+            --name "telerik" \
+            --username "$TELERIK_USERNAME" \
+            --password "$TELERIK_PASSWORD" \
+            --store-password-in-clear-text
+          dotnet nuget list source
+
+          cat > NuGet.config <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSourceMapping>
+              <packageSource key="telerik">
+                <package pattern="Telerik.*" />
+              </packageSource>
+              <packageSource key="nuget.org">
+                <package pattern="*" />
+              </packageSource>
+            </packageSourceMapping>
+          </configuration>
+          EOF
+
+      - name: Configure Telerik license (TELERIK_LICENSE_PATH)
+        shell: bash
+        run: |
+          set -euo pipefail
+          license_path="${RUNNER_TEMP}/telerik-license.txt"
+          printf "%s" "$TELERIK_LICENSE" > "$license_path"
+          echo "TELERIK_LICENSE_PATH=$license_path" >> "$GITHUB_ENV"
+
+      - name: Restore tests
+        run: dotnet restore Kokenz.Test/Kokenz.Test.csproj
+
+      - name: Build tests
+        run: dotnet build Kokenz.Test/Kokenz.Test.csproj --configuration Debug --no-restore
+
+      - name: Install Playwright browsers
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet tool install --global Microsoft.Playwright.CLI
+          export PATH="$PATH:$HOME/.dotnet/tools"
+          playwright install --with-deps
+
+      - name: Run E2E tests
+        env:
+          KOKENZ_E2E_BASE_URL: ${{ needs.preview.outputs.preview_internal_url }}
+          CI: "true"
+        run: dotnet test Kokenz.Test/Kokenz.Test.csproj --configuration Debug --no-build --filter "Category=E2E" --verbosity normal --results-directory TestResults --logger "trx;LogFileName=e2e.trx"
+
+      - name: Upload E2E test results
+        if: failure()
+        continue-on-error: true
+        uses: christopherhx/gitea-upload-artifact@v4
+        with:
+          name: test-results-e2e
           path: TestResults
+
+  preview_cleanup:
+    name: Preview Cleanup (PR Closed)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request' && github.event.action == 'closed'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          fetch-tags: true
+
+      - name: Remove preview stack
+        shell: bash
+        run: |
+          set -euo pipefail
+          pr_number="${{ github.event.pull_request.number }}"
+          project="kokenz-pr-${pr_number}"
+          export KOKENZ_PR_NUMBER="$pr_number"
+
+          docker compose -p "$project" -f docker-compose.preview.yml down --volumes --remove-orphans || true
+          docker volume rm "kokenz-pr-${pr_number}-state" >/dev/null 2>&1 || true
+
+  sonar:
+    name: SonarQube (main only)
+    runs-on: ubuntu-latest
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          fetch-tags: true
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Validate Sonar env
+        shell: bash
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in SONAR_HOST_URL SONAR_PROJECT_KEY SONAR_TOKEN; do
+            if [ -z "${!name:-}" ]; then
+              echo "Missing required env value: $name" >&2
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "Provide values via repo secrets or the runner's env file." >&2
+            exit 1
+          fi
+
+      - name: Prepare NuGet
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p "${NUGET_PACKAGES}" "${NUGET_HTTP_CACHE_PATH}" "${NUGET_PLUGINS_CACHE_PATH}"
+          dotnet nuget locals all --list
+
+          dotnet nuget remove source telerik >/dev/null 2>&1 || true
+          dotnet nuget add source "https://nuget.telerik.com/v3/index.json" \
+            --name "telerik" \
+            --username "$TELERIK_USERNAME" \
+            --password "$TELERIK_PASSWORD" \
+            --store-password-in-clear-text
+          dotnet nuget list source
+
+          cat > NuGet.config <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSourceMapping>
+              <packageSource key="telerik">
+                <package pattern="Telerik.*" />
+              </packageSource>
+              <packageSource key="nuget.org">
+                <package pattern="*" />
+              </packageSource>
+            </packageSourceMapping>
+          </configuration>
+          EOF
+
+      - name: Configure Telerik license (TELERIK_LICENSE_PATH)
+        shell: bash
+        run: |
+          set -euo pipefail
+          license_path="${RUNNER_TEMP}/telerik-license.txt"
+          printf "%s" "$TELERIK_LICENSE" > "$license_path"
+          echo "TELERIK_LICENSE_PATH=$license_path" >> "$GITHUB_ENV"
+
+      - name: Download coverage artifacts (unit)
+        uses: christopherhx/gitea-download-artifact@v4
+        with:
+          name: coverage-unit
+          path: TestResults
+
+      - name: Download coverage artifacts (integration)
+        uses: christopherhx/gitea-download-artifact@v4
+        with:
+          name: coverage-integration
+          path: TestResults
+
+      - name: Install SonarScanner
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet tool install --global dotnet-sonarscanner
+          export PATH="$PATH:$HOME/.dotnet/tools"
+          dotnet sonarscanner --version
+
+      - name: SonarQube begin
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$PATH:$HOME/.dotnet/tools"
+          dotnet sonarscanner begin \
+            /k:"${SONAR_PROJECT_KEY}" \
+            /d:sonar.host.url="${SONAR_HOST_URL}" \
+            /d:sonar.login="${SONAR_TOKEN}" \
+            /d:sonar.cs.opencover.reportsPaths="TestResults/**/coverage.opencover.xml" \
+            /d:sonar.cs.vstest.reportsPaths="TestResults/**/*.trx"
+
+      - name: Build for SonarQube
+        run: dotnet build Kokenz.slnx --configuration Debug
+
+      - name: SonarQube end
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$PATH:$HOME/.dotnet/tools"
+          dotnet sonarscanner end /d:sonar.login="${SONAR_TOKEN}"
