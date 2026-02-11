@@ -8,6 +8,7 @@ on:
 
 env:
   DOTNET_VERSION: 10.0.x
+  KOKENZ_ASPIRE_EXTERNAL_ENDPOINTS: "true"
   # Self-hosted runner optimization:
   # Persist NuGet packages across workflow runs by storing them on the runner's
   # mounted toolcache volume (act-toolcache -> /opt/hostedtoolcache).

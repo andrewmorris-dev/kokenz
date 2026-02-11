@@ -38,6 +38,23 @@ if (!executionContext.IsPublishMode && enableMaui)
 var postgres = builder.AddPostgres("kokenz-postgres")
     .WithImageTag("18");
 
+var useExternalEndpoints = string.Equals(
+    Environment.GetEnvironmentVariable("KOKENZ_ASPIRE_EXTERNAL_ENDPOINTS"),
+    "true",
+    StringComparison.OrdinalIgnoreCase);
+
+if (useExternalEndpoints)
+{
+    // CI runs tests inside a job container while Aspire resources run on the host Docker daemon.
+    // Expose Postgres on 0.0.0.0 so the job container can connect via host.docker.internal.
+    postgres.WithEndpointProxySupport(false)
+        .WithEndpoint("tcp", endpoint =>
+        {
+            endpoint.TargetHost = "0.0.0.0";
+            endpoint.IsExternal = true;
+        }, createIfNotExists: true);
+}
+
 var kokenzDatabase = postgres.AddDatabase("kokenz");
 
 var storage = builder.AddAzureStorage("storage");
