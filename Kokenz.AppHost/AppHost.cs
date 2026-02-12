@@ -60,6 +60,9 @@ else
 }
 
 postgres.WithImageTag("18");
+// Ensure a fresh Postgres container creates the application database up-front.
+// Without this, migrations can loop forever on CanConnect when the target DB does not yet exist.
+postgres.WithEnvironment("POSTGRES_DB", "kokenz");
 
 var useExternalEndpoints = string.Equals(
     Environment.GetEnvironmentVariable("KOKENZ_ASPIRE_EXTERNAL_ENDPOINTS"),
