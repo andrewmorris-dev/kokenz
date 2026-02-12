@@ -188,7 +188,6 @@ jobs:
           if [ "$installed_version" != "$ASPIRE_CLI_VERSION" ]; then
             echo "Installing Aspire CLI ${ASPIRE_CLI_VERSION}..."
             curl -sSL https://aspire.dev/install.sh | bash -s -- \
-              --quality release \
               --version "$ASPIRE_CLI_VERSION" \
               --install-path "$aspire_bin"
           else
