@@ -173,12 +173,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl -sSL https://aspire.dev/install.sh | bash
+          curl -sSL https://aspire.dev/install.sh | bash -s -- \
+            --quality release \
+            --version "13.1" \
+            --install-path "$HOME/.aspire/bin"
           if [ -x "$HOME/.aspire/bin/aspire" ]; then
             echo "ASPIRE=$HOME/.aspire/bin/aspire" >> "$GITHUB_ENV"
           else
-            echo "ASPIRE=aspire" >> "$GITHUB_ENV"
+            echo "Aspire CLI was not found at $HOME/.aspire/bin/aspire after install." >&2
+            exit 1
           fi
+          "$HOME/.aspire/bin/aspire" --version
+          dotnet --info
 
       - name: Restore (AppHost)
         run: dotnet restore Kokenz.AppHost/Kokenz.AppHost.csproj
@@ -187,6 +193,7 @@ jobs:
         shell: bash
         env:
           DOTNET_ENVIRONMENT: Preview
+          ASPIRE_ALLOW_UNSECURED_TRANSPORT: "true"
         run: |
           set -euo pipefail
           if [ ! -S /var/run/docker.sock ]; then
@@ -241,24 +248,42 @@ jobs:
           export PREVIEW_BIND_IP="$bind_ip"
           export POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-postgres}"
 
-          # Generate Docker Compose artifacts and build images.
-          rm -rf aspire-output
-          "${ASPIRE}" do prepare-compose --project ./Kokenz.AppHost/Kokenz.AppHost.csproj --environment Preview
+          output_dir="aspire-output"
+
+          # Capture environment and graph diagnostics before compose generation.
+          "${ASPIRE}" doctor -d || true
+          "${ASPIRE}" do diagnostics \
+            --project ./Kokenz.AppHost/Kokenz.AppHost.csproj \
+            -d \
+            --log-level trace \
+            --include-exception-details || true
+
+          # Generate Docker Compose artifacts and build images with full exception detail.
+          rm -rf "$output_dir"
+          mkdir -p "$output_dir"
+          "${ASPIRE}" do prepare-compose \
+            --project ./Kokenz.AppHost/Kokenz.AppHost.csproj \
+            --environment Preview \
+            --output-path "$output_dir" \
+            -d \
+            --log-level trace \
+            --include-exception-details \
+            2>&1 | tee "$output_dir/prepare-compose.log"
 
           compose_file=""
-          for candidate in aspire-output/docker-compose.yaml aspire-output/docker-compose.yml; do
+          for candidate in "$output_dir"/docker-compose.yaml "$output_dir"/docker-compose.yml; do
             if [ -f "$candidate" ]; then
               compose_file="$candidate"
               break
             fi
           done
           if [ -z "$compose_file" ]; then
-            echo "Compose file not found in aspire-output." >&2
-            ls -la aspire-output || true
+            echo "Compose file not found in $output_dir." >&2
+            ls -la "$output_dir" || true
             exit 1
           fi
           override_file=""
-          for candidate in aspire-output/docker-compose.override.yaml aspire-output/docker-compose.override.yml; do
+          for candidate in "$output_dir"/docker-compose.override.yaml "$output_dir"/docker-compose.override.yml; do
             if [ -f "$candidate" ]; then
               override_file="$candidate"
               break
@@ -266,15 +291,15 @@ jobs:
           done
 
           env_file=""
-          for candidate in aspire-output/.env.Preview aspire-output/.env.preview aspire-output/.env; do
+          for candidate in "$output_dir"/.env.Preview "$output_dir"/.env.preview "$output_dir"/.env; do
             if [ -f "$candidate" ]; then
               env_file="$candidate"
               break
             fi
           done
           if [ -z "$env_file" ]; then
-            echo "Env file not found in aspire-output." >&2
-            ls -la aspire-output || true
+            echo "Env file not found in $output_dir." >&2
+            ls -la "$output_dir" || true
             exit 1
           fi
 
