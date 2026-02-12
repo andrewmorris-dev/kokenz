@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Kokenz.Web.Modules.Billing.Options;
+using Kokenz.Web.Platform.Core.Module;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -19,8 +20,8 @@ public sealed record StripeSignatureValidationResult(bool IsValid, string? Error
 /// Verifies Stripe webhook signatures using the configured webhook secret.
 /// </summary>
 /// <remarks>
-/// In Development/Testing, signature verification is treated as optional when no webhook secret is configured, to
-/// support local iteration. Outside local environments, a missing secret causes validation to fail.
+/// In local-like environments (Development/Testing/Preview), signature verification is treated as optional when no webhook secret is configured, to
+/// support local iteration. Outside local-like environments, a missing secret causes validation to fail.
 /// </remarks>
 public sealed class StripeSignatureVerifier
 {
@@ -49,7 +50,7 @@ public sealed class StripeSignatureVerifier
     {
         if (string.IsNullOrWhiteSpace(_options.WebhookSecret))
         {
-            if (IsLocalEnvironment())
+            if (_environment.IsLocalLikeEnvironment())
             {
                 LogMissingSecretOnce();
                 return new StripeSignatureValidationResult(true, null, null);
@@ -138,11 +139,6 @@ public sealed class StripeSignatureVerifier
 
         return timestamp > 0 && signatures.Count > 0;
     }
-
-    private bool IsLocalEnvironment() =>
-        _environment.IsDevelopment()
-        || _environment.IsEnvironment("Testing")
-        || _environment.IsEnvironment("Preview");
 
     private void LogMissingSecretOnce()
     {

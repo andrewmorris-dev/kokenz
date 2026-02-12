@@ -310,6 +310,8 @@ jobs:
       - name: Build and deploy preview
         id: preview
         shell: bash
+        env:
+          TAILSCALE_AUTOMATION: ${{ vars.TAILSCALE_AUTOMATION }}
         run: |
           set -euo pipefail
           if [ ! -S /var/run/docker.sock ]; then
@@ -324,6 +326,14 @@ jobs:
           bind_ip="${PREVIEW_BIND_IP:-0.0.0.0}"
           external_host="${PREVIEW_BASE_HOST:-$bind_ip}"
           internal_host="${PREVIEW_INTERNAL_HOST:-host.docker.internal}"
+          preview_scheme="http"
+          if [ "${TAILSCALE_AUTOMATION:-false}" = "true" ]; then
+            if [ "$external_host" = "0.0.0.0" ]; then
+              echo "TAILSCALE_AUTOMATION is enabled but PREVIEW_BASE_HOST is not configured." >&2
+              exit 1
+            fi
+            preview_scheme="https"
+          fi
           if [ "$external_host" = "0.0.0.0" ]; then
             echo "PREVIEW_BASE_HOST/PREVIEW_BIND_IP not set; preview URL will not be externally reachable." >&2
           fi
@@ -412,7 +422,23 @@ jobs:
             fi
           fi
 
-          preview_url="http://${external_host}:${port}/"
+          current_sha_tag=""
+          if [ -n "$short_sha" ]; then
+            current_sha_tag="kokenz-preview:pr-${pr_number}-${short_sha}"
+          fi
+          previous_tag="kokenz-preview:pr-${pr_number}-previous"
+          mapfile -t pr_sha_tags < <(docker images --format '{{.Repository}}:{{.Tag}}' | grep -E "^kokenz-preview:pr-${pr_number}-" | sort -u || true)
+          for tag in "${pr_sha_tags[@]}"; do
+            if [ "$tag" = "$previous_tag" ]; then
+              continue
+            fi
+            if [ -n "$current_sha_tag" ] && [ "$tag" = "$current_sha_tag" ]; then
+              continue
+            fi
+            docker image rm -f "$tag" >/dev/null 2>&1 || true
+          done
+
+          preview_url="${preview_scheme}://${external_host}:${port}/"
           preview_internal_url="http://${internal_host}:${port}/"
           echo "preview_url=$preview_url" >> "$GITHUB_OUTPUT"
           echo "preview_internal_url=$preview_internal_url" >> "$GITHUB_OUTPUT"
@@ -529,11 +555,15 @@ jobs:
         shell: powershell
         env:
           PREVIEW_PORT: ${{ needs.preview.outputs.preview_port }}
+          PREVIEW_BASE_HOST: ${{ vars.PREVIEW_BASE_HOST }}
         run: |
           if (-not $env:PREVIEW_PORT) {
             throw "Preview port not available."
           }
-          .\scripts\tailscale\ensure-preview-port.ps1 -Port $env:PREVIEW_PORT
+          if (-not $env:PREVIEW_BASE_HOST) {
+            throw "PREVIEW_BASE_HOST is required when TAILSCALE_AUTOMATION is enabled."
+          }
+          .\scripts\tailscale\ensure-preview-port.ps1 -Port $env:PREVIEW_PORT -HostName $env:PREVIEW_BASE_HOST
 
   e2e:
     name: E2E Tests (PR Preview)
@@ -636,7 +666,7 @@ jobs:
 
   preview_cleanup:
     name: Preview Cleanup (PR Closed)
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, tailscale-host]
     if: github.event_name == 'pull_request' && github.event.action == 'closed'
     steps:
       - name: Checkout
@@ -645,16 +675,37 @@ jobs:
           fetch-depth: 1
           fetch-tags: true
 
-      - name: Remove preview stack
+      - name: Remove preview stack and artifacts
         shell: bash
+        env:
+          TAILSCALE_AUTOMATION: ${{ vars.TAILSCALE_AUTOMATION }}
+          PREVIEW_BASE_HOST: ${{ vars.PREVIEW_BASE_HOST }}
         run: |
           set -euo pipefail
           pr_number="${{ github.event.pull_request.number }}"
           project="kokenz-pr-${pr_number}"
+          state_volume="kokenz-pr-${pr_number}-state"
           export KOKENZ_PR_NUMBER="$pr_number"
+          preview_port=""
+
+          if docker volume inspect "$state_volume" >/dev/null 2>&1; then
+            read_port="$(docker run --rm -v "$state_volume:/state" alpine:3.20 sh -c 'cat /state/port.txt 2>/dev/null || true')"
+            if printf "%s" "$read_port" | grep -Eq '^[0-9]+$'; then
+              preview_port="$read_port"
+            fi
+          fi
 
           docker compose -p "$project" -f docker-compose.preview.yml down --volumes --remove-orphans || true
-          docker volume rm "kokenz-pr-${pr_number}-state" >/dev/null 2>&1 || true
+          docker volume rm "$state_volume" >/dev/null 2>&1 || true
+
+          if [ "${TAILSCALE_AUTOMATION:-false}" = "true" ] && [ -n "$preview_port" ] && [ -n "${PREVIEW_BASE_HOST:-}" ]; then
+            pwsh -NoProfile -File ./scripts/tailscale/remove-preview-port.ps1 -Port "$preview_port" -HostName "$PREVIEW_BASE_HOST" || true
+          fi
+
+          mapfile -t pr_images < <(docker images --format '{{.Repository}}:{{.Tag}}' | grep -E "^kokenz-preview:pr-${pr_number}($|-)" || true)
+          if [ "${#pr_images[@]}" -gt 0 ]; then
+            docker image rm -f "${pr_images[@]}" >/dev/null 2>&1 || true
+          fi
 
   sonar:
     name: SonarQube (main only)

@@ -71,7 +71,7 @@ public class Module : IModule
         builder.Services.AddSingleton(authOptions.ParentPin);
 
         var certificate = AuthCertificateLoader.LoadOptional(authOptions.DataProtection);
-        if (certificate is null && !IsLocalLikeEnvironment(builder.Environment))
+        if (certificate is null && !builder.Environment.IsLocalLikeEnvironment())
         {
             throw new InvalidOperationException("Auth:DataProtection:CertificateBase64 is required.");
         }
@@ -106,7 +106,7 @@ public class Module : IModule
 
         var authority = authOptions.Authority ?? authOptions.IssuerUri;
         var hasAuthority = !string.IsNullOrWhiteSpace(authority);
-        if (!hasAuthority && !IsLocalLikeEnvironment(builder.Environment))
+        if (!hasAuthority && !builder.Environment.IsLocalLikeEnvironment())
         {
             throw new InvalidOperationException("Auth:Authority or Auth:IssuerUri is required to configure JWT bearer authentication.");
         }
@@ -139,7 +139,7 @@ public class Module : IModule
             {
                 options.Authority = authority;
                 options.Audience = authOptions.ApiScope;
-                options.RequireHttpsMetadata = !IsLocalLikeEnvironment(builder.Environment);
+                options.RequireHttpsMetadata = !builder.Environment.IsLocalLikeEnvironment();
             });
         }
 
@@ -267,7 +267,7 @@ public class Module : IModule
         }
 
         var authOptions = app.Configuration.GetSection(AuthOptions.SectionName).Get<AuthOptions>() ?? new AuthOptions();
-        if (IsLocalLikeEnvironment(app.Environment)
+        if (app.Environment.IsLocalLikeEnvironment()
             && string.IsNullOrWhiteSpace(authOptions.DataProtection.CertificateBase64)
             && app.Logger.IsEnabled(LogLevel.Warning))
         {
@@ -275,9 +275,4 @@ public class Module : IModule
                 "Auth data protection certificate not configured. Data protection keys are not protected in local-like environments.");
         }
     }
-
-    private static bool IsLocalLikeEnvironment(IHostEnvironment environment)
-        => environment.IsDevelopment()
-           || environment.IsEnvironment("Testing")
-           || environment.IsEnvironment("Preview");
 }
