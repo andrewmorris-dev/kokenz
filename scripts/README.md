@@ -214,3 +214,36 @@ Run Unit only:
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\pr-ci-local.ps1 -SkipIntegration
 ```
+
+## PR Preview runner env policy (`kokenz-actions.env`)
+
+For the self-hosted preview flow, keep machine-specific values in:
+
+- `C:\Projects\kokenz-actions.env`
+
+Recommended split:
+
+- Runner-local (host-specific):
+  - `PREVIEW_BASE_HOST` (example: `sandbox.taile3318.ts.net`)
+  - `PREVIEW_BIND_IP` (usually your Tailscale IP)
+  - `PREVIEW_INTERNAL_HOST` (usually `host.docker.internal`)
+- Repo Actions variable (shared behavior toggle):
+  - `TAILSCALE_AUTOMATION=true`
+- Repo Actions secrets:
+  - shared credentials/tokens (Telerik, Stripe, PATs, etc)
+
+Example:
+
+```env
+PREVIEW_BASE_HOST=sandbox.taile3318.ts.net
+PREVIEW_BIND_IP=100.91.98.15
+PREVIEW_INTERNAL_HOST=host.docker.internal
+```
+
+Notes:
+
+- The `preview_tls` and cleanup scripts support `PREVIEW_BASE_HOST` omitted by auto-resolving from:
+  - `tailscale status --json` -> `Self.DNSName`
+- If `PREVIEW_BASE_HOST` is provided, scripts validate it matches the current runner DNS name and fail fast on mismatch.
+- PR deploy prunes stale per-PR image tags on each push.
+- PR close cleanup removes stack resources, PR image tags, and the Tailscale serve mapping for the stored preview port.
