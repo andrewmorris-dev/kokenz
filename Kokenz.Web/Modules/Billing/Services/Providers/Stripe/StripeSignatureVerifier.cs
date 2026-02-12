@@ -140,7 +140,9 @@ public sealed class StripeSignatureVerifier
     }
 
     private bool IsLocalEnvironment() =>
-        _environment.IsDevelopment() || _environment.IsEnvironment("Testing");
+        _environment.IsDevelopment()
+        || _environment.IsEnvironment("Testing")
+        || _environment.IsEnvironment("Preview");
 
     private void LogMissingSecretOnce()
     {

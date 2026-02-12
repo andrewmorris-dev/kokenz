@@ -14,6 +14,7 @@ using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Server.Circuits;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.WebUtilities;
 using Kokenz.Web.Modules.Auth.Data;
 using Kokenz.Web.Modules.Auth.Services;
@@ -83,6 +84,21 @@ await app.RunAsync();
 
 static void ConfigureRequestPipeline(WebApplication app)
 {
+    if (app.Configuration.GetValue("Kokenz:Preview:UseForwardedHeaders", false))
+    {
+        var forwardedOptions = new ForwardedHeadersOptions
+        {
+            ForwardedHeaders = ForwardedHeaders.XForwardedFor
+                               | ForwardedHeaders.XForwardedProto
+                               | ForwardedHeaders.XForwardedHost
+        };
+
+        // Preview runs behind a local TLS terminator (tailscale serve), so trust forwarded headers.
+        forwardedOptions.KnownIPNetworks.Clear();
+        forwardedOptions.KnownProxies.Clear();
+        app.UseForwardedHeaders(forwardedOptions);
+    }
+
     if (app.Environment.IsDevelopment())
     {
         app.UseWebAssemblyDebugging();
@@ -354,7 +370,9 @@ static void MapSitemapEndpoint(WebApplication app, string[] sitemapRoutes)
 
 static void MapTestSupportEndpoints(WebApplication app)
 {
-    if (!app.Environment.IsDevelopment())
+    var enableTestSupportEndpoints = app.Environment.IsDevelopment()
+                                    || app.Configuration.GetValue("Kokenz:TestSupport:Enabled", false);
+    if (!enableTestSupportEndpoints)
     {
         return;
     }
