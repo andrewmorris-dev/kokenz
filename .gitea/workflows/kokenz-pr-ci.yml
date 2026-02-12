@@ -568,8 +568,8 @@ jobs:
   e2e:
     name: E2E Tests (PR Preview)
     runs-on: ubuntu-latest
-    needs: [preview, preview_tls]
-    if: github.event_name == 'pull_request' && github.event.action != 'closed' && needs.preview.result == 'success' && (needs.preview_tls.result == 'success' || needs.preview_tls.result == 'skipped')
+    needs: preview
+    if: github.event_name == 'pull_request' && github.event.action != 'closed'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
