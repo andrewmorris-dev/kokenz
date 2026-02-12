@@ -174,7 +174,7 @@ jobs:
         run: |
           set -euo pipefail
           curl -sSL https://aspire.dev/install.sh | bash -s -- \
-            --version "13.1" \
+            --quality release \
             --install-path "$HOME/.aspire/bin"
           if [ -x "$HOME/.aspire/bin/aspire" ]; then
             echo "ASPIRE=$HOME/.aspire/bin/aspire" >> "$GITHUB_ENV"
