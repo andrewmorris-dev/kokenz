@@ -316,6 +316,41 @@ jobs:
           echo "Local kokenz images currently available:"
           docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -E '^kokenz-(web|migrations):' || true
 
+          get_env_value() {
+            local key="$1"
+            local value
+            value="$(grep -E "^${key}=" "$env_file" | head -n 1 | cut -d= -f2-)"
+            value="${value%\"}"
+            value="${value#\"}"
+            printf '%s' "$value"
+          }
+
+          expected_web_image="$(get_env_value KOKENZ_WEB_IMAGE)"
+          expected_migrations_image="$(get_env_value KOKENZ_MIGRATIONS_IMAGE)"
+
+          if [ -z "$expected_web_image" ] || [ -z "$expected_migrations_image" ]; then
+            echo "Expected image variables were not found in $env_file." >&2
+            echo "KOKENZ_WEB_IMAGE=$expected_web_image"
+            echo "KOKENZ_MIGRATIONS_IMAGE=$expected_migrations_image"
+            exit 1
+          fi
+
+          docker image inspect "kokenz-web:latest" >/dev/null 2>&1 || {
+            echo "Expected local image kokenz-web:latest is missing." >&2
+            exit 1
+          }
+          docker image inspect "kokenz-migrations:latest" >/dev/null 2>&1 || {
+            echo "Expected local image kokenz-migrations:latest is missing." >&2
+            exit 1
+          }
+
+          docker image tag "kokenz-web:latest" "$expected_web_image"
+          docker image tag "kokenz-migrations:latest" "$expected_migrations_image"
+
+          echo "Retagged images:"
+          echo "  kokenz-web:latest -> $expected_web_image"
+          echo "  kokenz-migrations:latest -> $expected_migrations_image"
+
           docker compose -p "$project" --env-file "$env_file" "${compose_args[@]}" down --volumes --remove-orphans || true
           docker compose -p "$project" --env-file "$env_file" "${compose_args[@]}" up -d --pull never --force-recreate --remove-orphans
 
