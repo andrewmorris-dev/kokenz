@@ -32,5 +32,7 @@ public sealed class StripeWebhookOptionsValidator(IHostEnvironment environment) 
     }
 
     private static bool IsLocalEnvironment(IHostEnvironment hostEnvironment) =>
-        hostEnvironment.IsDevelopment() || hostEnvironment.IsEnvironment("Testing");
+        hostEnvironment.IsDevelopment()
+        || hostEnvironment.IsEnvironment("Testing")
+        || hostEnvironment.IsEnvironment("Preview");
 }

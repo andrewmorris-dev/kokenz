@@ -13,7 +13,8 @@ public class Module : IModule
     public WebApplicationBuilder Build(WebApplicationBuilder builder)
     {
         var isLocalEnvironment = builder.Environment.IsDevelopment()
-            || builder.Environment.IsEnvironment("Testing");
+            || builder.Environment.IsEnvironment("Testing")
+            || builder.Environment.IsEnvironment("Preview");
 
         var configuredDeliveryEnabled = builder.Configuration.GetValue<bool?>("Messaging:Email:DeliveryEnabled");
         var deliveryEnabled = configuredDeliveryEnabled ?? !isLocalEnvironment;

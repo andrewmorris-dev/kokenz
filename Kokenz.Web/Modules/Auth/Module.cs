@@ -22,7 +22,7 @@ public class Module : IModule
     public WebApplicationBuilder Build(WebApplicationBuilder builder)
     {
         builder.Services.AddRazorPages();
-        builder.Services.AddSeeder<Data.Seeder>(RunMode.SingleRun, Environments.Development);
+        builder.Services.AddSeeder<Data.Seeder>(RunMode.SingleRun, Environments.Development, "Preview");
 
         builder.Services.AddAuthorization(options =>
         {

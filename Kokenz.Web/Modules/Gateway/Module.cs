@@ -65,6 +65,7 @@ public class Module : IModule
         builder.Services.AddModuleDbInterfaces(typeof(AppDbReadOnly));
 
         var authOptions = builder.Configuration.GetSection(AuthOptions.SectionName).Get<AuthOptions>() ?? new AuthOptions();
+        var relaxPreviewCookies = builder.Configuration.GetValue("Kokenz:Preview:RelaxCookies", false);
 
         builder.Services.AddOptions<AuthOptions>()
             .Bind(builder.Configuration.GetSection(AuthOptions.SectionName));
@@ -72,7 +73,7 @@ public class Module : IModule
         builder.Services.AddSingleton(authOptions.ParentPin);
 
         var certificate = AuthCertificateLoader.LoadOptional(authOptions.DataProtection);
-        if (certificate is null && !builder.Environment.IsDevelopment())
+        if (certificate is null && !IsLocalLikeEnvironment(builder.Environment))
         {
             throw new InvalidOperationException("Auth:DataProtection:CertificateBase64 is required.");
         }
@@ -104,21 +105,10 @@ public class Module : IModule
             options.LogoutPath = "/Account/Logout";
             options.AccessDeniedPath = "/Account/AccessDenied";
         });
-        if (builder.Configuration.GetValue("Kokenz:Preview:RelaxCookies", false))
-        {
-            // Preview deployments run behind a TLS terminator (e.g., tailscale serve) while Kestrel
-            // still sees HTTP. Browsers reject SameSite=None cookies unless Secure is set, which
-            // causes login loops in preview. Relax to Lax only for preview.
-            builder.Services.ConfigureApplicationCookie(options =>
-            {
-                options.Cookie.SameSite = SameSiteMode.Lax;
-                options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
-            });
-        }
 
         var authority = authOptions.Authority ?? authOptions.IssuerUri;
         var hasAuthority = !string.IsNullOrWhiteSpace(authority);
-        if (!hasAuthority && !builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing"))
+        if (!hasAuthority && !IsLocalLikeEnvironment(builder.Environment))
         {
             throw new InvalidOperationException("Auth:Authority or Auth:IssuerUri is required to configure JWT bearer authentication.");
         }
@@ -151,7 +141,7 @@ public class Module : IModule
             {
                 options.Authority = authority;
                 options.Audience = authOptions.ApiScope;
-                options.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
+                options.RequireHttpsMetadata = !IsLocalLikeEnvironment(builder.Environment);
             });
         }
 
@@ -186,6 +176,13 @@ public class Module : IModule
                 options.KeyManagement.Enabled = true;
                 options.KeyManagement.DataProtectKeys = true;
                 options.KeyManagement.KeyPath = keyPath;
+
+                if (relaxPreviewCookies)
+                {
+                    // idsrv.session is owned by IdentityServer's AuthenticationOptions and defaults to SameSite=None.
+                    options.Authentication.CookieSameSiteMode = SameSiteMode.Lax;
+                    options.Authentication.CheckSessionCookieSameSiteMode = SameSiteMode.Lax;
+                }
             })
             .AddAspNetIdentity<AppUser>()
             .AddKeyManagement()
@@ -205,15 +202,16 @@ public class Module : IModule
                 options.EnableTokenCleanup = true;
                 options.TokenCleanupInterval = 3600;
             });
-        if (builder.Configuration.GetValue("Kokenz:Preview:RelaxCookies", false))
+        if (relaxPreviewCookies)
         {
-            // Mirror the preview cookie settings for IdentityServer's session cookie so
-            // auth stays consistent across redirects in preview.
-            builder.Services.Configure<CookieAuthenticationOptions>(IdentityServerConstants.DefaultCookieAuthenticationScheme, options =>
-            {
-                options.Cookie.SameSite = SameSiteMode.Lax;
-                options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
-            });
+            // Preview deployments run behind a TLS terminator (e.g., tailscale serve). PostConfigure
+            // ensures these values win even if Identity/IdentityServer register later option updates.
+            builder.Services.PostConfigure<CookieAuthenticationOptions>(IdentityConstants.ApplicationScheme, ApplyPreviewCookieRelaxation);
+            builder.Services.PostConfigure<CookieAuthenticationOptions>(IdentityServerConstants.DefaultCookieAuthenticationScheme, ApplyPreviewCookieRelaxation);
+            builder.Services.PostConfigure<CookieAuthenticationOptions>(IdentityServerConstants.ExternalCookieAuthenticationScheme, ApplyPreviewCookieRelaxation);
+            builder.Services.PostConfigure<CookieAuthenticationOptions>(IdentityConstants.ExternalScheme, ApplyPreviewCookieRelaxation);
+            builder.Services.PostConfigure<CookieAuthenticationOptions>(IdentityConstants.TwoFactorRememberMeScheme, ApplyPreviewCookieRelaxation);
+            builder.Services.PostConfigure<CookieAuthenticationOptions>(IdentityConstants.TwoFactorUserIdScheme, ApplyPreviewCookieRelaxation);
         }
 
         // Ensure Gateway endpoints always return a Result envelope for auth failures (401/403).
@@ -234,6 +232,12 @@ public class Module : IModule
         builder.Services.AddScoped<IBaseUrlResolver, BaseUrlResolver>();
 
         return builder;
+    }
+
+    private static void ApplyPreviewCookieRelaxation(CookieAuthenticationOptions options)
+    {
+        options.Cookie.SameSite = SameSiteMode.Lax;
+        options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
     }
 
     public WebApplication Configure(WebApplication app)
@@ -267,12 +271,17 @@ public class Module : IModule
         }
 
         var authOptions = app.Configuration.GetSection(AuthOptions.SectionName).Get<AuthOptions>() ?? new AuthOptions();
-        if (app.Environment.IsDevelopment()
+        if (IsLocalLikeEnvironment(app.Environment)
             && string.IsNullOrWhiteSpace(authOptions.DataProtection.CertificateBase64)
             && app.Logger.IsEnabled(LogLevel.Warning))
         {
             app.Logger.LogWarning(
-                "Auth data protection certificate not configured. Data protection keys are not protected in Development.");
+                "Auth data protection certificate not configured. Data protection keys are not protected in local-like environments.");
         }
     }
+
+    private static bool IsLocalLikeEnvironment(IHostEnvironment environment)
+        => environment.IsDevelopment()
+           || environment.IsEnvironment("Testing")
+           || environment.IsEnvironment("Preview");
 }
