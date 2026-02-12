@@ -1,5 +1,6 @@
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
+using Aspire.Hosting.Docker;
 using Microsoft.Extensions.Configuration;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -11,6 +12,11 @@ var builder = DistributedApplication.CreateBuilder(args);
 // Load AppHost user secrets (aligned to the web app secrets store in the csproj).
 builder.Configuration.AddUserSecrets(typeof(Program).Assembly, optional: true);
 var executionContext = builder.ExecutionContext;
+
+// Publish target: Docker Compose (used for CI preview stacks).
+// The AppHost is still the source of truth for topology; Docker Compose becomes the long-lived runtime.
+builder.AddDockerComposeEnvironment("compose")
+    .WithDashboard(enabled: false);
 
 var environmentName = builder.Environment.EnvironmentName;
 if (string.IsNullOrWhiteSpace(environmentName))
@@ -96,11 +102,16 @@ var kokenzDatabase = postgres.AddDatabase("kokenz");
 
 var storage = builder.AddAzureStorage("storage");
 
-if (!executionContext.IsPublishMode && builder.Configuration.GetValue("Storage:UseEmulator", true))
+if (builder.Configuration.GetValue("Storage:UseEmulator", true))
 {
     storage.RunAsEmulator(emulator =>
     {
         emulator.WithDataVolume();
+
+        if (executionContext.IsPublishMode)
+        {
+            emulator.PublishAsDockerComposeService((_, _) => { });
+        }
 
         if (useExternalEndpoints)
         {
@@ -115,10 +126,12 @@ if (!executionContext.IsPublishMode && builder.Configuration.GetValue("Storage:U
 
 var kokenzContainer = storage.AddBlobContainer("kokenz-storage", "kokenz");
 
-var kokenzMigrations = !executionContext.IsPublishMode
+var migrationsEnabled = builder.Configuration.GetValue("AppHost:EnableMigrations", true);
+var kokenzMigrations = migrationsEnabled
     ? builder.AddProject<Projects.Kokenz_Migrations>("kokenz-migrations")
         .WithEnvironment("DOTNET_ENVIRONMENT", environmentName)
         .WithEnvironment("ASPNETCORE_ENVIRONMENT", environmentName)
+        .WithEnvironment("Outbox__Enabled", "false")
         .WithReference(kokenzDatabase)
         .WaitFor(postgres)
     : null;
@@ -130,7 +143,8 @@ if (kokenzMigrations is not null && !string.IsNullOrWhiteSpace(issuerUri))
         .WithEnvironment("Auth__IssuerUri", issuerUri);
 }
 
-var kokenzWeb = builder.AddProject<Projects.Kokenz_Web>("kokenz-web", launchProfileName: "https")
+var webLaunchProfileName = executionContext.IsPublishMode ? "http" : "https";
+var kokenzWeb = builder.AddProject<Projects.Kokenz_Web>("kokenz-web", launchProfileName: webLaunchProfileName)
     .WithEnvironment("DOTNET_ENVIRONMENT", environmentName)
     .WithEnvironment("ASPNETCORE_ENVIRONMENT", environmentName)
     .WithReference(kokenzDatabase)
@@ -263,6 +277,25 @@ if (!executionContext.IsPublishMode && stripeCliEnabled && !string.IsNullOrWhite
 if (kokenzMigrations is not null)
 {
     kokenzWeb.WaitForCompletion(kokenzMigrations);
+}
+
+// When publishing to Docker Compose, publish the topology as long-lived containers.
+if (executionContext.IsPublishMode)
+{
+    postgres.PublishAsDockerComposeService((_, _) => { });
+
+    if (kokenzMigrations is not null)
+    {
+        kokenzMigrations.PublishAsDockerComposeService((_, _) => { });
+    }
+
+    // Expose the web app on a stable, CI-allocated host port.
+    // The compose file uses env var substitution so CI can provide/hold the port value.
+    kokenzWeb.PublishAsDockerComposeService((dockerService, service) =>
+    {
+        service.Ports.Clear();
+        service.Ports.Add("${PREVIEW_BIND_IP:-0.0.0.0}:${KOKENZ_PREVIEW_PORT}:8080");
+    });
 }
 
 await builder.Build().RunAsync();

@@ -1,0 +1,292 @@
+name: Aspire Branch Preview
+
+on:
+  push:
+    branches: [ feat-aspire-publish ]
+
+env:
+  DOTNET_VERSION: 10.0.x
+  # Self-hosted runner optimization:
+  # Persist NuGet packages across workflow runs by storing them on the runner's
+  # mounted toolcache volume (act-toolcache -> /opt/hostedtoolcache).
+  NUGET_PACKAGES: /opt/hostedtoolcache/nuget/packages
+  NUGET_HTTP_CACHE_PATH: /opt/hostedtoolcache/nuget/http-cache
+  NUGET_PLUGINS_CACHE_PATH: /opt/hostedtoolcache/nuget/plugins-cache
+  NUGET_XMLDOC_MODE: skip
+
+jobs:
+  test:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          fetch-tags: true
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Validate required env
+        shell: bash
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in TELERIK_USERNAME TELERIK_PASSWORD TELERIK_LICENSE; do
+            if [ -z "${!name:-}" ]; then
+              echo "Missing required env value: $name" >&2
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "Provide values via repo secrets or the runner's kokenz-actions.env file." >&2
+            exit 1
+          fi
+
+      - name: Prepare NuGet
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p "${NUGET_PACKAGES}" "${NUGET_HTTP_CACHE_PATH}" "${NUGET_PLUGINS_CACHE_PATH}"
+          echo "Using NUGET_PACKAGES=${NUGET_PACKAGES}"
+          echo "Using NUGET_HTTP_CACHE_PATH=${NUGET_HTTP_CACHE_PATH}"
+          echo "Using NUGET_PLUGINS_CACHE_PATH=${NUGET_PLUGINS_CACHE_PATH}"
+          dotnet nuget locals all --list
+
+          dotnet nuget remove source telerik >/dev/null 2>&1 || true
+          dotnet nuget add source "https://nuget.telerik.com/v3/index.json" \
+            --name "telerik" \
+            --username "$TELERIK_USERNAME" \
+            --password "$TELERIK_PASSWORD" \
+            --store-password-in-clear-text
+          dotnet nuget list source
+
+          cat > NuGet.config <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSourceMapping>
+              <packageSource key="telerik">
+                <package pattern="Telerik.*" />
+              </packageSource>
+              <packageSource key="nuget.org">
+                <package pattern="*" />
+              </packageSource>
+            </packageSourceMapping>
+          </configuration>
+          EOF
+
+      - name: Configure Telerik license (TELERIK_LICENSE_PATH)
+        shell: bash
+        run: |
+          set -euo pipefail
+          license_path="${RUNNER_TEMP}/telerik-license.txt"
+          printf "%s" "$TELERIK_LICENSE" > "$license_path"
+          echo "TELERIK_LICENSE_PATH=$license_path" >> "$GITHUB_ENV"
+
+      - name: Restore tests
+        run: dotnet restore Kokenz.Test/Kokenz.Test.csproj
+
+      - name: Build tests
+        run: dotnet build Kokenz.Test/Kokenz.Test.csproj --configuration Debug --no-restore
+
+      - name: Unit tests
+        run: dotnet test Kokenz.Test/Kokenz.Test.csproj --configuration Debug --no-build --filter "Category=Unit" --verbosity normal
+
+  preview:
+    name: Preview Deploy (Aspire / Branch)
+    runs-on: ubuntu-latest
+    needs: test
+    concurrency:
+      group: branch-preview-feat-aspire-publish
+      cancel-in-progress: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          fetch-tags: true
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Validate required env
+        shell: bash
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in TELERIK_USERNAME TELERIK_PASSWORD TELERIK_LICENSE; do
+            if [ -z "${!name:-}" ]; then
+              echo "Missing required env value: $name" >&2
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "Provide values via repo secrets or the runner's kokenz-actions.env file." >&2
+            exit 1
+          fi
+
+      - name: Prepare NuGet
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p "${NUGET_PACKAGES}" "${NUGET_HTTP_CACHE_PATH}" "${NUGET_PLUGINS_CACHE_PATH}"
+          dotnet nuget locals all --list
+
+          dotnet nuget remove source telerik >/dev/null 2>&1 || true
+          dotnet nuget add source "https://nuget.telerik.com/v3/index.json" \
+            --name "telerik" \
+            --username "$TELERIK_USERNAME" \
+            --password "$TELERIK_PASSWORD" \
+            --store-password-in-clear-text
+          dotnet nuget list source
+
+          cat > NuGet.config <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <configuration>
+            <packageSourceMapping>
+              <packageSource key="telerik">
+                <package pattern="Telerik.*" />
+              </packageSource>
+              <packageSource key="nuget.org">
+                <package pattern="*" />
+              </packageSource>
+            </packageSourceMapping>
+          </configuration>
+          EOF
+
+      - name: Configure Telerik license (TELERIK_LICENSE_PATH)
+        shell: bash
+        run: |
+          set -euo pipefail
+          license_path="${RUNNER_TEMP}/telerik-license.txt"
+          printf "%s" "$TELERIK_LICENSE" > "$license_path"
+          echo "TELERIK_LICENSE_PATH=$license_path" >> "$GITHUB_ENV"
+
+      - name: Install Aspire CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -sSL https://aspire.dev/install.sh | bash
+          if [ -x "$HOME/.aspire/bin/aspire" ]; then
+            echo "ASPIRE=$HOME/.aspire/bin/aspire" >> "$GITHUB_ENV"
+          else
+            echo "ASPIRE=aspire" >> "$GITHUB_ENV"
+          fi
+
+      - name: Restore (AppHost)
+        run: dotnet restore Kokenz.AppHost/Kokenz.AppHost.csproj
+
+      - name: Build and deploy preview (Docker Compose from Aspire)
+        shell: bash
+        env:
+          DOTNET_ENVIRONMENT: Preview
+        run: |
+          set -euo pipefail
+          if [ ! -S /var/run/docker.sock ]; then
+            echo "Docker socket is not available inside the job container. Preview deploy requires /var/run/docker.sock mounted." >&2
+            exit 1
+          fi
+
+          project="kokenz-aspire-branch-preview"
+          state_volume="kokenz-aspire-branch-preview-state"
+
+          bind_ip="${PREVIEW_BIND_IP:-0.0.0.0}"
+          external_host="${PREVIEW_BASE_HOST:-$bind_ip}"
+          internal_host="${PREVIEW_INTERNAL_HOST:-host.docker.internal}"
+
+          if ! docker volume inspect "$state_volume" >/dev/null 2>&1; then
+            docker volume create \
+              --label "kokenz.managed=true" \
+              --label "kokenz.env=preview" \
+              --label "kokenz.repo=kokenz" \
+              --label "kokenz.branch=feat-aspire-publish" \
+              "$state_volume" >/dev/null
+          fi
+
+          read_port="$(docker run --rm -v "$state_volume:/state" alpine:3.20 sh -c 'cat /state/port.txt 2>/dev/null || true')"
+          if printf "%s" "$read_port" | grep -Eq '^[0-9]+$'; then
+            port="$read_port"
+          else
+            port=""
+          fi
+
+          allocate_port() {
+            local tmp="kokenz-aspire-branch-preview-port-alloc"
+            docker rm -f "$tmp" >/dev/null 2>&1 || true
+            docker run -d --name "$tmp" -p "${bind_ip}::8080" alpine:3.20 sleep 30 >/dev/null
+            local mapping
+            mapping=$(docker port "$tmp" 8080/tcp | head -n 1)
+            docker rm -f "$tmp" >/dev/null
+            printf "%s" "${mapping##*:}"
+          }
+
+          if [ -z "$port" ]; then
+            port="$(allocate_port)"
+            docker run --rm -v "$state_volume:/state" alpine:3.20 sh -c "echo \"$port\" > /state/port.txt"
+          fi
+
+          if docker ps --format '{{.Ports}}' | grep -Eq "(:|\\])${port}->"; then
+            port="$(allocate_port)"
+            docker run --rm -v "$state_volume:/state" alpine:3.20 sh -c "echo \"$port\" > /state/port.txt"
+          fi
+
+          export KOKENZ_PREVIEW_PORT="$port"
+          export PREVIEW_BIND_IP="$bind_ip"
+          export POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-postgres}"
+
+          # Generate Docker Compose artifacts and build images.
+          rm -rf aspire-output
+          "${ASPIRE}" do prepare-compose --project ./Kokenz.AppHost/Kokenz.AppHost.csproj --environment Preview
+
+          compose_file=""
+          for candidate in aspire-output/docker-compose.yaml aspire-output/docker-compose.yml; do
+            if [ -f "$candidate" ]; then
+              compose_file="$candidate"
+              break
+            fi
+          done
+          if [ -z "$compose_file" ]; then
+            echo "Compose file not found in aspire-output." >&2
+            ls -la aspire-output || true
+            exit 1
+          fi
+          override_file=""
+          for candidate in aspire-output/docker-compose.override.yaml aspire-output/docker-compose.override.yml; do
+            if [ -f "$candidate" ]; then
+              override_file="$candidate"
+              break
+            fi
+          done
+
+          env_file=""
+          for candidate in aspire-output/.env.Preview aspire-output/.env.preview aspire-output/.env; do
+            if [ -f "$candidate" ]; then
+              env_file="$candidate"
+              break
+            fi
+          done
+          if [ -z "$env_file" ]; then
+            echo "Env file not found in aspire-output." >&2
+            ls -la aspire-output || true
+            exit 1
+          fi
+
+          compose_args=( -f "$compose_file" )
+          if [ -n "$override_file" ]; then
+            compose_args+=( -f "$override_file" )
+          fi
+
+          docker compose -p "$project" --env-file "$env_file" "${compose_args[@]}" down --volumes --remove-orphans || true
+          docker compose -p "$project" --env-file "$env_file" "${compose_args[@]}" up -d --force-recreate --remove-orphans
+
+          preview_url="http://${external_host}:${port}/"
+          preview_internal_url="http://${internal_host}:${port}/"
+          echo "Preview URL: $preview_url"
+          echo "Preview internal URL: $preview_internal_url"
