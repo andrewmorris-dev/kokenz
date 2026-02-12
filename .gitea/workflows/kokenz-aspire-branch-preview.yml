@@ -174,7 +174,6 @@ jobs:
         run: |
           set -euo pipefail
           curl -sSL https://aspire.dev/install.sh | bash -s -- \
-            --quality release \
             --version "13.1" \
             --install-path "$HOME/.aspire/bin"
           if [ -x "$HOME/.aspire/bin/aspire" ]; then
