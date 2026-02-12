@@ -259,9 +259,9 @@ jobs:
 
           output_dir="aspire-output"
 
-          # Capture environment and graph diagnostics before compose generation.
-          "${ASPIRE}" doctor -d || true
-          "${ASPIRE}" do diagnostics \
+          # Capture pipeline graph diagnostics before compose generation.
+          # Time-box this step so CLI diagnostics cannot stall the preview run.
+          timeout 180 "${ASPIRE}" do diagnostics \
             --project ./Kokenz.AppHost/Kokenz.AppHost.csproj \
             -d \
             --log-level trace \
