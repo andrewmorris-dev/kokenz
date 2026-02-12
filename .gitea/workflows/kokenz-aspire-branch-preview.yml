@@ -171,28 +171,18 @@ jobs:
 
       - name: Install Aspire CLI
         shell: bash
-        env:
-          ASPIRE_CLI_VERSION: 13.1.1
-          ASPIRE_CLI_PATH: /opt/hostedtoolcache/aspire-cli/bin
         run: |
           set -euo pipefail
-          mkdir -p "$ASPIRE_CLI_PATH"
-
-          if ! timeout 300 dotnet tool update Aspire.Cli \
-            --tool-path "$ASPIRE_CLI_PATH" \
-            --version "$ASPIRE_CLI_VERSION"; then
-            timeout 300 dotnet tool install Aspire.Cli \
-              --tool-path "$ASPIRE_CLI_PATH" \
-              --version "$ASPIRE_CLI_VERSION"
-          fi
-
-          if [ ! -x "$ASPIRE_CLI_PATH/aspire" ]; then
-            echo "Aspire CLI was not found at $ASPIRE_CLI_PATH/aspire after install." >&2
+          curl -sSL https://aspire.dev/install.sh | bash -s -- \
+            --quality release \
+            --install-path "$HOME/.aspire/bin"
+          if [ -x "$HOME/.aspire/bin/aspire" ]; then
+            echo "ASPIRE=$HOME/.aspire/bin/aspire" >> "$GITHUB_ENV"
+          else
+            echo "Aspire CLI was not found at $HOME/.aspire/bin/aspire after install." >&2
             exit 1
           fi
-
-          echo "ASPIRE=$ASPIRE_CLI_PATH/aspire" >> "$GITHUB_ENV"
-          "$ASPIRE_CLI_PATH/aspire" --version
+          "$HOME/.aspire/bin/aspire" --version
           dotnet --info
 
       - name: Restore (AppHost)
@@ -259,14 +249,13 @@ jobs:
 
           output_dir="aspire-output"
 
-          # Optional diagnostics (disabled by default to keep preview runs fast).
-          if [ "${ASPIRE_RUN_DIAGNOSTICS:-0}" = "1" ]; then
-            timeout 180 "${ASPIRE}" do diagnostics \
-              --project ./Kokenz.AppHost/Kokenz.AppHost.csproj \
-              -d \
-              --log-level trace \
-              --include-exception-details || true
-          fi
+          # Capture environment and graph diagnostics before compose generation.
+          "${ASPIRE}" doctor -d || true
+          "${ASPIRE}" do diagnostics \
+            --project ./Kokenz.AppHost/Kokenz.AppHost.csproj \
+            -d \
+            --log-level trace \
+            --include-exception-details || true
 
           # Generate Docker Compose artifacts and build images with full exception detail.
           rm -rf "$output_dir"
@@ -336,32 +325,14 @@ jobs:
             printf '%s' "$value"
           }
 
-          upsert_env_value() {
-            local key="$1"
-            local value="$2"
-            local file="$3"
-            if grep -qE "^${key}=" "$file"; then
-              sed -i "s|^${key}=.*|${key}=${value}|" "$file"
-            else
-              printf '\n%s=%s\n' "$key" "$value" >> "$file"
-            fi
-          }
-
           expected_web_image="$(get_env_value KOKENZ_WEB_IMAGE)"
           expected_migrations_image="$(get_env_value KOKENZ_MIGRATIONS_IMAGE)"
-          web_port_value="$(get_env_value KOKENZ_WEB_PORT)"
 
-          if [ -z "$expected_web_image" ]; then
-            expected_web_image="kokenz-web:latest"
-            upsert_env_value KOKENZ_WEB_IMAGE "$expected_web_image" "$env_file"
-          fi
-          if [ -z "$expected_migrations_image" ]; then
-            expected_migrations_image="kokenz-migrations:latest"
-            upsert_env_value KOKENZ_MIGRATIONS_IMAGE "$expected_migrations_image" "$env_file"
-          fi
-          if [ -z "$web_port_value" ]; then
-            web_port_value="8080"
-            upsert_env_value KOKENZ_WEB_PORT "$web_port_value" "$env_file"
+          if [ -z "$expected_web_image" ] || [ -z "$expected_migrations_image" ]; then
+            echo "Expected image variables were not found in $env_file." >&2
+            echo "KOKENZ_WEB_IMAGE=$expected_web_image"
+            echo "KOKENZ_MIGRATIONS_IMAGE=$expected_migrations_image"
+            exit 1
           fi
 
           docker image inspect "kokenz-web:latest" >/dev/null 2>&1 || {
@@ -373,12 +344,8 @@ jobs:
             exit 1
           }
 
-          if [ "$expected_web_image" != "kokenz-web:latest" ]; then
-            docker image tag "kokenz-web:latest" "$expected_web_image"
-          fi
-          if [ "$expected_migrations_image" != "kokenz-migrations:latest" ]; then
-            docker image tag "kokenz-migrations:latest" "$expected_migrations_image"
-          fi
+          docker image tag "kokenz-web:latest" "$expected_web_image"
+          docker image tag "kokenz-migrations:latest" "$expected_migrations_image"
 
           echo "Retagged images:"
           echo "  kokenz-web:latest -> $expected_web_image"
