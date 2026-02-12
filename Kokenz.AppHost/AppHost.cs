@@ -293,8 +293,11 @@ if (executionContext.IsPublishMode)
     // The compose file uses env var substitution so CI can provide/hold the port value.
     kokenzWeb.PublishAsDockerComposeService((dockerService, service) =>
     {
-        service.Ports.Clear();
-        service.Ports.Add("${PREVIEW_BIND_IP:-0.0.0.0}:${KOKENZ_PREVIEW_PORT}:8080");
+        // Ports is optional in the YAML model and may be null if nothing was set by default.
+        service.Ports = new List<string>
+        {
+            "${PREVIEW_BIND_IP:-0.0.0.0}:${KOKENZ_PREVIEW_PORT}:8080"
+        };
     });
 }
 
