@@ -6,6 +6,5 @@ public static class HostEnvironmentExtensions
 {
     public static bool IsLocalLikeEnvironment(this IHostEnvironment environment) =>
         environment.IsDevelopment()
-        || environment.IsEnvironment("Testing")
         || environment.IsEnvironment("Preview");
 }

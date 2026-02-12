@@ -328,11 +328,11 @@ jobs:
           internal_host="${PREVIEW_INTERNAL_HOST:-host.docker.internal}"
           preview_scheme="http"
           if [ "${TAILSCALE_AUTOMATION:-false}" = "true" ]; then
-            if [ "$external_host" = "0.0.0.0" ]; then
-              echo "TAILSCALE_AUTOMATION is enabled but PREVIEW_BASE_HOST is not configured." >&2
-              exit 1
+            if [ "$external_host" != "0.0.0.0" ]; then
+              preview_scheme="https"
+            else
+              echo "TAILSCALE_AUTOMATION is enabled but PREVIEW_BASE_HOST/PREVIEW_BIND_IP are not set for an external host; preview URL will remain http." >&2
             fi
-            preview_scheme="https"
           fi
           if [ "$external_host" = "0.0.0.0" ]; then
             echo "PREVIEW_BASE_HOST/PREVIEW_BIND_IP not set; preview URL will not be externally reachable." >&2
@@ -555,15 +555,15 @@ jobs:
         shell: powershell
         env:
           PREVIEW_PORT: ${{ needs.preview.outputs.preview_port }}
-          PREVIEW_BASE_HOST: ${{ vars.PREVIEW_BASE_HOST }}
         run: |
           if (-not $env:PREVIEW_PORT) {
             throw "Preview port not available."
           }
-          if (-not $env:PREVIEW_BASE_HOST) {
-            throw "PREVIEW_BASE_HOST is required when TAILSCALE_AUTOMATION is enabled."
+          if ($env:PREVIEW_BASE_HOST) {
+            .\scripts\tailscale\ensure-preview-port.ps1 -Port $env:PREVIEW_PORT -HostName $env:PREVIEW_BASE_HOST
+          } else {
+            .\scripts\tailscale\ensure-preview-port.ps1 -Port $env:PREVIEW_PORT
           }
-          .\scripts\tailscale\ensure-preview-port.ps1 -Port $env:PREVIEW_PORT -HostName $env:PREVIEW_BASE_HOST
 
   e2e:
     name: E2E Tests (PR Preview)
@@ -679,7 +679,6 @@ jobs:
         shell: bash
         env:
           TAILSCALE_AUTOMATION: ${{ vars.TAILSCALE_AUTOMATION }}
-          PREVIEW_BASE_HOST: ${{ vars.PREVIEW_BASE_HOST }}
         run: |
           set -euo pipefail
           pr_number="${{ github.event.pull_request.number }}"
@@ -698,8 +697,12 @@ jobs:
           docker compose -p "$project" -f docker-compose.preview.yml down --volumes --remove-orphans || true
           docker volume rm "$state_volume" >/dev/null 2>&1 || true
 
-          if [ "${TAILSCALE_AUTOMATION:-false}" = "true" ] && [ -n "$preview_port" ] && [ -n "${PREVIEW_BASE_HOST:-}" ]; then
-            pwsh -NoProfile -File ./scripts/tailscale/remove-preview-port.ps1 -Port "$preview_port" -HostName "$PREVIEW_BASE_HOST" || true
+          if [ "${TAILSCALE_AUTOMATION:-false}" = "true" ] && [ -n "$preview_port" ]; then
+            if [ -n "${PREVIEW_BASE_HOST:-}" ]; then
+              pwsh -NoProfile -File ./scripts/tailscale/remove-preview-port.ps1 -Port "$preview_port" -HostName "$PREVIEW_BASE_HOST" || true
+            else
+              pwsh -NoProfile -File ./scripts/tailscale/remove-preview-port.ps1 -Port "$preview_port" || true
+            fi
           fi
 
           mapfile -t pr_images < <(docker images --format '{{.Repository}}:{{.Tag}}' | grep -E "^kokenz-preview:pr-${pr_number}($|-)" || true)
