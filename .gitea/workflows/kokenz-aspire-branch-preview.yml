@@ -6,9 +6,6 @@ on:
 
 env:
   DOTNET_VERSION: 10.0.x
-  ASPIRE_CLI_VERSION: 13.1.1
-  ASPIRE_CLI_INSTALL_PATH: /opt/hostedtoolcache/aspire/bin
-  ASPIRE_DEBUG: "false"
   # Self-hosted runner optimization:
   # Persist NuGet packages across workflow runs by storing them on the runner's
   # mounted toolcache volume (act-toolcache -> /opt/hostedtoolcache).
@@ -188,6 +185,9 @@ jobs:
           "$HOME/.aspire/bin/aspire" --version
           dotnet --info
 
+      - name: Restore (AppHost)
+        run: dotnet restore Kokenz.AppHost/Kokenz.AppHost.csproj
+
       - name: Build and deploy preview (Docker Compose from Aspire)
         shell: bash
         env:
@@ -248,47 +248,26 @@ jobs:
           export POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-postgres}"
 
           output_dir="aspire-output"
-          aspire_debug="$(printf '%s' "${ASPIRE_DEBUG:-false}" | tr '[:upper:]' '[:lower:]')"
-          aspire_log_level="${ASPIRE_LOG_LEVEL:-info}"
-          if [ "$aspire_debug" = "true" ]; then
-            aspire_log_level="trace"
-          fi
 
-          if [ "$aspire_debug" = "true" ]; then
-            echo "ASPIRE_DEBUG=true: collecting Aspire diagnostics before compose generation."
-            "${ASPIRE}" doctor -d || true
-            "${ASPIRE}" do diagnostics \
-              --project ./Kokenz.AppHost/Kokenz.AppHost.csproj \
-              -d \
-              --log-level trace \
-              --include-exception-details || true
-            prepare_extra_flags=(-d)
-          else
-            prepare_extra_flags=()
-          fi
+          # Capture environment and graph diagnostics before compose generation.
+          "${ASPIRE}" doctor -d || true
+          "${ASPIRE}" do diagnostics \
+            --project ./Kokenz.AppHost/Kokenz.AppHost.csproj \
+            -d \
+            --log-level trace \
+            --include-exception-details || true
 
-          # Generate Docker Compose artifacts and build images.
+          # Generate Docker Compose artifacts and build images with full exception detail.
           rm -rf "$output_dir"
           mkdir -p "$output_dir"
-          if ! "${ASPIRE}" do prepare-compose \
+          "${ASPIRE}" do prepare-compose \
             --project ./Kokenz.AppHost/Kokenz.AppHost.csproj \
             --environment Preview \
             --output-path "$output_dir" \
-            "${prepare_extra_flags[@]}" \
-            --log-level "$aspire_log_level" \
+            -d \
+            --log-level trace \
             --include-exception-details \
-            2>&1 | tee "$output_dir/prepare-compose.log"; then
-            if [ "$aspire_debug" != "true" ]; then
-              echo "prepare-compose failed; collecting Aspire diagnostics."
-              "${ASPIRE}" doctor -d || true
-              "${ASPIRE}" do diagnostics \
-                --project ./Kokenz.AppHost/Kokenz.AppHost.csproj \
-                -d \
-                --log-level trace \
-                --include-exception-details || true
-            fi
-            exit 1
-          fi
+            2>&1 | tee "$output_dir/prepare-compose.log"
 
           compose_file=""
           for candidate in "$output_dir"/docker-compose.yaml "$output_dir"/docker-compose.yml; do
