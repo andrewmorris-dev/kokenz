@@ -259,13 +259,14 @@ jobs:
 
           output_dir="aspire-output"
 
-          # Capture pipeline graph diagnostics before compose generation.
-          # Time-box this step so CLI diagnostics cannot stall the preview run.
-          timeout 180 "${ASPIRE}" do diagnostics \
-            --project ./Kokenz.AppHost/Kokenz.AppHost.csproj \
-            -d \
-            --log-level trace \
-            --include-exception-details || true
+          # Optional diagnostics (disabled by default to keep preview runs fast).
+          if [ "${ASPIRE_RUN_DIAGNOSTICS:-0}" = "1" ]; then
+            timeout 180 "${ASPIRE}" do diagnostics \
+              --project ./Kokenz.AppHost/Kokenz.AppHost.csproj \
+              -d \
+              --log-level trace \
+              --include-exception-details || true
+          fi
 
           # Generate Docker Compose artifacts and build images with full exception detail.
           rm -rf "$output_dir"
@@ -335,14 +336,32 @@ jobs:
             printf '%s' "$value"
           }
 
+          upsert_env_value() {
+            local key="$1"
+            local value="$2"
+            local file="$3"
+            if grep -qE "^${key}=" "$file"; then
+              sed -i "s|^${key}=.*|${key}=${value}|" "$file"
+            else
+              printf '\n%s=%s\n' "$key" "$value" >> "$file"
+            fi
+          }
+
           expected_web_image="$(get_env_value KOKENZ_WEB_IMAGE)"
           expected_migrations_image="$(get_env_value KOKENZ_MIGRATIONS_IMAGE)"
+          web_port_value="$(get_env_value KOKENZ_WEB_PORT)"
 
-          if [ -z "$expected_web_image" ] || [ -z "$expected_migrations_image" ]; then
-            echo "Expected image variables were not found in $env_file." >&2
-            echo "KOKENZ_WEB_IMAGE=$expected_web_image"
-            echo "KOKENZ_MIGRATIONS_IMAGE=$expected_migrations_image"
-            exit 1
+          if [ -z "$expected_web_image" ]; then
+            expected_web_image="kokenz-web:latest"
+            upsert_env_value KOKENZ_WEB_IMAGE "$expected_web_image" "$env_file"
+          fi
+          if [ -z "$expected_migrations_image" ]; then
+            expected_migrations_image="kokenz-migrations:latest"
+            upsert_env_value KOKENZ_MIGRATIONS_IMAGE "$expected_migrations_image" "$env_file"
+          fi
+          if [ -z "$web_port_value" ]; then
+            web_port_value="8080"
+            upsert_env_value KOKENZ_WEB_PORT "$web_port_value" "$env_file"
           fi
 
           docker image inspect "kokenz-web:latest" >/dev/null 2>&1 || {
@@ -354,8 +373,12 @@ jobs:
             exit 1
           }
 
-          docker image tag "kokenz-web:latest" "$expected_web_image"
-          docker image tag "kokenz-migrations:latest" "$expected_migrations_image"
+          if [ "$expected_web_image" != "kokenz-web:latest" ]; then
+            docker image tag "kokenz-web:latest" "$expected_web_image"
+          fi
+          if [ "$expected_migrations_image" != "kokenz-migrations:latest" ]; then
+            docker image tag "kokenz-migrations:latest" "$expected_migrations_image"
+          fi
 
           echo "Retagged images:"
           echo "  kokenz-web:latest -> $expected_web_image"
