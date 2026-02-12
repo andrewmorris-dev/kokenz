@@ -15,11 +15,38 @@ if ($Port -le 0) {
   throw "Invalid port value: $Port"
 }
 
+$status = tailscale serve status --json | ConvertFrom-Json
+$nodeStatus = tailscale status --json | ConvertFrom-Json
+$resolved = $null
+if ($nodeStatus -and $nodeStatus.Self) {
+  $resolved = $nodeStatus.Self.DNSName
+}
+
+if (-not [string]::IsNullOrWhiteSpace($resolved)) {
+  $resolved = $resolved.TrimEnd('.')
+}
+
+if (-not [string]::IsNullOrWhiteSpace($HostName)) {
+  $HostName = $HostName.Trim().TrimEnd('.')
+}
+
+if ([string]::IsNullOrWhiteSpace($HostName)) {
+  if (-not [string]::IsNullOrWhiteSpace($resolved)) {
+    $HostName = $resolved
+    Write-Host "Resolved HostName from tailscale status: $HostName"
+  }
+}
+
 if ([string]::IsNullOrWhiteSpace($HostName)) {
   throw "HostName must be provided (or PREVIEW_BASE_HOST must be set)."
 }
 
-$status = tailscale serve status --json | ConvertFrom-Json
+$dnsMismatch = -not [string]::IsNullOrWhiteSpace($resolved) -and
+               -not $HostName.Equals($resolved, [StringComparison]::OrdinalIgnoreCase)
+if ($dnsMismatch) {
+  throw "HostName '$HostName' does not match this node DNS name '$resolved'. Configure PREVIEW_BASE_HOST for this runner."
+}
+
 $key = "${HostName}:$Port"
 $exists = $false
 

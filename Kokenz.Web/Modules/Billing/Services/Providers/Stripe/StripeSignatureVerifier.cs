@@ -20,7 +20,7 @@ public sealed record StripeSignatureValidationResult(bool IsValid, string? Error
 /// Verifies Stripe webhook signatures using the configured webhook secret.
 /// </summary>
 /// <remarks>
-/// In local-like environments (Development/Testing/Preview), signature verification is treated as optional when no webhook secret is configured, to
+/// In local-like environments (Development/Preview), signature verification is treated as optional when no webhook secret is configured, to
 /// support local iteration. Outside local-like environments, a missing secret causes validation to fail.
 /// </remarks>
 public sealed class StripeSignatureVerifier
