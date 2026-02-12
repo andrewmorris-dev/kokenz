@@ -307,8 +307,17 @@ jobs:
             compose_args+=( -f "$override_file" )
           fi
 
+          echo "Compose image references:"
+          grep -E '^[[:space:]]*image:' "$compose_file" || true
+          if [ -n "$override_file" ]; then
+            grep -E '^[[:space:]]*image:' "$override_file" || true
+          fi
+
+          echo "Local kokenz images currently available:"
+          docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -E '^kokenz-(web|migrations):' || true
+
           docker compose -p "$project" --env-file "$env_file" "${compose_args[@]}" down --volumes --remove-orphans || true
-          docker compose -p "$project" --env-file "$env_file" "${compose_args[@]}" up -d --force-recreate --remove-orphans
+          docker compose -p "$project" --env-file "$env_file" "${compose_args[@]}" up -d --pull never --force-recreate --remove-orphans
 
           preview_url="http://${external_host}:${port}/"
           preview_internal_url="http://${internal_host}:${port}/"
