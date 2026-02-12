@@ -1,3 +1,4 @@
+using Kokenz.Web.Platform.Core.Module;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
@@ -18,21 +19,16 @@ public sealed class StripeWebhookOptionsValidator(IHostEnvironment environment) 
             return ValidateOptionsResult.Fail("Stripe webhook options are missing.");
         }
 
-        if (IsLocalEnvironment(environment))
+        if (environment.IsLocalLikeEnvironment())
         {
             return ValidateOptionsResult.Success;
         }
 
         if (string.IsNullOrWhiteSpace(options.WebhookSecret))
         {
-            return ValidateOptionsResult.Fail("Billing:Stripe:WebhookSecret must be configured outside Development/Testing.");
+            return ValidateOptionsResult.Fail("Billing:Stripe:WebhookSecret must be configured outside local-like environments.");
         }
 
         return ValidateOptionsResult.Success;
     }
-
-    private static bool IsLocalEnvironment(IHostEnvironment hostEnvironment) =>
-        hostEnvironment.IsDevelopment()
-        || hostEnvironment.IsEnvironment("Testing")
-        || hostEnvironment.IsEnvironment("Preview");
 }

@@ -1,7 +1,7 @@
 param(
   [Parameter(Mandatory = $true)]
   [int]$Port,
-  [string]$HostName = "sandbox.taile3318.ts.net"
+  [string]$HostName = $env:PREVIEW_BASE_HOST
 )
 
 $ErrorActionPreference = "Stop"
@@ -13,6 +13,10 @@ if (-not $tailscale) {
 
 if ($Port -le 0) {
   throw "Invalid port value: $Port"
+}
+
+if ([string]::IsNullOrWhiteSpace($HostName)) {
+  throw "HostName must be provided (or PREVIEW_BASE_HOST must be set)."
 }
 
 $status = tailscale serve status --json | ConvertFrom-Json
