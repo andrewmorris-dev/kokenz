@@ -193,6 +193,8 @@ jobs:
         env:
           DOTNET_ENVIRONMENT: Preview
           ASPIRE_ALLOW_UNSECURED_TRANSPORT: "true"
+          HOME: /tmp/ci-home
+          DOTNET_CLI_HOME: /tmp/ci-home
         run: |
           set -euo pipefail
           if [ ! -S /var/run/docker.sock ]; then
@@ -248,18 +250,27 @@ jobs:
           export POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-postgres}"
 
           output_dir="aspire-output"
+          rm -rf "$output_dir"
+          mkdir -p "$output_dir"
 
-          # Capture environment and graph diagnostics before compose generation.
-          "${ASPIRE}" doctor -d || true
+          # Force fresh Aspire state per run to avoid stale backchannel/deployment artifacts.
+          rm -rf "${HOME}/.aspire"
+          mkdir -p "${HOME}/.aspire"
+
+          # Capture runner Docker state and Aspire diagnostics before compose generation.
+          docker version 2>&1 | tee "$output_dir/docker-version.log"
+          docker info 2>&1 | tee "$output_dir/docker-info.log"
+          docker ps 2>&1 | tee "$output_dir/docker-ps.log"
+
+          "${ASPIRE}" doctor -d 2>&1 | tee "$output_dir/aspire-doctor.log" || true
           "${ASPIRE}" do diagnostics \
             --project ./Kokenz.AppHost/Kokenz.AppHost.csproj \
             -d \
             --log-level trace \
-            --include-exception-details || true
+            --include-exception-details \
+            2>&1 | tee "$output_dir/aspire-diagnostics.log" || true
 
           # Generate Docker Compose artifacts and build images with full exception detail.
-          rm -rf "$output_dir"
-          mkdir -p "$output_dir"
           "${ASPIRE}" do prepare-compose \
             --project ./Kokenz.AppHost/Kokenz.AppHost.csproj \
             --environment Preview \
