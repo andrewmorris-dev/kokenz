@@ -171,18 +171,28 @@ jobs:
 
       - name: Install Aspire CLI
         shell: bash
+        env:
+          ASPIRE_CLI_VERSION: 13.1.0
+          ASPIRE_CLI_PATH: /opt/hostedtoolcache/aspire-cli/bin
         run: |
           set -euo pipefail
-          curl -sSL https://aspire.dev/install.sh | bash -s -- \
-            --quality release \
-            --install-path "$HOME/.aspire/bin"
-          if [ -x "$HOME/.aspire/bin/aspire" ]; then
-            echo "ASPIRE=$HOME/.aspire/bin/aspire" >> "$GITHUB_ENV"
-          else
-            echo "Aspire CLI was not found at $HOME/.aspire/bin/aspire after install." >&2
+          mkdir -p "$ASPIRE_CLI_PATH"
+
+          if ! timeout 300 dotnet tool update Aspire.Cli \
+            --tool-path "$ASPIRE_CLI_PATH" \
+            --version "$ASPIRE_CLI_VERSION"; then
+            timeout 300 dotnet tool install Aspire.Cli \
+              --tool-path "$ASPIRE_CLI_PATH" \
+              --version "$ASPIRE_CLI_VERSION"
+          fi
+
+          if [ ! -x "$ASPIRE_CLI_PATH/aspire" ]; then
+            echo "Aspire CLI was not found at $ASPIRE_CLI_PATH/aspire after install." >&2
             exit 1
           fi
-          "$HOME/.aspire/bin/aspire" --version
+
+          echo "ASPIRE=$ASPIRE_CLI_PATH/aspire" >> "$GITHUB_ENV"
+          "$ASPIRE_CLI_PATH/aspire" --version
           dotnet --info
 
       - name: Restore (AppHost)
@@ -262,7 +272,6 @@ jobs:
           docker info 2>&1 | tee "$output_dir/docker-info.log"
           docker ps 2>&1 | tee "$output_dir/docker-ps.log"
 
-          "${ASPIRE}" doctor -d 2>&1 | tee "$output_dir/aspire-doctor.log" || true
           "${ASPIRE}" do diagnostics \
             --project ./Kokenz.AppHost/Kokenz.AppHost.csproj \
             -d \
