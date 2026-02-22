@@ -32,7 +32,7 @@ public abstract class WalletPageComponent : ComponentBase
     protected Guid? _selectedChildProfileId;
     protected int _childBalance;
     protected readonly List<WalletLedgerEntryModel> _childLedgerEntries = [];
-    protected readonly List<PendingRedemptionRow> _pendingRedemptions = [];
+    protected readonly List<WalletPendingRedemptionRow> _pendingRedemptions = [];
     protected readonly HashSet<Guid> _busyRedemptionIds = [];
 
     protected int _adjustAmount;
@@ -152,7 +152,7 @@ public abstract class WalletPageComponent : ComponentBase
         {
             var rows = pending.Redemptions
                 .Where(r => r.ChildProfileId == _selectedChildProfileId.Value)
-                .Select(r => new PendingRedemptionRow(r))
+                .Select(r => new WalletPendingRedemptionRow(r))
                 .ToList();
             _pendingRedemptions.AddRange(rows);
         }
@@ -202,13 +202,14 @@ public abstract class WalletPageComponent : ComponentBase
         }
     }
 
-    protected async Task ApproveAsync(PendingRedemptionRow redemption, int suggestedTokensToCharge)
+    protected async Task ApproveAsync(WalletPendingRedemptionRow redemption)
     {
         if (_busyRedemptionIds.Contains(redemption.RedemptionId))
         {
             return;
         }
 
+        var suggestedTokensToCharge = redemption.GoalTokenCost;
         var tokensToCharge = redemption.TokensToChargeDraft;
         var overrideReason = redemption.OverrideReasonDraft;
 
@@ -241,7 +242,7 @@ public abstract class WalletPageComponent : ComponentBase
         }
     }
 
-    protected async Task RejectAsync(PendingRedemptionRow redemption)
+    protected async Task RejectAsync(WalletPendingRedemptionRow redemption)
     {
         if (_busyRedemptionIds.Contains(redemption.RedemptionId))
         {
@@ -289,7 +290,8 @@ public abstract class WalletPageComponent : ComponentBase
             return;
         }
 
-        var suggested = Math.Min(goal.TokenCost, _childBalance);
+        var suggested = goal.TokenCost;
+
         if (_grantTokensToCharge is not null
             && _grantTokensToCharge.Value != suggested
             && string.IsNullOrWhiteSpace(_grantOverrideReason))
@@ -328,26 +330,4 @@ public abstract class WalletPageComponent : ComponentBase
         }
     }
 
-    protected sealed class PendingRedemptionRow
-    {
-        public PendingRedemptionRow(WalletRedemptionItemModel redemption)
-        {
-            RedemptionId = redemption.RedemptionId;
-            ChildProfileId = redemption.ChildProfileId;
-            GoalId = redemption.GoalId;
-            GoalName = redemption.GoalName;
-            GoalTokenCost = redemption.GoalTokenCost;
-            Status = redemption.Status;
-        }
-
-        public Guid RedemptionId { get; }
-        public Guid ChildProfileId { get; }
-        public Guid GoalId { get; }
-        public string GoalName { get; }
-        public int GoalTokenCost { get; }
-        public string Status { get; }
-
-        public int? TokensToChargeDraft { get; set; }
-        public string? OverrideReasonDraft { get; set; }
-    }
 }

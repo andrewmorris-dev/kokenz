@@ -104,6 +104,8 @@ public sealed class WalletRedemption : EntityWithAuditAndStatus<Guid>
             throw new ArgumentOutOfRangeException(nameof(tokensCharged), "Tokens charged cannot exceed the goal token cost.");
         }
 
+        EnsureOverrideReasonWhenDiscounted(tokensCharged, goalTokenCost, decisionReason);
+
         var normalizedReason = NormalizeDecisionReason(decisionReason);
 
         return new WalletRedemption
@@ -146,6 +148,8 @@ public sealed class WalletRedemption : EntityWithAuditAndStatus<Guid>
         {
             throw new ArgumentOutOfRangeException(nameof(tokensCharged), "Tokens charged cannot exceed the goal token cost.");
         }
+
+        EnsureOverrideReasonWhenDiscounted(tokensCharged, GoalTokenCost, decisionReason);
 
         Status = WalletRedemptionStatus.Approved;
         DecidedByProfileId = decidedByProfileId;
@@ -232,10 +236,24 @@ public sealed class WalletRedemption : EntityWithAuditAndStatus<Guid>
         return trimmed;
     }
 
+    private static void EnsureOverrideReasonWhenDiscounted(int tokensCharged, int goalTokenCost, string? decisionReason)
+    {
+        if (tokensCharged == goalTokenCost)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(decisionReason))
+        {
+            throw new ArgumentException(
+                "A decision reason is required when approving a redemption with discounted tokens.",
+                nameof(decisionReason));
+        }
+    }
+
     public static class Rules
     {
         public const int GoalNameMaxLength = 200;
         public const int DecisionReasonMaxLength = 512;
     }
 }
-

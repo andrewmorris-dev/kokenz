@@ -26,6 +26,11 @@ public interface IWalletService
         Guid? referenceId = null,
         CancellationToken cancellationToken = default);
 
+    Task<Result<WalletBalanceReconciliationModel>> ReconcileChildBalance(
+        Guid childProfileId,
+        bool verifyLedger = true,
+        CancellationToken cancellationToken = default);
+
     Task<Result<WalletRedemptionModel>> RedeemGoal(
         Guid goalId,
         CancellationToken cancellationToken = default);

@@ -40,6 +40,7 @@ public class TestFixture : IAsyncLifetime
     }
 
     protected virtual IReadOnlyCollection<Type> AdditionalSeeders => Array.Empty<Type>();
+    protected virtual IReadOnlyDictionary<string, string?> WebAppOverrides => new Dictionary<string, string?>();
 
     public async Task InitializeAsync()
     {
@@ -116,6 +117,11 @@ public class TestFixture : IAsyncLifetime
             // Prevent background retention from racing integration tests that acquire the advisory lock.
             ["Outbox:Retention:Enabled"] = "false"
         };
+
+        foreach (var kvp in WebAppOverrides)
+        {
+            webAppOverrides[kvp.Key] = kvp.Value;
+        }
 
         _factory = new KokenzWebApplicationFactory(webAppOverrides);
 

@@ -1,4 +1,5 @@
 using FluentValidation;
+using Kokenz.Web.Modules.Wallet.App.Problems;
 using Kokenz.Web.Modules.Wallet.Data;
 using Kokenz.Web.Modules.Wallet.Domain.Model;
 using Kokenz.Web.Platform.Core.Endpoints;
@@ -36,34 +37,62 @@ internal sealed class GrantGoalRedemption : Kokenz.Web.Shared.Wallet.Redemptions
 
             var currentBalance = account.Balance;
             var goalCost = request.GoalTokenCost;
-            var suggestedTokensToCharge = Math.Min(goalCost, currentBalance);
-
-            var tokensToCharge = request.TokensToCharge ?? suggestedTokensToCharge;
-            if (tokensToCharge < 0)
+            int tokensToCharge;
+            if (request.TokensToCharge is null)
             {
-                throw new ApiProblemException(
-                    StatusCodes.Status400BadRequest,
-                    "Invalid redemption amount.",
-                    "Tokens to charge cannot be negative.",
-                    code: "invalid_tokens_to_charge");
+                // Default behavior: charge the full goal cost.
+                //
+                // If the child has insufficient tokens, do not silently discount; force an explicit override + reason.
+                tokensToCharge = goalCost;
+
+                if (currentBalance < tokensToCharge)
+                {
+                    throw new InsufficientTokenBalanceException(
+                        householdId,
+                        childProfileId,
+                        currentBalance,
+                        requestedDelta: -tokensToCharge);
+                }
             }
-
-            if (tokensToCharge > suggestedTokensToCharge)
+            else
             {
-                throw new ApiProblemException(
-                    StatusCodes.Status409Conflict,
-                    "Insufficient token balance.",
-                    "Tokens to charge exceeds the available balance for this redemption.",
-                    code: "insufficient_tokens");
-            }
+                tokensToCharge = request.TokensToCharge.Value;
 
-            if (request.TokensToCharge is not null && tokensToCharge != suggestedTokensToCharge && string.IsNullOrWhiteSpace(request.OverrideReason))
-            {
-                throw new ApiProblemException(
-                    StatusCodes.Status400BadRequest,
-                    "Override reason required.",
-                    "A reason is required when overriding the default tokens-to-charge amount.",
-                    code: "override_reason_required");
+                if (tokensToCharge < 0)
+                {
+                    throw new ApiProblemException(
+                        StatusCodes.Status400BadRequest,
+                        "Invalid redemption amount.",
+                        "Tokens to charge cannot be negative.",
+                        code: "invalid_tokens_to_charge");
+                }
+
+                if (tokensToCharge > goalCost)
+                {
+                    throw new ApiProblemException(
+                        StatusCodes.Status400BadRequest,
+                        "Invalid redemption amount.",
+                        "Tokens to charge cannot exceed the goal token cost.",
+                        code: "invalid_tokens_to_charge");
+                }
+
+                if (tokensToCharge > currentBalance)
+                {
+                    throw new InsufficientTokenBalanceException(
+                        householdId,
+                        childProfileId,
+                        currentBalance,
+                        requestedDelta: -tokensToCharge);
+                }
+
+                if (tokensToCharge != goalCost && string.IsNullOrWhiteSpace(request.OverrideReason))
+                {
+                    throw new ApiProblemException(
+                        StatusCodes.Status400BadRequest,
+                        "Override reason required.",
+                        "A reason is required when overriding the default tokens-to-charge amount.",
+                        code: "override_reason_required");
+                }
             }
 
             var now = DateTimeOffset.UtcNow;

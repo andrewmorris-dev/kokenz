@@ -98,6 +98,48 @@ public static class WalletRedemptionTests
 
             Should.Throw<InvalidOperationException>(() => redemption.Approve(Guid.CreateVersion7(), DateTimeOffset.UtcNow, 1, Guid.CreateVersion7(), null));
         }
+
+        [Fact]
+        public void ThrowWhenDiscountedWithoutReason()
+        {
+            var redemption = WalletRedemption.CreatePending(
+                Guid.CreateVersion7(),
+                Guid.CreateVersion7(),
+                Guid.CreateVersion7(),
+                Guid.CreateVersion7(),
+                "Goal",
+                goalTokenCost: 50,
+                redemptionRequiresApproval: true);
+
+            Should.Throw<ArgumentException>(() => redemption.Approve(
+                Guid.CreateVersion7(),
+                DateTimeOffset.UtcNow,
+                tokensCharged: 25,
+                ledgerEntryId: Guid.CreateVersion7(),
+                decisionReason: null));
+        }
+    }
+
+    [Trait(TraitName.Category, TraitCategory.Unit)]
+    public sealed class CreateApprovedShould
+    {
+        [Fact]
+        public void ThrowWhenDiscountedWithoutReason()
+        {
+            Should.Throw<ArgumentException>(() => WalletRedemption.CreateApproved(
+                Guid.CreateVersion7(),
+                Guid.CreateVersion7(),
+                Guid.CreateVersion7(),
+                Guid.CreateVersion7(),
+                "Goal",
+                goalTokenCost: 50,
+                redemptionRequiresApproval: true,
+                decidedByProfileId: Guid.CreateVersion7(),
+                decidedOnUtc: DateTimeOffset.UtcNow,
+                tokensCharged: 25,
+                ledgerEntryId: Guid.CreateVersion7(),
+                decisionReason: null));
+        }
     }
 
     [Trait(TraitName.Category, TraitCategory.Unit)]
@@ -129,4 +171,3 @@ public static class WalletRedemptionTests
         }
     }
 }
-

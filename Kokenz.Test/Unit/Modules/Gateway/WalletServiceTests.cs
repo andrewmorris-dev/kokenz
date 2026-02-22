@@ -7,6 +7,7 @@ using Kokenz.Web.Shared.Wallet.Ledger;
 using Microsoft.Extensions.DependencyInjection;
 using SharedAdjustChildTokens = Kokenz.Web.Shared.Wallet.Ledger.AdjustChildTokens;
 using SharedGetChildWalletLedger = Kokenz.Web.Shared.Wallet.Ledger.GetChildWalletLedger;
+using SharedReconcileChildBalance = Kokenz.Web.Shared.Wallet.Ledger.ReconcileChildBalance;
 
 namespace Kokenz.Test.Unit.Modules.Gateway;
 
@@ -59,6 +60,35 @@ public sealed class WalletServiceTests
         result.Value.ShouldNotBeNull();
         result.Value!.LedgerEntryId.ShouldBe(ledgerEntryId);
         result.Value.Balance.ShouldBe(7);
+    }
+
+    [Fact]
+    [Trait(TraitName.Category, TraitCategory.Unit)]
+    public async Task ReconcileChildBalanceMapsResponse()
+    {
+        var childProfileId = Guid.CreateVersion7();
+        var latestLedgerEntryId = Guid.CreateVersion7();
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IHandler<SharedReconcileChildBalance.Request, SharedReconcileChildBalance.Response>>(
+            _ => new ReconcileHandler(childProfileId, latestLedgerEntryId));
+
+        var provider = services.BuildServiceProvider();
+        var invoker = new HandlerInvoker(Array.Empty<IHandlerDecorator>(), provider);
+        var walletService = new WalletService(invoker, Array.Empty<IExceptionProblemMapper>());
+
+        var result = await walletService.ReconcileChildBalance(childProfileId, verifyLedger: true, cancellationToken: CancellationToken.None);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.ShouldNotBeNull();
+        result.Value!.ChildProfileId.ShouldBe(childProfileId);
+        result.Value.CachedBalanceBefore.ShouldBe(12);
+        result.Value.LedgerBalance.ShouldBe(10);
+        result.Value.CachedBalanceAfter.ShouldBe(10);
+        result.Value.WasRepaired.ShouldBeTrue();
+        result.Value.LatestLedgerEntryId.ShouldBe(latestLedgerEntryId);
+        result.Value.LedgerEntryCount.ShouldBe(99);
+        result.Value.VerifiedLedger.ShouldBeTrue();
     }
 
     [Fact]
@@ -120,6 +150,26 @@ public sealed class WalletServiceTests
             => Task.FromResult(new SharedAdjustChildTokens.Response(ledgerEntryId, balance));
     }
 
+    private sealed class ReconcileHandler(Guid expectedChildProfileId, Guid latestLedgerEntryId)
+        : IHandler<SharedReconcileChildBalance.Request, SharedReconcileChildBalance.Response>
+    {
+        public Task<SharedReconcileChildBalance.Response> Execute(SharedReconcileChildBalance.Request request, CancellationToken cancellationToken)
+        {
+            request.ChildProfileId.ShouldBe(expectedChildProfileId);
+            request.VerifyLedger.ShouldBeTrue();
+
+            return Task.FromResult(new SharedReconcileChildBalance.Response(
+                request.ChildProfileId,
+                CachedBalanceBefore: 12,
+                LedgerBalance: 10,
+                CachedBalanceAfter: 10,
+                WasRepaired: true,
+                LatestLedgerEntryId: latestLedgerEntryId,
+                LedgerEntryCount: 99,
+                VerifiedLedger: request.VerifyLedger));
+        }
+    }
+
     private sealed class ThrowingHandler<TRequest, TResponse> : IHandler<TRequest, TResponse>
     {
         public Task<TResponse> Execute(TRequest request, CancellationToken cancellationToken)
@@ -145,4 +195,3 @@ public sealed class WalletServiceTests
         }
     }
 }
-

@@ -1,0 +1,156 @@
+@using Kokenz.Shared.App.Goals
+
+<div class="@GetPanelClass()">
+    @if (Variant == WalletUiVariant.AppKit)
+    {
+        <div class="content">
+            @SectionBody
+        </div>
+    }
+    else
+    {
+        @SectionBody
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<GoalSummaryModel> Goals { get; set; } = Array.Empty<GoalSummaryModel>();
+
+    [Parameter]
+    public WalletUiVariant Variant { get; set; } = WalletUiVariant.AppKit;
+
+    [Parameter]
+    public Guid? GoalId { get; set; }
+
+    [Parameter]
+    public EventCallback<Guid?> GoalIdChanged { get; set; }
+
+    [Parameter]
+    public int? TokensToCharge { get; set; }
+
+    [Parameter]
+    public EventCallback<int?> TokensToChargeChanged { get; set; }
+
+    [Parameter]
+    public string? OverrideReason { get; set; }
+
+    [Parameter]
+    public EventCallback<string?> OverrideReasonChanged { get; set; }
+
+    [Parameter]
+    public bool IsGranting { get; set; }
+
+    [Parameter]
+    public EventCallback OnGrant { get; set; }
+
+    private RenderFragment SectionBody => @<text>
+        @if (Variant == WalletUiVariant.AppKit)
+        {
+            <h5 class="mb-3">Grant redemption</h5>
+        }
+        else
+        {
+            <h4 class="text-dark-gray fw-700 mb-10px">Grant redemption</h4>
+        }
+
+        <p class="@GetDescriptionClass()">
+            Use this to approve a redemption on behalf of a child even when they are blocked due to insufficient balance.
+        </p>
+
+        @if (Variant == WalletUiVariant.AppKit)
+        {
+            <div class="mb-3">
+                <label class="form-label">Goal</label>
+                <select class="form-select" @bind:get="GoalId" @bind:set="SetGoalId">
+                    <option value="">Select goal</option>
+                    @foreach (var goal in Goals)
+                    {
+                        <option value="@goal.GoalId">@goal.Name (@goal.TokenCost)</option>
+                    }
+                </select>
+            </div>
+
+            <div class="row">
+                <div class="col-4 mb-3">
+                    <label class="form-label">Charge (optional)</label>
+                    <input class="form-control" type="number" min="0" step="1" @bind:get="TokensToCharge" @bind:set="SetTokensToCharge" />
+                </div>
+                <div class="col-8 mb-3">
+                    <label class="form-label">Override reason (required if overriding suggested)</label>
+                    <input class="form-control" maxlength="512" @bind:get="OverrideReason" @bind:set="SetOverrideReason" />
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label">Goal</label>
+                    <select class="form-select" @bind:get="GoalId" @bind:set="SetGoalId">
+                        <option value="">Select goal</option>
+                        @foreach (var goal in Goals)
+                        {
+                            <option value="@goal.GoalId">@goal.Name (@goal.TokenCost)</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Charge (optional)</label>
+                    <input class="form-control" type="number" min="0" step="1" @bind:get="TokensToCharge" @bind:set="SetTokensToCharge" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Override reason (required if overriding suggested)</label>
+                    <input class="form-control" maxlength="512" @bind:get="OverrideReason" @bind:set="SetOverrideReason" />
+                </div>
+            </div>
+        }
+
+        <div class="@GetActionsClass()">
+            <button type="button"
+                    class="@GetGrantButtonClass()"
+                    disabled="@IsGranting"
+                    @onclick="() => OnGrant.InvokeAsync()">
+                @(IsGranting ? "Granting..." : "Grant redemption")
+            </button>
+        </div>
+    </text>;
+
+    private string GetPanelClass()
+        => Variant == WalletUiVariant.AppKit
+            ? "card card-style"
+            : "bg-white border-radius-6px box-shadow-quadruple-large p-40px mb-4";
+
+    private string GetDescriptionClass()
+        => Variant == WalletUiVariant.AppKit
+            ? "opacity-70 font-12 mb-3"
+            : "text-medium-gray mb-20px";
+
+    private string GetActionsClass()
+        => Variant == WalletUiVariant.AppKit
+            ? string.Empty
+            : "mt-3";
+
+    private string GetGrantButtonClass()
+        => Variant == WalletUiVariant.AppKit
+            ? "btn btn-full gradient-highlight font-600 rounded-sm"
+            : "btn btn-medium btn-rounded btn-base-color btn-box-shadow";
+
+    private Task SetGoalId(Guid? value)
+    {
+        GoalId = value;
+        return GoalIdChanged.InvokeAsync(value);
+    }
+
+    private Task SetTokensToCharge(int? value)
+    {
+        TokensToCharge = value;
+        return TokensToChargeChanged.InvokeAsync(value);
+    }
+
+    private Task SetOverrideReason(string? value)
+    {
+        OverrideReason = value;
+        return OverrideReasonChanged.InvokeAsync(value);
+    }
+}

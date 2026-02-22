@@ -6,6 +6,7 @@ using SharedGetGoalById = Kokenz.Web.Shared.Planning.Goals.GetGoalById;
 using SharedAdjustChildTokens = Kokenz.Web.Shared.Wallet.Ledger.AdjustChildTokens;
 using SharedGetChildWalletLedger = Kokenz.Web.Shared.Wallet.Ledger.GetChildWalletLedger;
 using SharedGetMyWalletLedger = Kokenz.Web.Shared.Wallet.Ledger.GetMyWalletLedger;
+using SharedReconcileChildBalance = Kokenz.Web.Shared.Wallet.Ledger.ReconcileChildBalance;
 using SharedApproveRedemption = Kokenz.Web.Shared.Wallet.Redemptions.ApproveRedemption;
 using SharedGetChildRedemptions = Kokenz.Web.Shared.Wallet.Redemptions.GetChildRedemptions;
 using SharedGetMyRedemptions = Kokenz.Web.Shared.Wallet.Redemptions.GetMyRedemptions;
@@ -93,6 +94,38 @@ public sealed class WalletService(
         }
 
         return Result<WalletAdjustmentResponse>.Success(new WalletAdjustmentResponse(response.LedgerEntryId, response.Balance));
+    }
+
+    public async Task<Result<WalletBalanceReconciliationModel>> ReconcileChildBalance(
+        Guid childProfileId,
+        bool verifyLedger = true,
+        CancellationToken cancellationToken = default)
+    {
+        SharedReconcileChildBalance.Response response;
+
+        try
+        {
+            response = await handler.Execute<SharedReconcileChildBalance.Request, SharedReconcileChildBalance.Response>(
+                new SharedReconcileChildBalance.Request(childProfileId, verifyLedger),
+                cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return GatewayResultMapper.FromException<WalletBalanceReconciliationModel>(
+                ex,
+                problemMappers,
+                fallbackTitle: "Failed to reconcile wallet balance.");
+        }
+
+        return Result<WalletBalanceReconciliationModel>.Success(new WalletBalanceReconciliationModel(
+            response.ChildProfileId,
+            response.CachedBalanceBefore,
+            response.LedgerBalance,
+            response.CachedBalanceAfter,
+            response.WasRepaired,
+            response.LatestLedgerEntryId,
+            response.LedgerEntryCount,
+            response.VerifiedLedger));
     }
 
     public async Task<Result<WalletRedemptionModel>> RedeemGoal(Guid goalId, CancellationToken cancellationToken = default)

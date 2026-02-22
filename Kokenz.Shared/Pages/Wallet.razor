@@ -141,138 +141,23 @@
                 </div>
             </div>
 
-            <div class="card card-style">
-                <div class="content">
-                    <h5 class="mb-3">Pending redemptions</h5>
+            <WalletPendingRedemptionsSection Variant="WalletUiVariant.AppKit"
+                                             PendingRedemptions="_pendingRedemptions"
+                                             BusyRedemptionIds="_busyRedemptionIds"
+                                             ChildBalance="_childBalance"
+                                             OnApprove="ApproveAsync"
+                                             OnReject="RejectAsync" />
 
-                    @if (_pendingRedemptions.Count == 0)
-                    {
-                        <div class="opacity-70 text-center">No pending redemptions.</div>
-                    }
-                    else
-                    {
-                        @foreach (var redemption in _pendingRedemptions)
-                        {
-                            var suggested = Math.Min(redemption.GoalTokenCost, _childBalance);
+            <WalletGrantRedemptionSection Variant="WalletUiVariant.AppKit"
+                                          Goals="_goals"
+                                          @bind-GoalId="_grantGoalId"
+                                          @bind-TokensToCharge="_grantTokensToCharge"
+                                          @bind-OverrideReason="_grantOverrideReason"
+                                          IsGranting="_isGranting"
+                                          OnGrant="GrantAsync" />
 
-                            <div class="border rounded p-3 mb-3">
-                                <div class="d-flex mb-2">
-                                    <div class="align-self-center">
-                                        <div class="font-600">@redemption.GoalName</div>
-                                        <div class="font-11 opacity-70">Cost: @redemption.GoalTokenCost | Suggested charge: @suggested</div>
-                                    </div>
-                                    <div class="ms-auto align-self-center">
-                                        <span class="badge bg-orange-dark text-white">Pending</span>
-                                    </div>
-                                </div>
-
-                                <div class="row">
-                                    <div class="col-4 mb-3">
-                                        <label class="form-label">Charge (optional)</label>
-                                        <input class="form-control" type="number" min="0" step="1" @bind="redemption.TokensToChargeDraft"/>
-                                    </div>
-                                    <div class="col-8 mb-3">
-                                        <label class="form-label">Override reason (required if overriding suggested)</label>
-                                        <input class="form-control" @bind="redemption.OverrideReasonDraft" maxlength="512"/>
-                                    </div>
-                                </div>
-
-                                <div class="d-flex gap-2">
-                                    <button type="button"
-                                            class="btn btn-full gradient-highlight font-600 rounded-sm"
-                                            disabled="@_busyRedemptionIds.Contains(redemption.RedemptionId)"
-                                            @onclick="() => ApproveAsync(redemption, suggested)">
-                                        Approve
-                                    </button>
-                                    <button type="button"
-                                            class="btn btn-full bg-light-gray font-600 rounded-sm"
-                                            disabled="@_busyRedemptionIds.Contains(redemption.RedemptionId)"
-                                            @onclick="() => RejectAsync(redemption)">
-                                        Reject
-                                    </button>
-                                </div>
-                            </div>
-                        }
-                    }
-                </div>
-            </div>
-
-            <div class="card card-style">
-                <div class="content">
-                    <h5 class="mb-3">Grant redemption</h5>
-                    <p class="opacity-70 font-12 mb-3">
-                        Use this to approve a redemption on behalf of a child even when they are blocked due to insufficient balance.
-                    </p>
-
-                    <div class="mb-3">
-                        <label class="form-label">Goal</label>
-                        <select class="form-select" @bind="_grantGoalId">
-                            <option value="">Select goal</option>
-                            @foreach (var goal in _goals)
-                            {
-                                <option value="@goal.GoalId">@goal.Name (@goal.TokenCost)</option>
-                            }
-                        </select>
-                    </div>
-
-                    <div class="row">
-                        <div class="col-4 mb-3">
-                            <label class="form-label">Charge (optional)</label>
-                            <input class="form-control" type="number" min="0" step="1" @bind="_grantTokensToCharge"/>
-                        </div>
-                        <div class="col-8 mb-3">
-                            <label class="form-label">Override reason (required if overriding suggested)</label>
-                            <input class="form-control" @bind="_grantOverrideReason" maxlength="512"/>
-                        </div>
-                    </div>
-
-                    <button type="button"
-                            class="btn btn-full gradient-highlight font-600 rounded-sm"
-                            disabled="@_isGranting"
-                            @onclick="GrantAsync">
-                        @(_isGranting ? "Granting..." : "Grant redemption")
-                    </button>
-                </div>
-            </div>
-
-            <div class="card card-style">
-                <div class="content">
-                    <h5 class="mb-3">Ledger</h5>
-
-                    @if (_childLedgerEntries.Count == 0)
-                    {
-                        <div class="opacity-70 text-center">No entries.</div>
-                    }
-                    else
-                    {
-                        <div class="table-responsive">
-                            <table class="table table-striped">
-                                <thead>
-                                <tr>
-                                    <th>Date</th>
-                                    <th>Type</th>
-                                    <th class="text-end">Amount</th>
-                                    <th class="text-end">Balance</th>
-                                    <th>Reason</th>
-                                </tr>
-                                </thead>
-                                <tbody>
-                                @foreach (var entry in _childLedgerEntries)
-                                {
-                                    <tr>
-                                        <td class="font-11">@entry.OccurredOnUtc.ToLocalTime().ToString("MMM d")</td>
-                                        <td class="font-11">@entry.EntryType</td>
-                                        <td class="font-11 text-end">@entry.Amount</td>
-                                        <td class="font-11 text-end">@entry.BalanceAfter</td>
-                                        <td class="font-11">@entry.Reason</td>
-                                    </tr>
-                                }
-                                </tbody>
-                            </table>
-                        </div>
-                    }
-                </div>
-            </div>
+            <WalletLedgerSection Variant="WalletUiVariant.AppKit"
+                                 Entries="_childLedgerEntries" />
         }
     }
 

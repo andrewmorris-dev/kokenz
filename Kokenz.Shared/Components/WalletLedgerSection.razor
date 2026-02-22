@@ -1,0 +1,86 @@
+@using Kokenz.Shared.App.Wallet
+
+<div class="@GetPanelClass()">
+    @if (Variant == WalletUiVariant.AppKit)
+    {
+        <div class="content">
+            @SectionBody
+        </div>
+    }
+    else
+    {
+        @SectionBody
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<WalletLedgerEntryModel> Entries { get; set; } = Array.Empty<WalletLedgerEntryModel>();
+
+    [Parameter]
+    public WalletUiVariant Variant { get; set; } = WalletUiVariant.AppKit;
+
+    private RenderFragment SectionBody => @<text>
+        @if (Variant == WalletUiVariant.AppKit)
+        {
+            <h5 class="mb-3">Ledger</h5>
+        }
+        else
+        {
+            <h4 class="text-dark-gray fw-700 mb-20px">Ledger</h4>
+        }
+
+        @if (Entries.Count == 0)
+        {
+            <div class="@GetEmptyStateClass()">No entries.</div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="@GetTableClass()">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Type</th>
+                            <th class="text-end">Amount</th>
+                            <th class="text-end">Balance</th>
+                            <th>Reason</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var entry in Entries)
+                        {
+                            <tr>
+                                <td class="@GetBodyCellClass()">@entry.OccurredOnUtc.ToLocalTime().ToString("MMM d")</td>
+                                <td class="@GetBodyCellClass()">@entry.EntryType</td>
+                                <td class="@GetBodyCellClass() text-end">@entry.Amount</td>
+                                <td class="@GetBodyCellClass() text-end">@entry.BalanceAfter</td>
+                                <td class="@GetBodyCellClass()">@entry.Reason</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </text>;
+
+    private string GetPanelClass()
+        => Variant == WalletUiVariant.AppKit
+            ? "card card-style"
+            : "bg-white border-radius-6px box-shadow-quadruple-large p-40px";
+
+    private string GetEmptyStateClass()
+        => Variant == WalletUiVariant.AppKit
+            ? "opacity-70 text-center"
+            : "text-center text-medium-gray py-4";
+
+    private string GetTableClass()
+        => Variant == WalletUiVariant.AppKit
+            ? "table table-striped"
+            : "table table-striped align-middle mb-0";
+
+    private string GetBodyCellClass()
+        => Variant == WalletUiVariant.AppKit
+            ? "font-11"
+            : "fs-14";
+}

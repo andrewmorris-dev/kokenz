@@ -1401,7 +1401,10 @@ namespace Kokenz.Web.Modules.Gateway.Data.Migrations
                     b.HasIndex("HouseholdId", "ChildProfileId")
                         .IsUnique();
 
-                    b.ToTable("WalletAccounts", "wallet");
+                    b.ToTable("WalletAccounts", "wallet", t =>
+                        {
+                            t.HasCheckConstraint("CK_wallet_walletaccounts_balance_non_negative", "\"Balance\" >= 0");
+                        });
                 });
 
             modelBuilder.Entity("Kokenz.Web.Modules.Wallet.Domain.Model.WalletLedgerEntry", b =>
@@ -1485,7 +1488,10 @@ namespace Kokenz.Web.Modules.Gateway.Data.Migrations
 
                     b.HasIndex("HouseholdId", "ChildProfileId", "OccurredOnUtc");
 
-                    b.ToTable("WalletLedgerEntries", "wallet");
+                    b.ToTable("WalletLedgerEntries", "wallet", t =>
+                        {
+                            t.HasCheckConstraint("CK_wallet_walletledgerentries_balance_after_non_negative", "\"BalanceAfter\" >= 0");
+                        });
                 });
 
             modelBuilder.Entity("Kokenz.Web.Modules.Wallet.Domain.Model.WalletRedemption", b =>
@@ -1577,7 +1583,12 @@ namespace Kokenz.Web.Modules.Gateway.Data.Migrations
 
                     b.HasIndex("HouseholdId", "ChildProfileId", "Status");
 
-                    b.ToTable("WalletRedemptions", "wallet");
+                    b.ToTable("WalletRedemptions", "wallet", t =>
+                        {
+                            t.HasCheckConstraint("CK_wallet_walletredemptions_goal_token_cost_non_negative", "\"GoalTokenCost\" >= 0");
+
+                            t.HasCheckConstraint("CK_wallet_walletredemptions_tokens_charged_valid_range", "\"TokensCharged\" IS NULL OR (\"TokensCharged\" >= 0 AND \"TokensCharged\" <= \"GoalTokenCost\")");
+                        });
                 });
 
             modelBuilder.Entity("Kokenz.Web.Platform.Core.Data.Entities.AuditLog", b =>

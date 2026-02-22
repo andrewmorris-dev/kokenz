@@ -1,5 +1,6 @@
 using Kokenz.Web.Modules.Wallet.Domain.Model;
 using Kokenz.Web.Platform.Core.Data.Configs;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Kokenz.Web.Modules.Wallet.Data.Config;
@@ -42,6 +43,13 @@ public sealed class WalletLedgerEntryConfig()
 
         builder.Property(e => e.BalanceAfter)
             .IsRequired();
+
+        builder.ToTable(table =>
+        {
+            table.HasCheckConstraint(
+                "CK_wallet_walletledgerentries_balance_after_non_negative",
+                "\"BalanceAfter\" >= 0");
+        });
 
         builder.Property(e => e.ReferenceType)
             .HasMaxLength(WalletLedgerEntry.Rules.ReferenceTypeMaxLength);

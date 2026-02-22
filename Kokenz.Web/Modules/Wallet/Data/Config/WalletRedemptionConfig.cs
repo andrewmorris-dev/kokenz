@@ -1,5 +1,6 @@
 using Kokenz.Web.Modules.Wallet.Domain.Model;
 using Kokenz.Web.Platform.Core.Data.Configs;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Kokenz.Web.Modules.Wallet.Data.Config;
@@ -36,6 +37,16 @@ public sealed class WalletRedemptionConfig()
         builder.Property(e => e.GoalTokenCost)
             .IsRequired();
 
+        builder.ToTable(table =>
+        {
+            table.HasCheckConstraint(
+                "CK_wallet_walletredemptions_goal_token_cost_non_negative",
+                "\"GoalTokenCost\" >= 0");
+            table.HasCheckConstraint(
+                "CK_wallet_walletredemptions_tokens_charged_valid_range",
+                "\"TokensCharged\" IS NULL OR (\"TokensCharged\" >= 0 AND \"TokensCharged\" <= \"GoalTokenCost\")");
+        });
+
         builder.Property(e => e.RedemptionRequiresApproval)
             .IsRequired();
 
@@ -59,4 +70,3 @@ public sealed class WalletRedemptionConfig()
         builder.HasIndex(e => new { e.HouseholdId, e.ChildProfileId, e.CreatedOn });
     }
 }
-

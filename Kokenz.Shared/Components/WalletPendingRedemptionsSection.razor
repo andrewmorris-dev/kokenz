@@ -1,0 +1,180 @@
+@using Kokenz.Shared.Pages
+
+<div class="@GetPanelClass()">
+    @if (Variant == WalletUiVariant.AppKit)
+    {
+        <div class="content">
+            @SectionBody
+        </div>
+    }
+    else
+    {
+        @SectionBody
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<WalletPendingRedemptionRow> PendingRedemptions { get; set; } = Array.Empty<WalletPendingRedemptionRow>();
+
+    [Parameter, EditorRequired]
+    public ISet<Guid> BusyRedemptionIds { get; set; } = new HashSet<Guid>();
+
+    [Parameter]
+    public int ChildBalance { get; set; }
+
+    [Parameter]
+    public WalletUiVariant Variant { get; set; } = WalletUiVariant.AppKit;
+
+    [Parameter]
+    public EventCallback<WalletPendingRedemptionRow> OnApprove { get; set; }
+
+    [Parameter]
+    public EventCallback<WalletPendingRedemptionRow> OnReject { get; set; }
+
+    private RenderFragment SectionBody => @<text>
+        @if (Variant == WalletUiVariant.AppKit)
+        {
+            <h5 class="mb-3">Pending redemptions</h5>
+        }
+        else
+        {
+            <h4 class="text-dark-gray fw-700 mb-20px">Pending redemptions</h4>
+        }
+
+        @if (PendingRedemptions.Count == 0)
+        {
+            <div class="@GetEmptyStateClass()">No pending redemptions.</div>
+        }
+        else
+        {
+            <div class="@(Variant == WalletUiVariant.WebClient ? "row row-cols-1 g-4" : null)">
+                @foreach (var redemption in PendingRedemptions)
+                {
+                    var suggested = redemption.GoalTokenCost;
+                    var hasEnough = ChildBalance >= redemption.GoalTokenCost;
+                    var busy = BusyRedemptionIds.Contains(redemption.RedemptionId);
+
+                    <div class="@(Variant == WalletUiVariant.WebClient ? "col" : null)">
+                        <div class="@GetPendingCardClass()">
+                            <div class="@GetPendingHeaderClass()">
+                                <div>
+                                    <div class="@GetGoalTitleClass()">@redemption.GoalName</div>
+                                    <div class="@GetMetaClass()">Cost: @redemption.GoalTokenCost | Balance: @ChildBalance | Suggested: full cost (@suggested)</div>
+                                    @if (!hasEnough)
+                                    {
+                                        <div class="@GetInsufficientClass()">Insufficient balance: enter a charge amount and an override reason.</div>
+                                    }
+                                </div>
+                                <div class="@GetBadgeContainerClass()">
+                                    <span class="@GetBadgeClass()">Pending</span>
+                                </div>
+                            </div>
+
+                            <div class="@GetInputRowClass()">
+                                <div class="@GetChargeColumnClass()">
+                                    <label class="form-label">Charge (optional)</label>
+                                    <input class="form-control" type="number" min="0" step="1" @bind="redemption.TokensToChargeDraft" />
+                                </div>
+                                <div class="@GetReasonColumnClass()">
+                                    <label class="form-label">Override reason (required if overriding suggested)</label>
+                                    <input class="form-control" @bind="redemption.OverrideReasonDraft" maxlength="512" />
+                                </div>
+                            </div>
+
+                            <div class="@GetActionsClass()">
+                                <button type="button"
+                                        class="@GetApproveButtonClass()"
+                                        disabled="@busy"
+                                        @onclick="() => OnApprove.InvokeAsync(redemption)">
+                                    Approve
+                                </button>
+                                <button type="button"
+                                        class="@GetRejectButtonClass()"
+                                        disabled="@busy"
+                                        @onclick="() => OnReject.InvokeAsync(redemption)">
+                                    Reject
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </text>;
+
+    private string GetPanelClass()
+        => Variant == WalletUiVariant.AppKit
+            ? "card card-style"
+            : "bg-white border-radius-6px box-shadow-quadruple-large p-40px mb-4";
+
+    private string GetEmptyStateClass()
+        => Variant == WalletUiVariant.AppKit
+            ? "opacity-70 text-center"
+            : "text-center text-medium-gray py-4";
+
+    private string GetPendingCardClass()
+        => Variant == WalletUiVariant.AppKit
+            ? "border rounded p-3 mb-3"
+            : "border-radius-6px border p-25px";
+
+    private string GetPendingHeaderClass()
+        => Variant == WalletUiVariant.AppKit
+            ? "d-flex mb-2"
+            : "d-flex align-items-start justify-content-between gap-3";
+
+    private string GetGoalTitleClass()
+        => Variant == WalletUiVariant.AppKit
+            ? "font-600"
+            : "text-dark-gray fw-700 fs-18 mb-5px";
+
+    private string GetMetaClass()
+        => Variant == WalletUiVariant.AppKit
+            ? "font-11 opacity-70"
+            : "text-medium-gray fs-13";
+
+    private string GetInsufficientClass()
+        => Variant == WalletUiVariant.AppKit
+            ? "text-danger font-11 mt-1"
+            : "text-danger fs-13 mt-10px";
+
+    private string GetBadgeContainerClass()
+        => Variant == WalletUiVariant.AppKit
+            ? "ms-auto align-self-center"
+            : "text-end";
+
+    private string GetBadgeClass()
+        => Variant == WalletUiVariant.AppKit
+            ? "badge bg-orange-dark text-white"
+            : "badge bg-warning text-dark";
+
+    private string GetInputRowClass()
+        => Variant == WalletUiVariant.AppKit
+            ? "row"
+            : "row g-3 mt-10px";
+
+    private string GetChargeColumnClass()
+        => Variant == WalletUiVariant.AppKit
+            ? "col-4 mb-3"
+            : "col-md-3";
+
+    private string GetReasonColumnClass()
+        => Variant == WalletUiVariant.AppKit
+            ? "col-8 mb-3"
+            : "col-md-9";
+
+    private string GetActionsClass()
+        => Variant == WalletUiVariant.AppKit
+            ? "d-flex gap-2"
+            : "mt-3 d-flex flex-wrap gap-2";
+
+    private string GetApproveButtonClass()
+        => Variant == WalletUiVariant.AppKit
+            ? "btn btn-full gradient-highlight font-600 rounded-sm"
+            : "btn btn-small btn-rounded btn-base-color btn-box-shadow";
+
+    private string GetRejectButtonClass()
+        => Variant == WalletUiVariant.AppKit
+            ? "btn btn-full bg-light-gray font-600 rounded-sm"
+            : "btn btn-small btn-rounded btn-dark-gray btn-box-shadow";
+}
